@@ -1,0 +1,195 @@
+@import 'tailwindcss';
+
+/**
+ * FixFlow design tokens.
+ *
+ * Two layers, deliberately:
+ * 1. Semantic tokens (`--color-primary`, `--color-surface`, …) that components
+ *    consume. Dark mode redefines these values only, so no component needs a
+ *    `dark:` variant for structural colour.
+ * 2. Status tokens, because request priority and SLA state are domain concepts
+ *    with fixed meanings. They keep their hue across themes and stay readable
+ *    in both, and every one is paired with an icon or label in the UI — colour
+ *    never carries meaning alone.
+ *
+ * OKLCH is used for perceptual uniformity: `L` is lightness, so building a
+ * consistent ramp by hand is predictable and contrast can be judged by numbers
+ * rather than by eye.
+ */
+
+@theme {
+  /* ---- typography ------------------------------------------------------ */
+  --font-sans: 'Inter', 'IBM Plex Sans Arabic', ui-sans-serif, system-ui, sans-serif;
+  --font-arabic: 'IBM Plex Sans Arabic', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Code', monospace;
+
+  /* ---- spacing / radii ------------------------------------------------- */
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+
+  /* ---- semantic colour tokens (light) ---------------------------------- */
+  --color-canvas: oklch(0.985 0.002 250);
+  --color-surface: oklch(1 0 0);
+  --color-surface-raised: oklch(0.995 0.001 250);
+  --color-border: oklch(0.9 0.006 250);
+  --color-border-strong: oklch(0.82 0.008 250);
+  --color-ink: oklch(0.22 0.012 250);
+  --color-ink-muted: oklch(0.5 0.012 250);
+  --color-ink-subtle: oklch(0.62 0.01 250);
+
+  --color-primary: oklch(0.55 0.2 260);
+  --color-primary-hover: oklch(0.49 0.21 260);
+  --color-primary-ink: oklch(0.99 0 0);
+  --color-primary-soft: oklch(0.96 0.02 260);
+
+  --color-accent: oklch(0.55 0.18 285);
+  --color-accent-soft: oklch(0.96 0.02 285);
+
+  --color-focus: oklch(0.6 0.19 260);
+
+  /* ---- status tokens (domain semantics) -------------------------------- */
+  --color-status-pending: oklch(0.62 0.01 250);
+  --color-status-pending-soft: oklch(0.96 0.003 250);
+  --color-status-assigned: oklch(0.55 0.16 245);
+  --color-status-assigned-soft: oklch(0.95 0.03 245);
+  --color-status-progress: oklch(0.5 0.19 275);
+  --color-status-progress-soft: oklch(0.95 0.03 275);
+  --color-status-waiting: oklch(0.62 0.15 55);
+  --color-status-waiting-soft: oklch(0.96 0.04 55);
+  --color-status-resolved: oklch(0.55 0.12 180);
+  --color-status-resolved-soft: oklch(0.95 0.03 180);
+  --color-status-closed: oklch(0.55 0.14 150);
+  --color-status-closed-soft: oklch(0.95 0.03 150);
+  --color-status-rejected: oklch(0.55 0.2 25);
+  --color-status-rejected-soft: oklch(0.95 0.03 25);
+
+  --color-priority-low: oklch(0.62 0.01 250);
+  --color-priority-medium: oklch(0.55 0.16 245);
+  --color-priority-high: oklch(0.62 0.15 55);
+  --color-priority-critical: oklch(0.55 0.2 25);
+
+  --color-success: oklch(0.55 0.14 150);
+  --color-warning: oklch(0.62 0.15 55);
+  --color-danger: oklch(0.55 0.2 25);
+  --color-info: oklch(0.55 0.14 230);
+}
+
+/* ---- dark theme: only the values change, never the token names --------- */
+.dark {
+  --color-canvas: oklch(0.17 0.01 255);
+  --color-surface: oklch(0.21 0.012 255);
+  --color-surface-raised: oklch(0.25 0.014 255);
+  --color-border: oklch(0.31 0.014 255);
+  --color-border-strong: oklch(0.38 0.016 255);
+  --color-ink: oklch(0.95 0.005 250);
+  --color-ink-muted: oklch(0.72 0.012 250);
+  --color-ink-subtle: oklch(0.6 0.012 250);
+
+  --color-primary: oklch(0.68 0.17 258);
+  --color-primary-hover: oklch(0.74 0.16 258);
+  --color-primary-ink: oklch(0.16 0.02 258);
+  --color-primary-soft: oklch(0.3 0.05 258);
+
+  --color-accent: oklch(0.7 0.15 285);
+  --color-accent-soft: oklch(0.3 0.05 285);
+
+  --color-focus: oklch(0.72 0.16 258);
+
+  --color-status-pending: oklch(0.7 0.01 250);
+  --color-status-pending-soft: oklch(0.3 0.004 250);
+  --color-status-assigned: oklch(0.72 0.13 245);
+  --color-status-assigned-soft: oklch(0.3 0.04 245);
+  --color-status-progress: oklch(0.72 0.15 275);
+  --color-status-progress-soft: oklch(0.3 0.05 275);
+  --color-status-waiting: oklch(0.76 0.13 60);
+  --color-status-waiting-soft: oklch(0.32 0.05 60);
+  --color-status-resolved: oklch(0.72 0.11 180);
+  --color-status-resolved-soft: oklch(0.3 0.04 180);
+  --color-status-closed: oklch(0.72 0.12 150);
+  --color-status-closed-soft: oklch(0.3 0.04 150);
+  --color-status-rejected: oklch(0.68 0.16 25);
+  --color-status-rejected-soft: oklch(0.3 0.05 25);
+
+  --color-priority-low: oklch(0.7 0.01 250);
+  --color-priority-medium: oklch(0.72 0.13 245);
+  --color-priority-high: oklch(0.76 0.13 60);
+  --color-priority-critical: oklch(0.68 0.16 25);
+
+  --color-success: oklch(0.72 0.12 150);
+  --color-warning: oklch(0.76 0.13 60);
+  --color-danger: oklch(0.68 0.16 25);
+  --color-info: oklch(0.72 0.12 230);
+}
+
+/* ---- base layer -------------------------------------------------------- */
+@layer base {
+  *,
+  *::before,
+  *::after {
+    border-color: var(--color-border);
+  }
+
+  html {
+    /* Logical text alignment: follows dir, so no per-language override. */
+    text-align: start;
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-synthesis-weight: none;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Arabic gets the Arabic-first family, with slightly more line height: the
+     script has more vertical detail than Latin and needs the extra air. */
+  html[lang='ar'] body {
+    font-family: var(--font-arabic);
+    line-height: 1.7;
+  }
+
+  /* A single, consistent focus treatment. Removing the outline without a
+     replacement would make the app unusable by keyboard. */
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background-color: var(--color-primary-soft);
+    color: var(--color-ink);
+  }
+
+  /* Honour the OS setting. Motion here is only ever a subtle transition, but
+     vestibular disorders do not negotiate. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* ---- utilities --------------------------------------------------------- */
+@utility numeric {
+  /* Western digits with tabular figures for tables and metrics, so columns
+     line up. Arabic-Indic digits are for prose, not data. */
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum';
+}
+
+@utility surface-card {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}

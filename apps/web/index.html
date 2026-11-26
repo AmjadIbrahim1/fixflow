@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>FixFlow — إدارة عمليات الصيانة</title>
+    <meta
+      name="description"
+      content="FixFlow — منصة متكاملة لإدارة الصيانة والتشغيل: بلاغات، أوامر عمل، اتفاقيات مستوى خدمة، وتقارير."
+    />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!--
+      Theme is applied before first paint. Doing this in React would show a
+      flash of the wrong theme; the class must be on <html> before the bundle
+      runs. Language and direction are set from the same stored preference so
+      the first paint is already correct in both directions.
+    -->
+    <script>
+      (function () {
+        try {
+          var stored = localStorage.getItem('ff-theme') || 'system';
+          var dark =
+            stored === 'dark' ||
+            (stored === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.classList.toggle('dark', dark);
+          document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+
+          var lang = localStorage.getItem('ff-lang') || 'ar';
+          document.documentElement.lang = lang;
+          document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+        } catch (error) {
+          /* localStorage can throw in private mode; defaults are already set. */
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

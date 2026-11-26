@@ -1,0 +1,131 @@
+{
+  "app": {
+    "name": "FixFlow",
+    "tagline": "Maintenance operations"
+  },
+  "meta": {
+    "title": "FixFlow — Maintenance operations",
+    "description": "FixFlow — a complete maintenance and operations platform: requests, work orders, service-level agreements, and reports."
+  },
+  "nav": {
+    "dashboard": "Dashboard",
+    "requests": "Requests",
+    "workOrders": "Work orders",
+    "properties": "Properties",
+    "assets": "Assets",
+    "settings": "Settings",
+    "myWork": "My work"
+  },
+  "actions": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "create": "Create",
+    "edit": "Edit",
+    "delete": "Delete",
+    "retry": "Retry",
+    "close": "Close",
+    "confirm": "Confirm",
+    "search": "Search",
+    "filter": "Filter",
+    "clear": "Clear",
+    "back": "Back",
+    "next": "Next",
+    "viewAll": "View all"
+  },
+  "state": {
+    "loading": "Loading…",
+    "empty": "Nothing here yet",
+    "emptyHint": "No records have been created.",
+    "error": "Something went wrong",
+    "errorHint": "We could not load this. Please try again.",
+    "retry": "Try again",
+    "offline": "You are offline"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "body": "This link is incorrect, or the page has moved. Check the address or return to the home page.",
+    "backHome": "Back to home"
+  },
+  "placeholder": {
+    "deliveredIn": "Delivered in phase {{phase}}.",
+    "dashboard": {
+      "description": "Open requests by status, overdue SLA count, critical work, and per-technician workload.",
+      "body": "Open requests by status, overdue SLA count, critical work, and per-technician workload will appear here."
+    },
+    "requests": {
+      "description": "Search, filters, status and priority, plus a table and a Kanban board over the same query.",
+      "body": "Search, filters, status and priority, plus a table and a Kanban board built on one query."
+    },
+    "workOrders": {
+      "description": "Assignment to a lead and helpers, a task checklist, work logs with time and evidence, and status transitions.",
+      "body": "Assignment to a lead and helpers, a task checklist, work logs with time and evidence, and status transitions."
+    },
+    "properties": {
+      "description": "Properties, buildings, and units, with the residents linked to each unit.",
+      "body": "A property → building → unit hierarchy, unit members, and soft delete with restore."
+    },
+    "assets": {
+      "description": "Equipment tied to a unit or property, with its maintenance history.",
+      "body": "Asset records, retirement that keeps history but hides the asset from new requests, and linked request history."
+    },
+    "settings": {
+      "description": "Organization details, members, roles, and SLA policies.",
+      "body": "Membership approvals, a role editor with explicit deny, and SLA policy versions."
+    },
+    "login": {
+      "note": "Authentication is delivered in phase {{phase}}."
+    }
+  },
+  "theme": {
+    "label": "Theme",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System"
+  },
+  "language": {
+    "label": "Language",
+    "ar": "العربية",
+    "en": "English"
+  },
+  "landing": {
+    "eyebrow": "Maintenance operations platform",
+    "title": "Every maintenance request, under control.",
+    "subtitle": "From a resident's report to a closed work order: one visible path, with a named owner and an agreed deadline.",
+    "ctaPrimary": "Get started",
+    "ctaSecondary": "Sign in",
+    "valuesTitle": "What actually changes",
+    "value1Title": "Reports, not phone calls",
+    "value1Body": "A resident sends a photo and a description; the team receives a numbered request, not a lost chat message.",
+    "value2Title": "One owner per job",
+    "value2Body": "Every work order has an assigned technician and a due time, so no job sits unowned.",
+    "value3Title": "Delay surfaces before it compounds",
+    "value3Body": "SLA clocks warn before the deadline passes, not after the customer complains.",
+    "flowTitle": "The full path",
+    "flow1": "Report",
+    "flow1Body": "Location, category, and a photo",
+    "flow2": "Triage",
+    "flow2Body": "Priority and assignment",
+    "flow3": "Work",
+    "flow3Body": "Logged time and evidence",
+    "flow4": "Close",
+    "flow4Body": "Confirmed fix and sign-off",
+    "footer": "A portfolio build of a multi-tenant maintenance platform."
+  },
+  "auth": {
+    "loginTitle": "Sign in",
+    "loginSubtitle": "Enter your account details to continue.",
+    "registerTitle": "Create an account",
+    "registerSubtitle": "Register to start tracking maintenance requests.",
+    "email": "Email",
+    "password": "Password",
+    "name": "Name",
+    "forgotPassword": "Forgot your password?",
+    "noAccount": "No account yet?",
+    "haveAccount": "Already have an account?",
+    "signUp": "Create account",
+    "signIn": "Sign in",
+    "signOut": "Sign out",
+    "pendingTitle": "Your account is awaiting approval",
+    "pendingBody": "Your request was sent to the organization manager. You can create requests once approved."
+  }
+}
