@@ -31,9 +31,7 @@ describe('security middleware', () => {
   });
 
   it('allows an allowlisted origin with credentials', async () => {
-    const response = await request(buildApp())
-      .get('/health/live')
-      .set('Origin', allowedOrigin);
+    const response = await request(buildApp()).get('/health/live').set('Origin', allowedOrigin);
 
     expect(response.headers['access-control-allow-origin']).toBe(allowedOrigin);
     expect(response.headers['access-control-allow-credentials']).toBe('true');

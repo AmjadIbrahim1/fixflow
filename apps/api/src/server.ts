@@ -21,16 +21,16 @@ function main(): void {
       logLevel: env.LOG_LEVEL,
     },
     trustProxy: true,
-    // Dependency probes are registered once the db and redis clients land in
-    // later tasks; until then readiness reports an empty (healthy) check set.
+    publicBaseUrl: env.API_PUBLIC_URL,
+    // Docs are useful in development and in a demo deployment, but should be a
+    // deliberate choice in production rather than on by default.
+    enableDocs: env.NODE_ENV !== 'production' || env.DEMO_MODE,
+    // Dependency probes are registered as each client lands.
     readinessChecks: {},
   });
 
   const server = app.listen(env.API_PORT, () => {
-    logger.info(
-      { port: env.API_PORT, nodeEnv: env.NODE_ENV },
-      'api listening',
-    );
+    logger.info({ port: env.API_PORT, nodeEnv: env.NODE_ENV }, 'api listening');
   });
 
   /**

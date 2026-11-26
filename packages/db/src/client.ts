@@ -25,7 +25,13 @@ export interface CreatePoolOptions {
  * because local Docker does not serve it.
  */
 export function createPool(options: CreatePoolOptions): Pool {
-  const { connectionString, max = 10, idleTimeoutMillis = 30_000, connectionTimeoutMillis = 10_000, ssl } = options;
+  const {
+    connectionString,
+    max = 10,
+    idleTimeoutMillis = 30_000,
+    connectionTimeoutMillis = 10_000,
+    ssl,
+  } = options;
 
   return new Pool({
     connectionString,

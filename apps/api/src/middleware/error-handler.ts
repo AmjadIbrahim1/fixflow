@@ -43,7 +43,8 @@ function transportCode(error: unknown): AppError | undefined {
 
   const status = (error as { status?: unknown }).status;
   const statusCode = (error as { statusCode?: unknown }).statusCode;
-  const candidate = typeof status === 'number' ? status : typeof statusCode === 'number' ? statusCode : undefined;
+  const candidate =
+    typeof status === 'number' ? status : typeof statusCode === 'number' ? statusCode : undefined;
 
   if (candidate === undefined || candidate < 400 || candidate >= 500) return undefined;
 
@@ -108,9 +109,7 @@ export function errorHandler(options: ErrorHandlerOptions): ErrorRequestHandler 
       req.log?.info({ details }, 'request validation failed');
       res
         .status(400)
-        .json(
-          AppError.fromCode('VALIDATION_ERROR', 'Invalid request', details).toJSON(requestId),
-        );
+        .json(AppError.fromCode('VALIDATION_ERROR', 'Invalid request', details).toJSON(requestId));
       return;
     }
 

@@ -5,7 +5,6 @@ import type * as schema from './schema/index.js';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { Pool, PoolClient } from 'pg';
 
-
 export type Database = NodePgDatabase<typeof schema>;
 export type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
 
@@ -69,7 +68,10 @@ export async function withTenant<T>(
  * here and reject writes, which is the intended fail-closed behaviour — this is
  * not a way to bypass isolation.
  */
-export async function withoutTenant<T>(db: Database, fn: (tx: Transaction) => Promise<T>): Promise<T> {
+export async function withoutTenant<T>(
+  db: Database,
+  fn: (tx: Transaction) => Promise<T>,
+): Promise<T> {
   return db.transaction(async (tx) => {
     // Explicitly clear any context a reused connection might carry over.
     await tx.execute(sql`select set_config('app.current_tenant', '', true)`);

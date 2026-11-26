@@ -2,7 +2,6 @@ import express from 'express';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 
-
 import { REQUEST_ID_HEADER } from '../lib/request-id.js';
 
 import requestId from './request-id-middleware.js';

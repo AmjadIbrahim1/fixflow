@@ -84,9 +84,7 @@ describe('health routes', () => {
     const app = createApp({
       env: { nodeEnv: 'test', corsOrigins: [], logLevel: 'silent' },
       readinessChecks: {
-        database: vi
-          .fn()
-          .mockRejectedValue(new Error('postgres://user:s3cret@host/db refused')),
+        database: vi.fn().mockRejectedValue(new Error('postgres://user:s3cret@host/db refused')),
       },
     });
 

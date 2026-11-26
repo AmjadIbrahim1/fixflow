@@ -5,6 +5,7 @@ import { notFoundHandler } from './middleware/not-found.js';
 import requestContext, { type RequestContextOptions } from './middleware/request-id-middleware.js';
 import { applySecurityMiddleware } from './middleware/security.js';
 import { createApiRouter } from './routes/api.js';
+import { createDocsRouter } from './routes/docs.js';
 import { createHealthRouter, type ReadinessChecks } from './routes/health.js';
 
 export interface AppEnv {
@@ -23,6 +24,10 @@ export interface AppOptions {
   trustProxy?: boolean;
   /** Mount the API under this prefix. Defaults to `/api/v1`. */
   apiPrefix?: string;
+  /** Public base URL recorded in the OpenAPI `servers` entry. */
+  publicBaseUrl?: string;
+  /** Serve `/openapi.json` and `/docs`. Off in production by default. */
+  enableDocs?: boolean;
 }
 
 /**
@@ -36,7 +41,14 @@ export interface AppOptions {
  * The error handler must be last to catch everything before it.
  */
 export function createApp(options: AppOptions): Express {
-  const { env, readinessChecks = {}, trustProxy = false, apiPrefix = '/api/v1' } = options;
+  const {
+    env,
+    readinessChecks = {},
+    trustProxy = false,
+    apiPrefix = '/api/v1',
+    publicBaseUrl,
+    enableDocs = env.nodeEnv !== 'production',
+  } = options;
 
   const app = express();
 
@@ -59,6 +71,12 @@ export function createApp(options: AppOptions): Express {
 
   // Probes live outside the versioned prefix: they are infrastructure, not API.
   app.use('/health', createHealthRouter(readinessChecks));
+
+  // Documentation shares the API prefix so the client generator resolves the
+  // document at a stable, versioned path.
+  if (enableDocs) {
+    app.use(apiPrefix, createDocsRouter(publicBaseUrl ?? apiPrefix));
+  }
 
   app.use(apiPrefix, createApiRouter());
 

@@ -10,7 +10,11 @@
     "./tsconfig/lib.json": "./tsconfig/lib.json",
     "./eslint/node": "./eslint/node.mjs",
     "./eslint/react": "./eslint/react.mjs",
-    "./eslint/lib": "./eslint/lib.mjs"
+    "./eslint/lib": "./eslint/lib.mjs",
+    "./vitest/resolver": {
+      "types": "./vitest/resolver.d.mts",
+      "default": "./vitest/resolver.mjs"
+    }
   },
   "scripts": {
     "lint": "eslint . --max-warnings 0",

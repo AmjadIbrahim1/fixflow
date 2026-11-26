@@ -30,10 +30,7 @@ export interface SecurityMiddlewareOptions {
  * browser blocks the read; the request itself is still rejected downstream by
  * the origin check on state-changing calls.
  */
-export function applySecurityMiddleware(
-  app: Express,
-  options: SecurityMiddlewareOptions,
-): void {
+export function applySecurityMiddleware(app: Express, options: SecurityMiddlewareOptions): void {
   const { corsOrigins, enableHsts, bodyLimit = '1mb' } = options;
 
   app.use(

@@ -99,7 +99,10 @@ describe('createLogger', () => {
     const { stream, lines } = captureStream();
     const logger = createLogger({ level: 'info', destination: stream });
 
-    logger.error({ err: new Error('call failed with Bearer abc123def456 and password=hunter2') }, 'upstream');
+    logger.error(
+      { err: new Error('call failed with Bearer abc123def456 and password=hunter2') },
+      'upstream',
+    );
 
     const raw = JSON.stringify(lines());
     expect(raw).not.toContain('abc123def456');

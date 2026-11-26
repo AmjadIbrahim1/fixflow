@@ -10,7 +10,5 @@ import type { RequestHandler } from 'express';
  * shape — one place formats errors, always.
  */
 export const notFoundHandler: RequestHandler = (req, _res, next) => {
-  next(
-    AppError.fromCode('NOT_FOUND', `Route ${req.method} ${req.originalUrl} does not exist`),
-  );
+  next(AppError.fromCode('NOT_FOUND', `Route ${req.method} ${req.originalUrl} does not exist`));
 };

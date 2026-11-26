@@ -1,0 +1,96 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { migrate } from 'drizzle-orm/node-postgres/migrator';
+import { Pool } from 'pg';
+
+import * as schema from '../../src/schema/index.js';
+
+import type { Database } from '../../src/tenant.js';
+
+const here = dirname(fileURLToPath(import.meta.url));
+
+export interface TestDatabase {
+  container: StartedPostgreSqlContainer;
+  /** Superuser-ish owner connection: DDL allowed. */
+  pool: Pool;
+  db: Database;
+  /** Connection string for the runtime role, for RLS-level tests. */
+  appConnectionString: string;
+  /** Empty every table between tests. */
+  truncateAll: () => Promise<void>;
+  close: () => Promise<void>;
+}
+
+/** Every table a test may write to, in an order safe for a single TRUNCATE. */
+async function listPublicTables(pool: Pool): Promise<string[]> {
+  const { rows } = await pool.query<{ tablename: string }>(
+    `select tablename from pg_tables
+      where schemaname = 'public' and tablename <> '__drizzle_migrations'`,
+  );
+  return rows.map((row) => row.tablename);
+}
+
+/**
+ * Starts a disposable PostgreSQL container and applies every migration.
+ *
+ * Real Postgres rather than a mock: the behaviour under test — RLS policies,
+ * composite foreign keys, transaction-local `set_config` — only exists in the
+ * database. A mock would test the mock.
+ *
+ * The container is created once per test file and reused across cases in that
+ * file; `truncateAll` provides per-test isolation without paying container
+ * startup per case.
+ */
+export async function startTestDatabase(): Promise<TestDatabase> {
+  const container = await new PostgreSqlContainer('postgres:17-alpine')
+    .withDatabase('fixflow_test')
+    .withUsername('fixflow_owner')
+    .withPassword('test_password')
+    .withStartupTimeout(120_000)
+    .start();
+
+  const ownerUrl = container.getConnectionUri();
+  const pool = new Pool({ connectionString: ownerUrl, max: 5, connectionTimeoutMillis: 15_000 });
+  const db = drizzle(pool, { schema });
+
+  // Bootstrap SQL (roles, uuidv7) then the schema, exactly as production runs.
+  const sqlDir = join(here, '..', '..', 'sql');
+  for (const file of readdirSync(sqlDir)
+    .filter((name) => name.endsWith('.sql'))
+    .sort()) {
+    await pool.query(readFileSync(join(sqlDir, file), 'utf8'));
+  }
+  await migrate(db, { migrationsFolder: join(here, '..', '..', 'drizzle') });
+
+  const appHost = container.getHost();
+  const appPort = container.getMappedPort(5432);
+  const appConnectionString = `postgresql://fixflow_app:fixflow_dev_password@${appHost}:${appPort}/fixflow_test`;
+
+  return {
+    container,
+    pool,
+    db,
+    appConnectionString,
+
+    truncateAll: async () => {
+      // Re-listed on every call: a test may create its own fixture table after
+      // the first truncate, and a cached list would leave that table's rows
+      // behind — which then reads as cross-tenant leakage in later cases.
+      const tables = await listPublicTables(pool);
+      if (tables.length === 0) return;
+      // One statement, so foreign keys never block the order.
+      await pool.query(
+        `truncate table ${tables.map((name) => `"${name}"`).join(', ')} restart identity cascade`,
+      );
+    },
+
+    close: async () => {
+      await pool.end();
+      await container.stop();
+    },
+  };
+}
