@@ -1,3 +1,5 @@
+import { openDatabase, pingDatabase } from '@fixflow/db';
+
 import { createApp } from './app.js';
 import { bootstrapEnv } from './config/index.js';
 import { createLogger } from './lib/logger.js';
@@ -14,6 +16,18 @@ function main(): void {
   const env = bootstrapEnv();
   const logger = createLogger({ level: env.LOG_LEVEL });
 
+  // The runtime role, not the owner: `fixflow_app` is NOSUPERUSER NOBYPASSRLS,
+  // so every query it makes is subject to row-level security.
+  const database = openDatabase({
+    connectionString: env.DATABASE_URL_APP,
+    // An idle connection dropped by a database restart must be a log line, not
+    // an uncaught exception. Without this handler the process exits and the
+    // orchestrator restarts it into the same failing condition.
+    onIdleError: (error) => {
+      logger.warn({ err: error }, 'database idle connection error');
+    },
+  });
+
   const app = createApp({
     env: {
       nodeEnv: env.NODE_ENV,
@@ -25,8 +39,12 @@ function main(): void {
     // Docs are useful in development and in a demo deployment, but should be a
     // deliberate choice in production rather than on by default.
     enableDocs: env.NODE_ENV !== 'production' || env.DEMO_MODE,
-    // Dependency probes are registered as each client lands.
-    readinessChecks: {},
+    // A readiness probe with no checks reports healthy while the database is
+    // down, which is worse than having no probe: the orchestrator would keep
+    // sending traffic to a process that cannot serve it.
+    readinessChecks: {
+      database: () => pingDatabase(database.pool),
+    },
   });
 
   const server = app.listen(env.API_PORT, () => {
@@ -50,12 +68,16 @@ function main(): void {
 
     // Stop accepting new connections; wait for existing ones.
     server.close((closeError) => {
-      if (closeError) {
-        logger.error({ err: closeError }, 'shutdown failed');
-        process.exit(1);
-      }
-      logger.info('shutdown complete');
-      process.exit(0);
+      // Close the pool even when the HTTP close failed: leaving it open keeps
+      // the process alive and turns a bad shutdown into a hang.
+      void database.close().finally(() => {
+        if (closeError) {
+          logger.error({ err: closeError }, 'shutdown failed');
+          process.exit(1);
+        }
+        logger.info('shutdown complete');
+        process.exit(0);
+      });
     });
 
     // Do not wait forever on a hung keep-alive connection.

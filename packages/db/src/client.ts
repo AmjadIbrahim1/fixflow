@@ -15,6 +15,14 @@ export interface CreatePoolOptions {
   connectionTimeoutMillis?: number;
   /** `require` for managed Postgres that mandates TLS (Neon, most hosts). */
   ssl?: boolean | { rejectUnauthorized: boolean };
+  /**
+   * Receives errors from *idle* clients, e.g. when the server restarts.
+   *
+   * These are not request failures and cannot be surfaced to a caller, so they
+   * are forwarded for logging. Supplying a handler never makes the pool fail
+   * requests differently; it only keeps the event from becoming fatal.
+   */
+  onIdleError?: (error: Error) => void;
 }
 
 /**
@@ -23,6 +31,12 @@ export interface CreatePoolOptions {
  * Defaults are chosen so a stuck database fails fast instead of piling up
  * requests: a short connection timeout and a bounded pool. TLS is opt-in
  * because local Docker does not serve it.
+ *
+ * An idle client whose connection drops emits `error` on the pool. Node treats
+ * an `error` event with no listener as fatal, so a database restart would kill
+ * the API process — a crash loop for something that should be a 503 from
+ * `/health/ready` and a reconnect on the next query. The listener is attached
+ * here rather than in the app so every consumer gets it.
  */
 export function createPool(options: CreatePoolOptions): Pool {
   const {
@@ -31,15 +45,26 @@ export function createPool(options: CreatePoolOptions): Pool {
     idleTimeoutMillis = 30_000,
     connectionTimeoutMillis = 10_000,
     ssl,
+    onIdleError,
   } = options;
 
-  return new Pool({
+  const pool = new Pool({
     connectionString,
     max,
     idleTimeoutMillis,
     connectionTimeoutMillis,
     ...(ssl !== undefined ? { ssl } : {}),
   });
+
+  // Always attach a listener. Node treats an `error` event on an EventEmitter
+  // with no listener as fatal, so without this a database restart kills the API
+  // process — a crash loop for something that should be a 503 from
+  // `/health/ready` and a reconnect on the next query.
+  pool.on('error', (error) => {
+    onIdleError?.(error);
+  });
+
+  return pool;
 }
 
 /** Wraps a pool in a Drizzle instance with the full schema attached. */

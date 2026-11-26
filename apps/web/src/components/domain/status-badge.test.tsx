@@ -48,6 +48,29 @@ describe('StatusBadge', () => {
 
     expect(rejected.textContent).not.toBe(closed.textContent);
   });
+
+  it('gives every status its own tone', () => {
+    // `resolved` and `closed` are both "done" in intent, so they were originally
+    // mapped to one tone and became indistinguishable in a queue. Each status
+    // must now paint with a distinct token pair.
+    const tones = ALL_STATUSES.map((status) => {
+      const { container, unmount } = render(<StatusBadge status={status} language="en" />);
+      const badge = container.firstElementChild;
+      const className = badge?.className ?? '';
+      unmount();
+      return className;
+    });
+
+    expect(new Set(tones).size).toBe(ALL_STATUSES.length);
+  });
+
+  it('does not reuse the plain info tone for a workflow status', () => {
+    // The generic `success`/`info` tones stay available for non-status badges,
+    // but a request status should name its own domain colour.
+    const { container } = render(<StatusBadge status="assigned" language="en" />);
+
+    expect(container.innerHTML).toContain('--color-status-assigned');
+  });
 });
 
 describe('PriorityLabel', () => {

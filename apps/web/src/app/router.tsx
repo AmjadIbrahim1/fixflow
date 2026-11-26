@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { createBrowserRouter, type RouteObject } from 'react-router';
+import { createBrowserRouter, Navigate, type RouteObject } from 'react-router';
 
 import { AppShell } from '@/components/layout/app-shell';
 import { LoadingScreen } from '@/components/layout/loading-screen';
@@ -49,7 +49,10 @@ export const routes: RouteObject[] = [
     element: <AppShell />,
     errorElement: <RouteError />,
     children: [
-      { index: true, element: withSuspense(<DashboardPage />) },
+      // `/app` is not its own screen: it redirects so the sidebar can highlight
+      // "Dashboard" on one URL. Rendering the page at both paths would leave the
+      // nav with no active item whenever the user landed on the bare `/app`.
+      { index: true, element: <Navigate to="/app/dashboard" replace /> },
       { path: 'dashboard', element: withSuspense(<DashboardPage />) },
       { path: 'requests', element: withSuspense(<RequestsPage />) },
       { path: 'work-orders', element: withSuspense(<WorkOrdersPage />) },

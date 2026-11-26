@@ -10,7 +10,9 @@
  * 2. Status tokens, because request priority and SLA state are domain concepts
  *    with fixed meanings. They keep their hue across themes and stay readable
  *    in both, and every one is paired with an icon or label in the UI — colour
- *    never carries meaning alone.
+ *    never carries meaning alone. Where a status colour is identical to a
+ *    semantic token, only the tinted `-soft` background is defined and the text
+ *    colour comes from the semantic token, so one value has one home.
  *
  * OKLCH is used for perceptual uniformity: `L` is lightness, so building a
  * consistent ramp by hand is predictable and contrast can be judged by numbers
@@ -44,25 +46,24 @@
   --color-primary-ink: oklch(0.99 0 0);
   --color-primary-soft: oklch(0.96 0.02 260);
 
-  --color-accent: oklch(0.55 0.18 285);
-  --color-accent-soft: oklch(0.96 0.02 285);
-
   --color-focus: oklch(0.6 0.19 260);
 
   /* ---- status tokens (domain semantics) -------------------------------- */
+  /* Only the statuses whose colour differs from a semantic token keep a base
+     colour of their own. `closed`, `rejected`, and `waiting` are byte-identical
+     to `success`, `danger`, and `warning`, so they keep just the `-soft`
+     background and take their text colour from the semantic token. A duplicate
+     value is a second place to change and a second place to get wrong. */
   --color-status-pending: oklch(0.62 0.01 250);
   --color-status-pending-soft: oklch(0.96 0.003 250);
   --color-status-assigned: oklch(0.55 0.16 245);
   --color-status-assigned-soft: oklch(0.95 0.03 245);
   --color-status-progress: oklch(0.5 0.19 275);
   --color-status-progress-soft: oklch(0.95 0.03 275);
-  --color-status-waiting: oklch(0.62 0.15 55);
   --color-status-waiting-soft: oklch(0.96 0.04 55);
   --color-status-resolved: oklch(0.55 0.12 180);
   --color-status-resolved-soft: oklch(0.95 0.03 180);
-  --color-status-closed: oklch(0.55 0.14 150);
   --color-status-closed-soft: oklch(0.95 0.03 150);
-  --color-status-rejected: oklch(0.55 0.2 25);
   --color-status-rejected-soft: oklch(0.95 0.03 25);
 
   --color-priority-low: oklch(0.62 0.01 250);
@@ -92,9 +93,6 @@
   --color-primary-ink: oklch(0.16 0.02 258);
   --color-primary-soft: oklch(0.3 0.05 258);
 
-  --color-accent: oklch(0.7 0.15 285);
-  --color-accent-soft: oklch(0.3 0.05 285);
-
   --color-focus: oklch(0.72 0.16 258);
 
   --color-status-pending: oklch(0.7 0.01 250);
@@ -103,13 +101,10 @@
   --color-status-assigned-soft: oklch(0.3 0.04 245);
   --color-status-progress: oklch(0.72 0.15 275);
   --color-status-progress-soft: oklch(0.3 0.05 275);
-  --color-status-waiting: oklch(0.76 0.13 60);
   --color-status-waiting-soft: oklch(0.32 0.05 60);
   --color-status-resolved: oklch(0.72 0.11 180);
   --color-status-resolved-soft: oklch(0.3 0.04 180);
-  --color-status-closed: oklch(0.72 0.12 150);
   --color-status-closed-soft: oklch(0.3 0.04 150);
-  --color-status-rejected: oklch(0.68 0.16 25);
   --color-status-rejected-soft: oklch(0.3 0.05 25);
 
   --color-priority-low: oklch(0.7 0.01 250);

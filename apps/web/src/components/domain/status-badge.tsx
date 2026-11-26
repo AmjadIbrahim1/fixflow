@@ -29,22 +29,27 @@ interface StatusPresentation {
  * Every entry pairs a colour with an icon *and* a label. Colour alone is not an
  * accessible signal — for a colour-blind operator, or in a printed queue, the
  * icon and word are what carry the meaning.
+ *
+ * Each status gets its own tone rather than a shared "done" tone: `resolved` and
+ * `closed` differ in what still needs to happen (a resolved job awaits the
+ * resident's confirmation; a closed one is finished), and a queue that paints
+ * them the same colour hides that distinction.
  */
 const STATUS_PRESENTATION: Record<RequestStatus, StatusPresentation> = {
   pending: {
-    tone: 'neutral',
+    tone: 'pending',
     icon: <Clock aria-hidden="true" />,
     en: 'Pending review',
     ar: 'بانتظار المراجعة',
   },
   assigned: {
-    tone: 'info',
+    tone: 'assigned',
     icon: <CircleDot aria-hidden="true" />,
     en: 'Assigned',
     ar: 'مُسند',
   },
   in_progress: {
-    tone: 'primary',
+    tone: 'progress',
     icon: <Loader aria-hidden="true" />,
     en: 'In progress',
     ar: 'جارٍ التنفيذ',
@@ -56,7 +61,7 @@ const STATUS_PRESENTATION: Record<RequestStatus, StatusPresentation> = {
     ar: 'بانتظار قطع الغيار',
   },
   resolved: {
-    tone: 'success',
+    tone: 'resolved',
     icon: <CheckCircle2 aria-hidden="true" />,
     en: 'Resolved',
     ar: 'تم الحل',
@@ -148,7 +153,3 @@ export function PriorityLabel({ priority, language, className }: PriorityLabelPr
     </span>
   );
 }
-
-/** Exported for tests and for label lookups that are not a component. */
-export const STATUS_LABELS = STATUS_PRESENTATION;
-export const PRIORITY_LABELS = PRIORITY_PRESENTATION;

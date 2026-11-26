@@ -1,30 +1,5 @@
 import { QueryClient } from '@tanstack/react-query';
 
-import { createApiClient } from './api';
-
-/**
- * The app's single API client.
- *
- * `onUnauthorized` is registered by the session store at bootstrap rather than
- * imported here: this module must not depend on React state, and a circular
- * import between the client and the store would be easy to create and hard to
- * diagnose.
- */
-let unauthorizedHandler: (() => void) | undefined;
-
-export function registerUnauthorizedHandler(handler: () => void): void {
-  unauthorizedHandler = handler;
-}
-
-export const api = createApiClient({
-  // Same-origin path: the dev server proxies it and production rewrites it, so
-  // the session cookie is always first-party.
-  baseUrl: '/api/v1',
-  onUnauthorized: () => {
-    unauthorizedHandler?.();
-  },
-});
-
 /**
  * Query client defaults.
  *

@@ -34,15 +34,6 @@ export function CardContent({ className, ...props }: HTMLAttributes<HTMLDivEleme
   return <div className={cn('p-5 pt-0', className)} {...props} />;
 }
 
-export function CardFooter({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return (
-    <div
-      className={cn('flex items-center gap-2 border-t border-[var(--color-border)] p-5', className)}
-      {...props}
-    />
-  );
-}
-
 export const Label = forwardRef<HTMLLabelElement, LabelHTMLAttributes<HTMLLabelElement>>(
   ({ className, ...props }, ref) => (
     <label
@@ -140,16 +131,5 @@ export function Field({ label, hint, error, required, className, children, ...pr
         </p>
       ) : null}
     </div>
-  );
-}
-
-/** Small placeholder block used while a region loads. */
-export function Skeleton({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return (
-    <div
-      className={cn('animate-pulse rounded-md bg-[var(--color-surface-raised)]', className)}
-      aria-hidden="true"
-      {...props}
-    />
   );
 }

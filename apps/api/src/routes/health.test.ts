@@ -68,7 +68,10 @@ describe('health routes', () => {
     expect(response.body.checks).toEqual({ database: 'failed', redis: 'failed' });
   });
 
-  it('answers readiness 200 when no checks are registered', async () => {
+  it('reports healthy with no checks registered, which is why the process wires one', async () => {
+    // Documented rather than endorsed: an empty check set answers 200 by
+    // definition, so `server.ts` must always register the database probe.
+    // Without it, readiness is decorative.
     const app = createApp({
       env: { nodeEnv: 'test', corsOrigins: [], logLevel: 'silent' },
       readinessChecks: {},
