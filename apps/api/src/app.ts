@@ -1,10 +1,10 @@
+import { AppError } from '@fixflow/shared';
 import express, {
   type ErrorRequestHandler,
   type Express,
   type RequestHandler,
 } from 'express';
 
-import { AppError } from '@fixflow/shared';
 
 export interface AppOptions {
   /** Trust proxy headers (required behind a reverse proxy / load balancer). */
