@@ -1,58 +1,69 @@
-import { AppError } from '@fixflow/shared';
-import express, {
-  type ErrorRequestHandler,
-  type Express,
-  type RequestHandler,
-} from 'express';
+import express, { type Express } from 'express';
 
+import { errorHandler } from './middleware/error-handler.js';
+import { notFoundHandler } from './middleware/not-found.js';
+import requestContext, { type RequestContextOptions } from './middleware/request-id-middleware.js';
+import { applySecurityMiddleware } from './middleware/security.js';
+import { createApiRouter } from './routes/api.js';
+import { createHealthRouter, type ReadinessChecks } from './routes/health.js';
+
+export interface AppEnv {
+  nodeEnv: 'development' | 'test' | 'production';
+  corsOrigins: string[];
+  logLevel?: RequestContextOptions['level'];
+  /** Discard logs. Tests asserting on HTTP behaviour set this. */
+  silentLogs?: boolean;
+}
 
 export interface AppOptions {
-  /** Trust proxy headers (required behind a reverse proxy / load balancer). */
+  env: AppEnv;
+  /** Dependency probes for `/health/ready`. Injected so tests stay hermetic. */
+  readinessChecks?: ReadinessChecks;
+  /** Trust proxy headers. Required behind a reverse proxy or load balancer. */
   trustProxy?: boolean;
+  /** Mount the API under this prefix. Defaults to `/api/v1`. */
+  apiPrefix?: string;
 }
 
 /**
  * Builds the Express application.
  *
- * Kept free of side effects — listening, signal handling, and DB connections
- * live in `server.ts` so tests can mount the app directly under supertest.
- * Middleware order matters: security/meta routes come first, the error handler
- * is registered last.
+ * Free of side effects: listening, signal handling, and real DB connections live
+ * in `server.ts`, so tests mount the app directly under supertest.
+ *
+ * Middleware order is load-bearing:
+ * request context → security/parsers → API routes → 404 → error handler.
+ * The error handler must be last to catch everything before it.
  */
-export function createApp(options: AppOptions = {}): Express {
+export function createApp(options: AppOptions): Express {
+  const { env, readinessChecks = {}, trustProxy = false, apiPrefix = '/api/v1' } = options;
+
   const app = express();
 
   app.disable('x-powered-by');
-  if (options.trustProxy) {
+  if (trustProxy) {
     app.set('trust proxy', 1);
   }
 
-  app.use(express.json({ limit: '1mb' }));
+  app.use(
+    requestContext({
+      ...(env.logLevel ? { level: env.logLevel } : {}),
+      ...(env.silentLogs ? { silent: true } : {}),
+    }),
+  );
 
-  // Liveness: answers without touching any dependency.
-  app.get('/health/live', (_req, res) => {
-    res.status(200).json({ status: 'ok' });
+  applySecurityMiddleware(app, {
+    corsOrigins: env.corsOrigins,
+    enableHsts: env.nodeEnv === 'production',
   });
 
+  // Probes live outside the versioned prefix: they are infrastructure, not API.
+  app.use('/health', createHealthRouter(readinessChecks));
+
+  app.use(apiPrefix, createApiRouter());
+
   app.use(notFoundHandler);
-  app.use(errorHandler);
+  app.use(errorHandler({ nodeEnv: env.nodeEnv }));
 
   return app;
 }
-
-const notFoundHandler: RequestHandler = (req, _res, next) => {
-  next(
-    AppError.fromCode('NOT_FOUND', `Route ${req.method} ${req.originalUrl} does not exist`),
-  );
-};
-
-const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
-  if (error instanceof AppError) {
-    res.status(error.status).json(error.toJSON());
-    return;
-  }
-
-  const message = error instanceof Error ? error.message : 'Unknown error';
-  const internal = AppError.fromCode('INTERNAL_ERROR', message);
-  res.status(internal.status).json(internal.toJSON());
-};

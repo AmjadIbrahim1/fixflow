@@ -18,6 +18,8 @@ declare global {
 
 export interface RequestContextOptions {
   level?: LogLevel;
+  /** Discard log output. Set by tests asserting on HTTP behaviour only. */
+  silent?: boolean;
 }
 
 /**
@@ -28,7 +30,10 @@ export interface RequestContextOptions {
  * id appears in the failure log.
  */
 export function requestContext(options: RequestContextOptions = {}): RequestHandler {
-  const baseLogger = createLogger(options.level ? { level: options.level } : {});
+  const baseLogger = createLogger({
+    ...(options.level ? { level: options.level } : {}),
+    ...(options.silent ? { silent: options.silent } : {}),
+  });
 
   return (req: Request, res, next) => {
     const requestId = resolveRequestId(req.headers[REQUEST_ID_HEADER]);

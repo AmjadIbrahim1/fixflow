@@ -1,1 +1,1 @@
-export { nodeConfig as default, nodeConfig, reactConfig, libConfig } from './node.mjs';
+export { reactConfig as default, nodeConfig, reactConfig, libConfig } from './node.mjs';
