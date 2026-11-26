@@ -1,0 +1,36 @@
+{
+  "name": "fixflow",
+  "version": "0.1.0",
+  "private": true,
+  "description": "FixFlow — multi-tenant maintenance & service management SaaS",
+  "license": "UNLICENSED",
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel --stream dev",
+    "dev:api": "pnpm -C apps/api dev",
+    "dev:web": "pnpm -C apps/web dev",
+    "dev:worker": "pnpm -C apps/worker dev",
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "test:coverage": "pnpm -r test:coverage",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "format": "prettier --write \"**/*.{ts,tsx,js,mjs,json,md,yml,yaml,css}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,json,md,yml,yaml,css}\"",
+    "db:generate": "pnpm -C packages/db generate",
+    "db:migrate": "pnpm -C packages/db migrate",
+    "db:push": "pnpm -C packages/db push",
+    "db:studio": "pnpm -C packages/db studio",
+    "db:seed": "pnpm -C packages/db seed",
+    "infra:up": "docker compose -f infrastructure/compose/docker-compose.yml up -d",
+    "infra:down": "docker compose -f infrastructure/compose/docker-compose.yml down",
+    "infra:logs": "docker compose -f infrastructure/compose/docker-compose.yml logs -f",
+    "e2e": "playwright test"
+  },
+  "devDependencies": {
+    "prettier": "^3.4.2"
+  }
+}

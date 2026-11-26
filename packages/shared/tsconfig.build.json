@@ -1,0 +1,10 @@
+{
+  "extends": "@fixflow/config/tsconfig/lib.json",
+  "compilerOptions": {
+    "exactOptionalPropertyTypes": false,
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["dist", "node_modules", "src/**/*.test.ts"]
+}

@@ -1,0 +1,9 @@
+{
+  "extends": "@fixflow/config/tsconfig/lib.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": "."
+  },
+  "include": ["src/**/*.ts", "vitest.config.ts"],
+  "exclude": ["dist", "node_modules"]
+}
