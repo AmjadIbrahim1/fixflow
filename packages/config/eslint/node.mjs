@@ -33,14 +33,23 @@ const sharedRules = {
  * need type information. Plain-JS-only packages (like this one) set it off so
  * ESLint does not look for a tsconfig that does not exist.
  *
- * @param {{ tsconfigRootDir?: string, typeAware?: boolean }} [options]
+ * @param {{ tsconfigRootDir?: string, typeAware?: boolean, ignores?: string[] }} [options]
  * @returns {import('typescript-eslint').ConfigArray}
  */
 export function nodeConfig(options = {}) {
-  const { tsconfigRootDir, typeAware = true } = options;
+  const { tsconfigRootDir, typeAware = true, ignores = [] } = options;
 
   return tseslint.config(
-    { ignores: ['dist/**', 'coverage/**', 'node_modules/**', '**/*.d.ts', '*.config.mjs'] },
+    {
+      ignores: [
+        'dist/**',
+        'coverage/**',
+        'node_modules/**',
+        '**/*.d.ts',
+        '*.config.mjs',
+        ...ignores,
+      ],
+    },
     js.configs.recommended,
     ...tseslint.configs.recommended,
     {
@@ -77,7 +86,7 @@ export function nodeConfig(options = {}) {
 
 /**
  * Lint config for React apps.
- * @param {{ tsconfigRootDir?: string, typeAware?: boolean }} [options]
+ * @param {{ tsconfigRootDir?: string, typeAware?: boolean, ignores?: string[] }} [options]
  * @returns {import('typescript-eslint').ConfigArray}
  */
 export function reactConfig(options = {}) {
@@ -92,7 +101,7 @@ export function reactConfig(options = {}) {
 
 /**
  * Library packages: no console noise, stricter public API.
- * @param {{ tsconfigRootDir?: string, typeAware?: boolean }} [options]
+ * @param {{ tsconfigRootDir?: string, typeAware?: boolean, ignores?: string[] }} [options]
  * @returns {import('typescript-eslint').ConfigArray}
  */
 export function libConfig(options = {}) {

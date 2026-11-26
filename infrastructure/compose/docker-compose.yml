@@ -13,7 +13,10 @@ services:
       # and in CI.
       POSTGRES_INITDB_ARGS: '--locale=C.UTF-8 --encoding=UTF8'
     ports:
-      - '5432:5432'
+      # 5433 on the host: a native PostgreSQL commonly occupies 5432 on Windows
+      # developer machines, and which one answers would otherwise be silent and
+      # machine-dependent. The container port stays 5432.
+      - '5433:5432'
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:

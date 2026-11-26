@@ -15,7 +15,10 @@
       "import": "./dist/schema/index.js"
     }
   },
-  "files": ["dist", "drizzle"],
+  "files": [
+    "dist",
+    "drizzle"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
@@ -31,6 +34,7 @@
   },
   "dependencies": {
     "@fixflow/shared": "workspace:*",
+    "dotenv": "^16.6.1",
     "drizzle-orm": "^0.38.4",
     "pg": "^8.13.1"
   },
