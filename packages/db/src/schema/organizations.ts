@@ -31,7 +31,9 @@ export const organizations = pgTable(
     slug: text('slug').notNull().unique(),
     /** IANA zone used for SLA clocks, due dates, and report boundaries. */
     timezone: text('timezone').notNull().default('Africa/Cairo'),
-    settings: jsonb('settings').notNull().default(sql`'{}'::jsonb`),
+    settings: jsonb('settings')
+      .notNull()
+      .default(sql`'{}'::jsonb`),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
     deletedGraceUntil: timestamp('deleted_grace_until', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -44,10 +46,7 @@ export const organizations = pgTable(
       'organizations_slug_format',
       sql`${table.slug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and length(${table.slug}) between 2 and 48`,
     ),
-    check(
-      'organizations_name_not_blank',
-      sql`length(btrim(${table.name})) between 1 and 120`,
-    ),
+    check('organizations_name_not_blank', sql`length(btrim(${table.name})) between 1 and 120`),
     index('organizations_deleted_at_idx').on(table.deletedAt),
   ],
 );

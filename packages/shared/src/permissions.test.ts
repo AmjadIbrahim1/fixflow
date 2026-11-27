@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  SYSTEM_ROLES,
-  can,
-  evaluatePermissions,
-  type RoleGrants,
-} from './permissions.js';
+import { SYSTEM_ROLES, can, evaluatePermissions, type RoleGrants } from './permissions.js';
 
 /**
  * The evaluator is the single place where "what may this person do" is decided,
@@ -37,9 +32,17 @@ describe('evaluatePermissions', () => {
 
   it('grants nothing at all from a disabled role, including its denials', () => {
     const roles: RoleGrants[] = [
-      { roleKey: 'manager', disabled: true, grants: [{ permission: 'request.assign', effect: 'allow' }] },
+      {
+        roleKey: 'manager',
+        disabled: true,
+        grants: [{ permission: 'request.assign', effect: 'allow' }],
+      },
       { roleKey: 'employee', grants: [{ permission: 'request.create', effect: 'allow' }] },
-      { roleKey: 'auditor', disabled: true, grants: [{ permission: 'request.create', effect: 'deny' }] },
+      {
+        roleKey: 'auditor',
+        disabled: true,
+        grants: [{ permission: 'request.create', effect: 'deny' }],
+      },
     ];
 
     const effective = evaluatePermissions(roles);
@@ -70,7 +73,9 @@ describe('SYSTEM_ROLES', () => {
   it('gives the tenant administrator every permission and nobody else any', () => {
     const [orgAdmin, ...rest] = SYSTEM_ROLES;
 
-    expect(evaluatePermissions([{ roleKey: orgAdmin!.key, grants: orgAdmin!.grants }]).size).toBe(18);
+    expect(evaluatePermissions([{ roleKey: orgAdmin!.key, grants: orgAdmin!.grants }]).size).toBe(
+      18,
+    );
     for (const role of rest) {
       expect(evaluatePermissions([{ roleKey: role.key, grants: role.grants }]).size).toBe(0);
     }

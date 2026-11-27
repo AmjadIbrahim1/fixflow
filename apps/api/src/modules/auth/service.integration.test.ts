@@ -117,7 +117,11 @@ describe('AuthService registration and verification', () => {
     });
 
     await expect(
-      auth.register({ name: 'Second', email: 'DUP@example.test', password: 'correct horse battery' }),
+      auth.register({
+        name: 'Second',
+        email: 'DUP@example.test',
+        password: 'correct horse battery',
+      }),
     ).rejects.toMatchObject({ code: 'EMAIL_TAKEN', status: 409 });
 
     // The failed attempt must not have created a second row or a second email.
@@ -250,7 +254,9 @@ describe('AuthService registration and verification', () => {
     await auth.verifyEmail({ token: tokenFromLastEmail() });
 
     // Neither call may throw or enqueue: the endpoint must not be an oracle.
-    await expect(auth.resendVerification({ email: 'nobody@example.test' })).resolves.toBeUndefined();
+    await expect(
+      auth.resendVerification({ email: 'nobody@example.test' }),
+    ).resolves.toBeUndefined();
     await expect(auth.resendVerification({ email: 'known@example.test' })).resolves.toBeUndefined();
 
     expect(emailQueue.ofTemplate('verify-email')).toHaveLength(1);
@@ -358,8 +364,12 @@ describe('AuthService registration and verification', () => {
       });
 
       await verifiedUser();
-      await limited.login({ email: 'login@example.test', password: 'bad' }, { ip: '198.51.100.1' }).catch(() => {});
-      await limited.login({ email: 'login@example.test', password: 'bad' }, { ip: '198.51.100.1' }).catch(() => {});
+      await limited
+        .login({ email: 'login@example.test', password: 'bad' }, { ip: '198.51.100.1' })
+        .catch(() => {});
+      await limited
+        .login({ email: 'login@example.test', password: 'bad' }, { ip: '198.51.100.1' })
+        .catch(() => {});
 
       // Third attempt is blocked *before* the password is looked at, so even the
       // correct one is refused: that is what makes the limit worth anything.
@@ -416,7 +426,10 @@ describe('AuthService registration and verification', () => {
     });
 
     it('rejects a missing or unknown session with 401', async () => {
-      await expect(auth.getMe(null)).rejects.toMatchObject({ code: 'SESSION_EXPIRED', status: 401 });
+      await expect(auth.getMe(null)).rejects.toMatchObject({
+        code: 'SESSION_EXPIRED',
+        status: 401,
+      });
       await expect(auth.getMe('no-such-session')).rejects.toMatchObject({
         code: 'SESSION_EXPIRED',
         status: 401,

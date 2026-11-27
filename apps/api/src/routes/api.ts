@@ -47,7 +47,10 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
   });
 
   if (dependencies.auth !== undefined && dependencies.sessionCookie !== undefined) {
-    router.use('/auth', createAuthRouter(dependencies.auth, { cookie: dependencies.sessionCookie }));
+    router.use(
+      '/auth',
+      createAuthRouter(dependencies.auth, { cookie: dependencies.sessionCookie }),
+    );
   } else {
     router.use('/auth', unconfiguredModule('auth'));
   }
@@ -58,11 +61,7 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
 function unconfiguredModule(name: string): RequestHandler {
   return (_req, _res, next) => {
     next(
-      new AppError(
-        'INTERNAL_ERROR',
-        500,
-        `The ${name} module is not configured on this server.`,
-      ),
+      new AppError('INTERNAL_ERROR', 500, `The ${name} module is not configured on this server.`),
     );
   };
 }

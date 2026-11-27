@@ -1,7 +1,6 @@
 import { AppError } from '@fixflow/shared';
 import { hash, verify } from '@node-rs/argon2';
 
-
 /**
  * Password hashing and strength policy.
  *

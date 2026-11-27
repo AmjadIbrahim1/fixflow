@@ -124,7 +124,10 @@ describe('originGuard', () => {
   it('treats PUT, PATCH, and DELETE as unsafe', async () => {
     const app = buildApp();
 
-    const put = await request(app).put('/state').set('Origin', 'https://evil.example.test').send({});
+    const put = await request(app)
+      .put('/state')
+      .set('Origin', 'https://evil.example.test')
+      .send({});
     const patch = await request(app)
       .patch('/state')
       .set('Origin', 'https://evil.example.test')

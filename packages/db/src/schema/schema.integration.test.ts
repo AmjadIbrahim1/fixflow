@@ -102,10 +102,7 @@ describe('identity schema', () => {
       const user = await createUser(tdb.db);
       await createMembership(tdb.db, { tenantId: org.id, userId: user.id });
 
-      await expectPgError(
-        createMembership(tdb.db, { tenantId: org.id, userId: user.id }),
-        '23505',
-      );
+      await expectPgError(createMembership(tdb.db, { tenantId: org.id, userId: user.id }), '23505');
     });
 
     it('allows a user to hold memberships in two tenants, because R1 is a service rule', async () => {

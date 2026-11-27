@@ -2,12 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { FakeRedis } from '../../test/helpers/fake-redis.js';
 
-import {
-  RateLimitExceededError,
-  RateLimiter,
-  RateLimitUnavailableError,
-} from './rate-limiter.js';
-
+import { RateLimitExceededError, RateLimiter, RateLimitUnavailableError } from './rate-limiter.js';
 
 /**
  * The limiter exists to bound guessing, so the tests are about the boundary: how

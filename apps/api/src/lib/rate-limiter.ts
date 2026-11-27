@@ -72,11 +72,7 @@ export class RateLimitExceededError extends AppError {
 /** Redis is unreachable, so attempts cannot be counted. */
 export class RateLimitUnavailableError extends AppError {
   constructor(cause: unknown) {
-    super(
-      'RATE_LIMIT_UNAVAILABLE',
-      503,
-      'خدمة الحماية من المحاولات المتكررة غير متاحة حاليًا.',
-    );
+    super('RATE_LIMIT_UNAVAILABLE', 503, 'خدمة الحماية من المحاولات المتكررة غير متاحة حاليًا.');
     (this as { cause?: unknown }).cause = cause;
   }
 }

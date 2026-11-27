@@ -65,7 +65,10 @@ describe('tenant isolation on product tables', () => {
 
   /** Seeds one organisation with an admin member, a role, and a grant. */
   async function seedTenant(label: string) {
-    const org = await createOrganization(tdb.db, { slug: `tenant-${label}`, name: `Tenant ${label}` });
+    const org = await createOrganization(tdb.db, {
+      slug: `tenant-${label}`,
+      name: `Tenant ${label}`,
+    });
     const user = await createUser(tdb.db, { email: `owner-${label}@example.test` });
     const member = await createMembership(tdb.db, { tenantId: org.id, userId: user.id });
     const role = await createRole(tdb.db, {
@@ -213,7 +216,9 @@ describe('tenant isolation on product tables', () => {
       // thing that must catch this is the composite foreign key (edgeCases E8).
       await expectPgError(
         withTenant(appDb, a.org.id, (tx) =>
-          tx.insert(memberRoles).values({ tenantId: a.org.id, memberId: a.member.id, roleId: b.role.id }),
+          tx
+            .insert(memberRoles)
+            .values({ tenantId: a.org.id, memberId: a.member.id, roleId: b.role.id }),
         ),
         '23503',
       );

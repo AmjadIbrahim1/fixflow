@@ -60,13 +60,7 @@ export function originGuard(allowedOrigins: readonly string[]): RequestHandler {
       return;
     }
 
-    next(
-      new AppError(
-        'CSRF_ORIGIN_REJECTED',
-        403,
-        'تم رفض الطلب لأنه صادر من مصدر غير مسموح به.',
-      ),
-    );
+    next(new AppError('CSRF_ORIGIN_REJECTED', 403, 'تم رفض الطلب لأنه صادر من مصدر غير مسموح به.'));
   };
 }
 

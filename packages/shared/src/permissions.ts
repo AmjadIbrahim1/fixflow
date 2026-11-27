@@ -153,4 +153,5 @@ export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
   },
 ];
 
-export type SystemRoleKey = 'org_admin' | 'manager' | 'technician' | 'employee' | 'resident' | 'vendor';
+export type SystemRoleKey =
+  'org_admin' | 'manager' | 'technician' | 'employee' | 'resident' | 'vendor';

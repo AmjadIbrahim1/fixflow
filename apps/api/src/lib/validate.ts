@@ -2,7 +2,6 @@ import { AppError } from '@fixflow/shared';
 
 import type { z } from 'zod';
 
-
 /**
  * Validates a request body against a contract schema.
  *

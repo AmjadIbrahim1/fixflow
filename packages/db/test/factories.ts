@@ -90,8 +90,7 @@ export async function createRole(
 
 export async function grantPermission(
   db: Database,
-  values: Pick<RolePermission, 'tenantId' | 'roleId' | 'permissionKey'> &
-    Partial<RolePermission>,
+  values: Pick<RolePermission, 'tenantId' | 'roleId' | 'permissionKey'> & Partial<RolePermission>,
 ): Promise<RolePermission> {
   const [row] = await db.insert(rolePermissions).values(values).returning();
   if (!row) throw new Error('grantPermission: insert returned no row');
@@ -126,11 +125,13 @@ export async function expectPgError(operation: Promise<unknown>, code: string): 
   }
 
   if (succeeded) {
-    throw new Error(`expected the operation to fail with PostgreSQL code ${code}, but it succeeded`);
+    throw new Error(
+      `expected the operation to fail with PostgreSQL code ${code}, but it succeeded`,
+    );
   }
 
   const codes: string[] = [];
-  for (let current = caught as { code?: unknown; cause?: unknown } | undefined; current; ) {
+  for (let current = caught as { code?: unknown; cause?: unknown } | undefined; current;) {
     if (typeof current.code === 'string') codes.push(current.code);
     current = current.cause as typeof current;
   }
