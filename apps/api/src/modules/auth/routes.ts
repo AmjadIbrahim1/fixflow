@@ -6,6 +6,7 @@ import {
   registerRequestSchema,
   resendVerificationRequestSchema,
   resetPasswordRequestSchema,
+  switchTenantRequestSchema,
   verifyEmailRequestSchema,
 } from '@fixflow/contracts';
 import { Router } from 'express';
@@ -108,6 +109,21 @@ export function createAuthRouter(auth: AuthService, options: AuthRouterOptions):
       }
 
       res.status(200).json(me);
+    }),
+  );
+
+  router.post(
+    '/session/tenant',
+    asyncHandler(async (req, res) => {
+      const input = parseBody(switchTenantRequestSchema, req.body);
+      const sessionId = options.cookie.read(req);
+      const result = await auth.switchTenant(sessionId, input);
+
+      // A session opened while the membership was pending carries no tenant; this
+      // call is where it catches up, so the cookie is re-issued with the same id.
+      if (sessionId !== null) options.cookie.set(res, sessionId);
+
+      res.status(200).json(result);
     }),
   );
 

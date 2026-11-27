@@ -17,7 +17,37 @@ export function parseBody<TSchema extends z.ZodTypeAny>(
   schema: TSchema,
   body: unknown,
 ): z.infer<TSchema> {
-  const result = schema.safeParse(body);
+  return parseInput(schema, body);
+}
+
+/**
+ * Validates a query string against a contract schema.
+ *
+ * Express hands query values over as `string | string[] | ParsedQs`, so a schema
+ * that expects a string must see the raw value rather than a body-shaped one.
+ * The error shape is identical to `parseBody`, so a client handles a bad `?q=`
+ * exactly as it handles a bad JSON field.
+ */
+export function parseQuery<TSchema extends z.ZodTypeAny>(
+  schema: TSchema,
+  query: unknown,
+): z.infer<TSchema> {
+  return parseInput(schema, query);
+}
+
+/** Validates one path parameter (an id, a slug) with the same error shape. */
+export function parseParam<TSchema extends z.ZodTypeAny>(
+  schema: TSchema,
+  value: unknown,
+): z.infer<TSchema> {
+  return parseInput(schema, value);
+}
+
+function parseInput<TSchema extends z.ZodTypeAny>(
+  schema: TSchema,
+  input: unknown,
+): z.infer<TSchema> {
+  const result = schema.safeParse(input);
   if (result.success) return result.data as z.infer<TSchema>;
 
   const details = result.error.issues.map((issue) => ({

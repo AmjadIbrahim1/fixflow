@@ -25,6 +25,17 @@ describe('OpenAPI document', () => {
     '/api/v1/auth/reset-password',
     '/api/v1/auth/change-email',
     '/api/v1/auth/change-email/confirm',
+    '/api/v1/auth/session/tenant',
+  ];
+
+  const organizationPaths = [
+    '/api/v1/organizations/search',
+    '/api/v1/organizations',
+    '/api/v1/memberships/me',
+    '/api/v1/memberships/join',
+    '/api/v1/organizations/{organizationId}/members/{membershipId}/approve',
+    '/api/v1/organizations/{organizationId}/members/{membershipId}/reject',
+    '/api/v1/organizations/{organizationId}/members/{membershipId}',
   ];
 
   it('documents every auth route under the Auth tag', () => {
@@ -73,7 +84,38 @@ describe('OpenAPI document', () => {
     expect(register?.required).toEqual(['name', 'email', 'password']);
   });
 
-  it('keeps the session cookie scheme the client will rely on', () => {
+  it('documents every organization and membership route', () => {
+    for (const path of organizationPaths) {
+      const item = document.paths?.[path];
+      const operation = item?.get ?? item?.post ?? item?.delete;
+      expect(operation, `${path} is missing from the document`).toBeDefined();
+      expect(operation?.tags?.some((tag) => tag === 'Organizations' || tag === 'Memberships')).toBe(
+        true,
+      );
+    }
+  });
+
+  it('exposes the organization and membership models as components', () => {
+    const schemas = document.components?.schemas ?? {};
+
+    for (const name of [
+      'OrganizationSummary',
+      'OrganizationSearchResponse',
+      'CreateOrganizationRequest',
+      'CreateOrganizationResponse',
+      'MyMembership',
+      'MyMembershipResponse',
+      'JoinRequest',
+      'ApproveMemberRequest',
+      'MembershipActionResponse',
+      'SwitchTenantRequest',
+      'SwitchTenantResponse',
+    ]) {
+      expect(schemas, `${name} is missing from components`).toHaveProperty([name]);
+    }
+  });
+
+  it('declares the session cookie scheme the client will rely on', () => {
     const scheme = document.components?.securitySchemes?.['sessionCookie'] as
       { type?: string; in?: string; name?: string } | undefined;
 

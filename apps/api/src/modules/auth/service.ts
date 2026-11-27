@@ -1,10 +1,11 @@
 import { createHash, randomBytes } from 'node:crypto';
 
-import { authTokens, users, type Database } from '@fixflow/db';
+import { authTokens, organizationMembers, users, withUser, type Database } from '@fixflow/db';
 import { AppError, directionOf, type Locale } from '@fixflow/shared';
 import { and, desc, eq, isNull, or, sql } from 'drizzle-orm';
 
 import { RateLimitExceededError, type RateLimiter } from '../../lib/rate-limiter.js';
+import { requireSession as requireLiveSession } from '../../lib/require-session.js';
 
 import { assertPasswordStrength, hashPassword, verifyPassword } from './password.js';
 import { SESSION_TOUCH_INTERVAL_MS, type Session, type SessionStore } from './session-store.js';
@@ -23,6 +24,8 @@ import type {
   ResendVerificationRequest,
   ResetPasswordRequest,
   ResetPasswordResponse,
+  SwitchTenantRequest,
+  SwitchTenantResponse,
   VerifyEmailRequest,
   VerifyEmailResponse,
 } from '@fixflow/contracts';
@@ -423,7 +426,11 @@ export class AuthService {
 
     const session = await this.sessions.create({
       userId: user.id,
-      activeTenantId: null,
+      // Resolved from the database, never from the request: a client cannot ask
+      // to act in a tenant it does not belong to (R: tenant identity is trusted
+      // server context). A user with no membership — or only a pending one —
+      // signs in with `null` and sees the pending screen instead of a workspace.
+      activeTenantId: await this.activeTenantOf(user.id),
       ...(context.ip !== undefined ? { ip: context.ip } : {}),
       ...(context.userAgent !== undefined ? { userAgent: context.userAgent } : {}),
     });
@@ -498,6 +505,69 @@ export class AuthService {
       session: active,
       renewed,
     };
+  }
+
+  /**
+   * Switches the tenant a session acts in — which the MVP refuses to do.
+   *
+   * Rule R1 gives a user at most one active membership, so "switch tenant" has
+   * exactly two honest outcomes: the requested tenant is the one they are already
+   * in (a no-op that confirms it), or it is not (a refusal). Answering 200 to an
+   * arbitrary id would let a client believe it had changed something, and the
+   * next request would be scoped to a tenant it never entered.
+   *
+   * When multi-tenant membership lands, this is the one place that changes: the
+   * membership lookup below already returns every row, and only the R1 check has
+   * to go.
+   */
+  async switchTenant(
+    sessionId: string | null,
+    input: SwitchTenantRequest,
+  ): Promise<SwitchTenantResponse> {
+    const session = await requireLiveSession(this.sessions, sessionId);
+
+    const rows = await withUser(this.db, session.userId, (tx) =>
+      tx
+        .select({ tenantId: organizationMembers.tenantId, status: organizationMembers.status })
+        .from(organizationMembers)
+        .where(eq(organizationMembers.userId, session.userId)),
+    );
+
+    const active = rows.find((row) => row.status === 'active');
+    if (!active) {
+      if (rows.some((row) => row.status === 'pending')) {
+        throw new AppError('MEMBERSHIP_PENDING', 403, 'طلب انضمامك ما زال قيد المراجعة.');
+      }
+      throw new AppError('NOT_FOUND', 404, 'لست عضوًا في أي مؤسسة بعد.');
+    }
+
+    if (active.tenantId !== input.tenantId) {
+      throw new AppError(
+        'SINGLE_MEMBERSHIP',
+        409,
+        'لا يمكن الانتقال إلى مؤسسة أخرى في هذه المرحلة: لديك عضوية فعّالة واحدة.',
+      );
+    }
+
+    if (session.activeTenantId !== active.tenantId) {
+      // A session opened while the request was pending carries `null`; approving
+      // it is what makes it stale, and this is where it catches up.
+      await this.sessions.setActiveTenant(session, active.tenantId);
+    }
+
+    return { activeTenantId: active.tenantId };
+  }
+
+  /** The tenant of the user's single active membership, if there is one. */
+  private async activeTenantOf(userId: string): Promise<string | null> {
+    const rows = await withUser(this.db, userId, (tx) =>
+      tx
+        .select({ tenantId: organizationMembers.tenantId, status: organizationMembers.status })
+        .from(organizationMembers)
+        .where(eq(organizationMembers.userId, userId)),
+    );
+
+    return rows.find((row) => row.status === 'active')?.tenantId ?? null;
   }
 
   /**
@@ -963,20 +1033,11 @@ export class AuthService {
   /**
    * Resolves a session id to a live session, or rejects.
    *
-   * One place decides what "signed in" means, so a route cannot accidentally
-   * treat a missing cookie differently from an expired one.
+   * Delegates to the shared helper so every module answers 401 identically; see
+   * `lib/require-session.ts`.
    */
   private async requireSession(sessionId: string | null): Promise<Session> {
-    if (sessionId === null) {
-      throw new AppError('SESSION_EXPIRED', 401, 'سجّل الدخول للمتابعة.');
-    }
-
-    const session = await this.sessions.read(sessionId);
-    if (session === null) {
-      throw new AppError('SESSION_EXPIRED', 401, 'انتهت الجلسة. سجّل الدخول من جديد.');
-    }
-
-    return session;
+    return requireLiveSession(this.sessions, sessionId);
   }
 }
 

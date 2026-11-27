@@ -127,4 +127,22 @@ describe('SessionStore', () => {
       expect(id).toMatch(/^[A-Za-z0-9_-]{43}$/);
     }
   });
+
+  it('re-points a live session at a tenant without losing it', async () => {
+    const redis = new FakeRedis();
+    const store = buildStore(redis);
+    const created = await store.create({ userId: 'user-1', activeTenantId: null });
+
+    const moved = await store.setActiveTenant(created, 'tenant-1');
+
+    expect(moved.activeTenantId).toBe('tenant-1');
+    // The identity, the creation time, and the key itself are untouched: the
+    // browser keeps the cookie it already holds.
+    expect(moved.id).toBe(created.id);
+    expect(moved.createdAt).toBe(created.createdAt);
+
+    const read = await store.read(created.id);
+    expect(read?.activeTenantId).toBe('tenant-1');
+    expect(read?.userId).toBe('user-1');
+  });
 });

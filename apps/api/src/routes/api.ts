@@ -2,9 +2,16 @@ import { AppError } from '@fixflow/shared';
 import { Router, type RequestHandler } from 'express';
 
 import { createAuthRouter } from '../modules/auth/routes.js';
+import {
+  createMembershipsRouter,
+  createOrganizationMembersRouter,
+} from '../modules/memberships/routes.js';
+import { createOrganizationsRouter } from '../modules/organizations/routes.js';
 
 import type { AuthService } from '../modules/auth/service.js';
 import type { SessionCookie } from '../modules/auth/session-cookie.js';
+import type { MembershipService } from '../modules/memberships/service.js';
+import type { OrganizationService } from '../modules/organizations/service.js';
 
 /**
  * Services the API needs, injected at the composition root.
@@ -13,23 +20,30 @@ import type { SessionCookie } from '../modules/auth/session-cookie.js';
  * singleton, which is what lets the integration tests build the same router with
  * a database in a container and a recording email queue.
  *
- * `auth` is optional only because most tests exercise transport and probe
- * behaviour without an auth stack. When it is missing the routes answer 500
- * `INTERNAL_ERROR` instead of 404 — a deployment that forgot to wire the module
+ * Each module is optional only because most tests exercise transport and probe
+ * behaviour without a full stack. When one is missing its routes answer 500
+ * `INTERNAL_ERROR` instead of 404 — a deployment that forgot to wire a module
  * should say so loudly, not look like a typo in the URL.
  */
 export interface ApiDependencies {
   auth?: AuthService;
-  /** Required alongside `auth`: the auth routes set and clear the session cookie. */
+  organizations?: OrganizationService;
+  memberships?: MembershipService;
+  /** Required alongside the modules: their routes set and clear the session cookie. */
   sessionCookie?: SessionCookie;
 }
 
 /**
  * The versioned API router.
  *
- * Module routers (auth, properties, requests, work orders, …) are mounted here
- * as each one lands. Keeping a real mounted router from the start means the
- * prefix, the 404 boundary, and the OpenAPI base path all stay consistent.
+ * Module routers (auth, organizations, memberships, properties, requests, work
+ * orders, …) are mounted here as each one lands. Keeping a real mounted router
+ * from the start means the prefix, the 404 boundary, and the OpenAPI base path
+ * all stay consistent.
+ *
+ * `/organizations/:organizationId/members` is mounted *after* `/organizations`:
+ * the organizations router has no route matching the longer path, so it calls
+ * `next()` and both trees can share the prefix.
  */
 export function createApiRouter(dependencies: ApiDependencies = {}): Router {
   const router = Router();
@@ -46,14 +60,35 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
     res.status(200).json({ received: req.body ?? null });
   });
 
-  if (dependencies.auth !== undefined && dependencies.sessionCookie !== undefined) {
-    router.use(
-      '/auth',
-      createAuthRouter(dependencies.auth, { cookie: dependencies.sessionCookie }),
-    );
-  } else {
-    router.use('/auth', unconfiguredModule('auth'));
-  }
+  const { auth, organizations, memberships, sessionCookie } = dependencies;
+
+  router.use(
+    '/auth',
+    auth !== undefined && sessionCookie !== undefined
+      ? createAuthRouter(auth, { cookie: sessionCookie })
+      : unconfiguredModule('auth'),
+  );
+
+  router.use(
+    '/organizations',
+    organizations !== undefined && sessionCookie !== undefined
+      ? createOrganizationsRouter(organizations, { cookie: sessionCookie })
+      : unconfiguredModule('organizations'),
+  );
+
+  router.use(
+    '/organizations/:organizationId/members',
+    memberships !== undefined && sessionCookie !== undefined
+      ? createOrganizationMembersRouter(memberships, { cookie: sessionCookie })
+      : unconfiguredModule('memberships'),
+  );
+
+  router.use(
+    '/memberships',
+    memberships !== undefined && sessionCookie !== undefined
+      ? createMembershipsRouter(memberships, { cookie: sessionCookie })
+      : unconfiguredModule('memberships'),
+  );
 
   return router;
 }

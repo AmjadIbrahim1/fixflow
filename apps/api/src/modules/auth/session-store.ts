@@ -192,6 +192,35 @@ export class SessionStore {
   }
 
   /**
+   * Re-points a live session at a tenant.
+   *
+   * Used when a session created before a membership existed has to pick it up
+   * (login resolves the active tenant, and a session opened while pending learns
+   * the tenant once approved). The session id is deliberately unchanged: the
+   * browser is holding that cookie, and minting a new id would silently sign every
+   * other tab out for a change that is not a security event.
+   *
+   * The TTL is rewritten with the payload, so the session does not become
+   * immortal through repeated calls.
+   */
+  async setActiveTenant(session: Session, activeTenantId: string | null): Promise<Session> {
+    const stored: StoredSession = {
+      userId: session.userId,
+      activeTenantId,
+      createdAt: session.createdAt,
+      lastSeenAt: session.lastSeenAt,
+      ...(session.ip !== undefined ? { ip: session.ip } : {}),
+      ...(session.userAgent !== undefined ? { userAgent: session.userAgent } : {}),
+    };
+
+    await this.guard(async () => {
+      await this.redis.set(sessionKey(session.id), JSON.stringify(stored), 'EX', this.ttlSeconds);
+    });
+
+    return { ...stored, id: session.id };
+  }
+
+  /**
    * Destroys every session belonging to a user, optionally keeping the current
    * one. Used by logout-everywhere, by a password change, and by an admin
    * suspending a member.

@@ -9,6 +9,8 @@ import { SmtpEmailQueue } from './lib/smtp-email-queue.js';
 import { AuthService } from './modules/auth/service.js';
 import { SessionCookie } from './modules/auth/session-cookie.js';
 import { SessionStore } from './modules/auth/session-store.js';
+import { MembershipService } from './modules/memberships/service.js';
+import { OrganizationService } from './modules/organizations/service.js';
 
 import type { ApiDependencies } from './routes/api.js';
 import type { Redis } from 'ioredis';
@@ -77,16 +79,25 @@ function buildInfrastructure(
 
   const sessions = new SessionStore(redis, { ttlSeconds: env.SESSION_TTL_SECONDS });
 
+  const sessionCookie = new SessionCookie({
+    name: env.SESSION_COOKIE_NAME,
+    secret: env.SESSION_SECRET,
+    // Secure in production only: a `Secure` cookie is silently dropped over
+    // plain-HTTP localhost, which would make `pnpm dev` look broken.
+    secure: env.NODE_ENV === 'production',
+    maxAgeSeconds: env.SESSION_TTL_SECONDS,
+  });
+
   return {
     redis,
     dependencies: {
-      sessionCookie: new SessionCookie({
-        name: env.SESSION_COOKIE_NAME,
-        secret: env.SESSION_SECRET,
-        // Secure in production only: a `Secure` cookie is silently dropped over
-        // plain-HTTP localhost, which would make `pnpm dev` look broken.
-        secure: env.NODE_ENV === 'production',
-        maxAgeSeconds: env.SESSION_TTL_SECONDS,
+      sessionCookie,
+      organizations: new OrganizationService({ db, sessions }),
+      memberships: new MembershipService({
+        db,
+        sessions,
+        emailQueue,
+        webBaseUrl: env.WEB_PUBLIC_URL,
       }),
       auth: new AuthService({
         db,

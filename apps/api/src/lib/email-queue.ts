@@ -20,7 +20,15 @@ import type { Locale } from '@fixflow/shared';
  * read it would be told something that is not true of them.
  */
 export type EmailTemplate =
-  'verify-email' | 'password-reset' | 'email-change-old' | 'email-change-new';
+  | 'verify-email'
+  | 'password-reset'
+  | 'email-change-old'
+  | 'email-change-new'
+  /** To the tenant's managers: someone asked to join. */
+  | 'join-request'
+  /** To the requester after a manager decided. */
+  | 'join-approved'
+  | 'join-rejected';
 
 export interface EmailMessage {
   to: string;

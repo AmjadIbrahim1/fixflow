@@ -6,6 +6,7 @@ import { OpenAPIRegistry } from '@asteasolutions/zod-to-openapi';
 import { z } from 'zod';
 
 import { registerAuthPaths } from './paths/auth.js';
+import { registerOrganizationPaths } from './paths/organizations.js';
 
 /**
  * The OpenAPI registry.
@@ -140,3 +141,4 @@ registry.registerPath({
 // effects: paths/auth.ts imports this module, so the call has to happen at a
 // point where the registry and ErrorEnvelope exist.
 registerAuthPaths();
+registerOrganizationPaths();

@@ -87,6 +87,49 @@ const COPY: Record<
       footer: 'Nothing changes until the current address allows it too.',
     },
   },
+  'join-request': {
+    ar: {
+      subject: 'طلب انضمام جديد إلى مؤسستك في FixFlow',
+      intro: 'أرسل أحدهم طلبًا للانضمام إلى مؤسستك في FixFlow. راجع الطلب من صفحة الأعضاء.',
+      action: 'مراجعة طلبات الانضمام',
+      footer: 'لن تصبح العضوية فعّالة قبل أن يوافق أحد المديرين على الطلب.',
+    },
+    en: {
+      subject: 'A new request to join your FixFlow organization',
+      intro:
+        'Someone asked to join your organization on FixFlow. Review the request on the members page.',
+      action: 'Review join requests',
+      footer: 'The membership stays inactive until a manager approves it.',
+    },
+  },
+  'join-approved': {
+    ar: {
+      subject: 'تمت الموافقة على طلب انضمامك إلى FixFlow',
+      intro: 'تمت الموافقة على طلب انضمامك. يمكنك الآن الدخول إلى مساحة العمل.',
+      action: 'الدخول إلى FixFlow',
+      footer: 'إن لم تكن أنت من طلب الانضمام، تجاهل هذه الرسالة.',
+    },
+    en: {
+      subject: 'Your request to join FixFlow was approved',
+      intro: 'Your request was approved. You can now sign in to the workspace.',
+      action: 'Open FixFlow',
+      footer: 'If you did not ask to join, ignore this message.',
+    },
+  },
+  'join-rejected': {
+    ar: {
+      subject: 'لم تتم الموافقة على طلب انضمامك إلى FixFlow',
+      intro: 'لم تتم الموافقة على طلب انضمامك. يمكنك تقديم طلب جديد لمؤسسة أخرى.',
+      action: 'البحث عن مؤسسة',
+      footer: 'لن نرسل أي تفاصيل إضافية عن سبب القرار.',
+    },
+    en: {
+      subject: 'Your request to join FixFlow was not approved',
+      intro: 'Your request was not approved. You can ask to join a different organization.',
+      action: 'Search organizations',
+      footer: 'No further detail about the decision is shared.',
+    },
+  },
 };
 
 const LINK_KEYS: Record<EmailMessage['template'], string> = {
@@ -94,6 +137,9 @@ const LINK_KEYS: Record<EmailMessage['template'], string> = {
   'password-reset': 'resetUrl',
   'email-change-old': 'confirmUrl',
   'email-change-new': 'confirmUrl',
+  'join-request': 'actionUrl',
+  'join-approved': 'actionUrl',
+  'join-rejected': 'actionUrl',
 };
 
 export function renderEmail(message: EmailMessage): RenderedEmail {
