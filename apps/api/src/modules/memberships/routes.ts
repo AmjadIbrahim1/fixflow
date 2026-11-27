@@ -4,6 +4,8 @@ import { z } from 'zod';
 
 import { asyncHandler } from '../../lib/async-handler.js';
 import { parseBody, parseParam } from '../../lib/validate.js';
+import { requirePermission } from '../../middleware/require-permission.js';
+import { requireTenant } from '../../middleware/require-tenant.js';
 
 import type { SessionCookie } from '../auth/session-cookie.js';
 import type { MembershipService } from './service.js';
@@ -61,6 +63,22 @@ export function createOrganizationMembersRouter(
   options: MembershipsRouterOptions,
 ): Router {
   const router = Router({ mergeParams: true });
+
+  /**
+   * The roster. Composed of the two guards rather than a bespoke check, so this
+   * route and every future tenant route answer the same way to the same
+   * situations: 401 without a session, 404 for a stranger, 403 `MEMBERSHIP_PENDING`
+   * for an applicant, 403 `FORBIDDEN` for a member without the permission.
+   */
+  router.get(
+    '/',
+    requireTenant(members, { cookie: options.cookie, param: 'organizationId' }),
+    requirePermission('member.manage'),
+    asyncHandler(async (req, res) => {
+      const organizationId = parseParam(uuidParam, req.params['organizationId']);
+      res.status(200).json(await members.listMembers(options.cookie.read(req), organizationId));
+    }),
+  );
 
   router.post(
     '/:membershipId/approve',

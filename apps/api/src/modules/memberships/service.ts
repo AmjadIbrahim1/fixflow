@@ -20,7 +20,7 @@ import {
   type PermissionKey,
   type RoleGrants,
 } from '@fixflow/shared';
-import { and, eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 
 import { requireSession } from '../../lib/require-session.js';
 
@@ -30,6 +30,8 @@ import type {
   ApproveMemberRequest,
   JoinRequest,
   MembershipActionResponse,
+  MembershipStatus,
+  MemberSummary,
   MyMembership,
   MyMembershipResponse,
 } from '@fixflow/contracts';
@@ -166,6 +168,109 @@ export class MembershipService {
     const session = await requireSession(this.sessions, sessionId);
     const tenantId = await this.resolveTenant(session.userId);
     return this.loadContext(session.userId, tenantId);
+  }
+
+  /**
+   * Resolves the caller's context for a specific tenant, plus the session.
+   *
+   * Two callers: `GET /organizations/:id/members` (through the guard middleware)
+   * and any service that needs to know who is acting before it writes. When no
+   * tenant is given, the session's active tenant is used — which is what makes
+   * the same guard work for both nested and top-level routes.
+   */
+  async resolveTenantContext(
+    sessionId: string | null,
+    tenantId?: string,
+  ): Promise<{
+    userId: string;
+    sessionId: string;
+    tenantId: string;
+    membershipId: string;
+    permissions: ReadonlySet<PermissionKey>;
+  }> {
+    const session = await requireSession(this.sessions, sessionId);
+    const resolvedTenantId = tenantId ?? (await this.resolveTenant(session.userId));
+    const context = await this.loadContext(session.userId, resolvedTenantId);
+
+    return {
+      userId: session.userId,
+      sessionId: session.id,
+      tenantId: context.tenantId,
+      membershipId: context.membershipId,
+      permissions: context.permissions,
+    };
+  }
+
+  /**
+   * The roster: every membership of this tenant with its holder and roles.
+   *
+   * Requires `member.manage` here as well as in the route's middleware. That is
+   * not redundancy for its own sake: this method is also callable from a job or a
+   * test, and an authorisation rule that only exists in HTTP is a rule that one
+   * future caller can forget.
+   */
+  async listMembers(
+    sessionId: string | null,
+    tenantId: string,
+  ): Promise<{ members: MemberSummary[] }> {
+    const context = await this.resolveTenantContext(sessionId, tenantId);
+    if (!context.permissions.has('member.manage')) {
+      throw new AppError('FORBIDDEN', 403, 'تحتاج صلاحية إدارة الأعضاء لهذا الإجراء.');
+    }
+
+    const { memberRows, roleRows } = await withTenant(this.db, tenantId, async (tx) => {
+      const members = await tx
+        .select({
+          membershipId: organizationMembers.id,
+          userId: organizationMembers.userId,
+          name: users.name,
+          email: users.email,
+          status: organizationMembers.status,
+          joinedAt: organizationMembers.joinedAt,
+        })
+        .from(organizationMembers)
+        .innerJoin(users, eq(users.id, organizationMembers.userId))
+        .where(eq(organizationMembers.tenantId, tenantId))
+        .orderBy(desc(organizationMembers.createdAt));
+
+      const rolesHeld = await tx
+        .select({
+          memberId: memberRoles.memberId,
+          id: roles.id,
+          name: roles.name,
+          systemKey: roles.systemKey,
+        })
+        .from(memberRoles)
+        .innerJoin(
+          roles,
+          and(eq(roles.id, memberRoles.roleId), eq(roles.tenantId, memberRoles.tenantId)),
+        )
+        .where(eq(memberRoles.tenantId, tenantId));
+
+      return { memberRows: members, roleRows: rolesHeld };
+    });
+
+    const rolesByMember = new Map<
+      string,
+      { id: string; name: string; systemKey: string | null }[]
+    >();
+    for (const row of roleRows) {
+      const held = rolesByMember.get(row.memberId) ?? [];
+      held.push({ id: row.id, name: row.name, systemKey: row.systemKey });
+      rolesByMember.set(row.memberId, held);
+    }
+
+    return {
+      members: memberRows.map((row) => ({
+        membershipId: row.membershipId,
+        userId: row.userId,
+        name: row.name,
+        email: row.email,
+        status: row.status as MembershipStatus,
+        joinedAt: row.joinedAt?.toISOString() ?? null,
+        roles: rolesByMember.get(row.membershipId) ?? [],
+      })),
+    };
   }
 
   /**

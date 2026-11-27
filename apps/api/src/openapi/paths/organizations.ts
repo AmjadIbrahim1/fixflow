@@ -4,6 +4,8 @@ import {
   createOrganizationRequestSchema,
   createOrganizationResponseSchema,
   joinRequestSchema,
+  memberListResponseSchema,
+  memberSummarySchema,
   membershipActionResponseSchema,
   myMembershipResponseSchema,
   myMembershipSchema,
@@ -49,6 +51,11 @@ const SwitchTenantResponse = switchTenantResponseSchema.openapi('SwitchTenantRes
 const MembershipParams = z
   .object({ organizationId: z.string().uuid(), membershipId: z.string().uuid() })
   .openapi('MembershipParams');
+const MemberSummary = memberSummarySchema.openapi('MemberSummary');
+const MemberListResponse = memberListResponseSchema.openapi('MemberListResponse');
+const OrganizationParams = z
+  .object({ organizationId: z.string().uuid() })
+  .openapi('OrganizationParams');
 
 export function registerOrganizationPaths(): void {
   const errorResponse = (description: string) => ({
@@ -132,6 +139,27 @@ export function registerOrganizationPaths(): void {
       401: errorResponse('`SESSION_EXPIRED`: sign in again.'),
       404: errorResponse('`NOT_FOUND`: no organization with that id.'),
       409: errorResponse('`SINGLE_MEMBERSHIP`: a membership or request already exists.'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/organizations/{organizationId}/members',
+    tags: ['Memberships'],
+    summary: 'List the members of an organization',
+    description:
+      'The first route behind the tenant and permission guards (P3-T9), and the shape every future tenant route follows: no session is `401`; a stranger gets `404` rather than learning the tenant exists; an applicant gets `403 MEMBERSHIP_PENDING`; a member whose roles grant nothing gets `403 FORBIDDEN`. Permissions are recomputed on every request, so revoking `member.manage` takes effect on the caller’s next click.',
+    security: [{ sessionCookie: [] }],
+    request: { params: OrganizationParams },
+    responses: {
+      200: {
+        description: 'Every membership of the tenant, newest first, with roles.',
+        content: { 'application/json': { schema: MemberListResponse } },
+      },
+      400: ValidationError,
+      401: errorResponse('`SESSION_EXPIRED`: sign in again.'),
+      403: errorResponse('`FORBIDDEN`, `MEMBERSHIP_PENDING`, or `MEMBERSHIP_REJECTED`.'),
+      404: errorResponse('`NOT_FOUND`: the caller does not belong to this organization.'),
     },
   });
 
@@ -240,6 +268,9 @@ export function registerOrganizationPaths(): void {
     ['MembershipActionResponse', MembershipActionResponse],
     ['AcceptedMembershipResponse', AcceptedMembershipResponse],
     ['MembershipParams', MembershipParams],
+    ['MemberSummary', MemberSummary],
+    ['MemberListResponse', MemberListResponse],
+    ['OrganizationParams', OrganizationParams],
     ['SwitchTenantRequest', SwitchTenantRequest],
     ['SwitchTenantResponse', SwitchTenantResponse],
   ] as const;

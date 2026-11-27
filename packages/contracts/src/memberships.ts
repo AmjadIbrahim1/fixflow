@@ -29,6 +29,21 @@ export const myMembershipSchema = z.object({
   joinedAt: z.string().datetime().nullable(),
 });
 
+export const memberSummarySchema = z.object({
+  membershipId: z.string().uuid(),
+  userId: z.string().uuid(),
+  name: z.string(),
+  email: z.string(),
+  status: membershipStatusSchema,
+  joinedAt: z.string().datetime().nullable(),
+  roles: z.array(roleSummarySchema),
+});
+
+/** The roster a manager sees. Ordered newest first, so requests surface on top. */
+export const memberListResponseSchema = z.object({
+  members: z.array(memberSummarySchema),
+});
+
 /** `data: null` when the user belongs to nothing yet — a normal first-run state. */
 export const myMembershipResponseSchema = z.object({
   data: myMembershipSchema.nullable(),
@@ -77,6 +92,8 @@ export const switchTenantResponseSchema = z.object({
 
 export type MembershipStatus = z.infer<typeof membershipStatusSchema>;
 export type RoleSummary = z.infer<typeof roleSummarySchema>;
+export type MemberSummary = z.infer<typeof memberSummarySchema>;
+export type MemberListResponse = z.infer<typeof memberListResponseSchema>;
 export type MyMembership = z.infer<typeof myMembershipSchema>;
 export type MyMembershipResponse = z.infer<typeof myMembershipResponseSchema>;
 export type JoinRequest = z.infer<typeof joinRequestSchema>;
