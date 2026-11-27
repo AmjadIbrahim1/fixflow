@@ -36,6 +36,20 @@
       "when": 1795752674861,
       "tag": "0004_rainy_carnage",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795786541364,
+      "tag": "0005_tiny_molly_hayes",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795786600000,
+      "tag": "0006_self_membership_read",
+      "breakpoints": true
     }
   ]
 }

@@ -79,6 +79,46 @@ export async function withoutTenant<T>(
   });
 }
 
+/**
+ * Runs `fn` with **no tenant context** but with an identity context: the
+ * membership rows belonging to `userId` become readable.
+ *
+ * This exists because of an ordering problem, not for convenience. Every
+ * authenticated request starts by asking "which organization does this user
+ * belong to?", and that question is answered by a row in `organization_members`
+ * — a tenant-owned table. Without a tenant, row-level security returns nothing,
+ * so the context needed to read the row would have to come from the row.
+ *
+ * `0006_self_membership_read.sql` adds one `FOR SELECT` policy keyed on
+ * `app.current_user`, which this helper writes transaction-locally. The grant is
+ * deliberately narrow:
+ *
+ *   - it is SELECT only, so no write can happen through it;
+ *   - it matches `user_id`, so one user cannot read another's membership;
+ *   - it is permissive alongside the isolation policy, so a tenant's own view of
+ *     its members is unchanged.
+ *
+ * The tenant setting is cleared explicitly so the semantics do not depend on
+ * whether a pooled connection happened to carry something over.
+ */
+export async function withUser<T>(
+  db: Database,
+  userId: string,
+  fn: (tx: Transaction) => Promise<T>,
+): Promise<T> {
+  if (!userId || !isUuid(userId)) {
+    throw new TenantContextMissingError(
+      userId ? `User id is not a UUID: ${userId}` : 'User id is empty',
+    );
+  }
+
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select set_config('app.current_tenant', '', true)`);
+    await tx.execute(sql`select set_config('app.current_user', ${userId}, true)`);
+    return fn(tx);
+  });
+}
+
 /** Minimal connectivity probe used by `/health/ready`. */
 export async function pingDatabase(pool: Pool): Promise<void> {
   const client: PoolClient = await pool.connect();

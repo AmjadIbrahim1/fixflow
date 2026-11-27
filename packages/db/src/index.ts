@@ -4,6 +4,7 @@ export {
   pingDatabase,
   TenantContextMissingError,
   withTenant,
+  withUser,
   withoutTenant,
   type Database,
   type Transaction,
