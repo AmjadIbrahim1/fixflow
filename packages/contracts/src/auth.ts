@@ -81,9 +81,46 @@ export const acceptedResponseSchema = z.object({
   accepted: z.literal(true),
 });
 
+/**
+ * Login accepts any non-empty password, deliberately.
+ *
+ * `passwordSchema` enforces a 10-character minimum for *new* passwords. Applying
+ * it here would reject an existing user whose password predates the current
+ * policy, and would disclose part of that policy to whoever is guessing. On
+ * login the only question is whether the credentials match.
+ */
+export const loginRequestSchema = z
+  .object({
+    email: emailSchema,
+    password: z.string().min(1).max(128),
+  })
+  .strict();
+
+export const loginResponseSchema = z.object({
+  userId: z.string().uuid(),
+  /**
+   * The tenant the session is acting in. Null until membership resolution can
+   * pick exactly one organisation for this user.
+   */
+  activeTenantId: z.string().uuid().nullable(),
+});
+
+/** The authenticated caller, as the web client needs it to render its shell. */
+export const meResponseSchema = z.object({
+  id: z.string().uuid(),
+  email: z.string(),
+  name: z.string(),
+  locale: localeSchema,
+  emailVerifiedAt: z.string().datetime().nullable(),
+  activeTenantId: z.string().uuid().nullable(),
+});
+
 export type RegisterRequest = z.infer<typeof registerRequestSchema>;
 export type RegisterResponse = z.infer<typeof registerResponseSchema>;
 export type VerifyEmailRequest = z.infer<typeof verifyEmailRequestSchema>;
 export type VerifyEmailResponse = z.infer<typeof verifyEmailResponseSchema>;
 export type ResendVerificationRequest = z.infer<typeof resendVerificationRequestSchema>;
 export type AcceptedResponse = z.infer<typeof acceptedResponseSchema>;
+export type LoginRequest = z.infer<typeof loginRequestSchema>;
+export type LoginResponse = z.infer<typeof loginResponseSchema>;
+export type MeResponse = z.infer<typeof meResponseSchema>;

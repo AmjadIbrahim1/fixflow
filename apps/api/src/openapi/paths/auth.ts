@@ -1,5 +1,8 @@
 import {
   acceptedResponseSchema,
+  loginRequestSchema,
+  loginResponseSchema,
+  meResponseSchema,
   registerRequestSchema,
   registerResponseSchema,
   resendVerificationRequestSchema,
@@ -30,6 +33,9 @@ const ResendVerificationRequest = resendVerificationRequestSchema.openapi(
   'ResendVerificationRequest',
 );
 const AcceptedResponse = acceptedResponseSchema.openapi('AcceptedResponse');
+const LoginRequest = loginRequestSchema.openapi('LoginRequest');
+const LoginResponse = loginResponseSchema.openapi('LoginResponse');
+const MeResponse = meResponseSchema.openapi('MeResponse');
 
 export function registerAuthPaths(): void {
   const ValidationError = {
@@ -101,6 +107,61 @@ export function registerAuthPaths(): void {
     },
   });
 
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/auth/login',
+    tags: ['Auth'],
+    summary: 'Sign in',
+    description:
+      'Verifies the password and opens a session. On success the response carries `ff_session`: an HttpOnly, SameSite=Lax cookie containing a signed session id. Attempts are limited per client address *and* account (ten per fifteen minutes); a refused attempt answers 429 with a `Retry-After` header. A wrong password and an unknown address answer identically — same status, same code, same message, same timing — so the endpoint cannot be used to discover which addresses have accounts.',
+    request: {
+      body: { content: { 'application/json': { schema: LoginRequest } } },
+    },
+    responses: {
+      200: {
+        description:
+          'Signed in. The session id is in the `Set-Cookie` header, never in the body.',
+        content: { 'application/json': { schema: LoginResponse } },
+      },
+      400: ValidationError,
+      401: errorResponse('`INVALID_CREDENTIALS`: the address and password do not match.'),
+      403: errorResponse(
+        '`EMAIL_NOT_VERIFIED`: the address exists but its link was never used. A fresh link is queued.',
+      ),
+      429: errorResponse('`RATE_LIMITED`: too many attempts. See the `Retry-After` header.'),
+      503: errorResponse('`RATE_LIMIT_UNAVAILABLE` or `SESSION_STORE_UNAVAILABLE`: Redis is down.'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/auth/logout',
+    tags: ['Auth'],
+    summary: 'Sign out',
+    description:
+      'Destroys the session named by the cookie and clears it. Idempotent: a missing, expired, or already-destroyed session still answers 204, so a user clicking twice never sees an error.',
+    responses: {
+      204: { description: 'The session is gone and the cookie has been cleared.' },
+      403: errorResponse('`CSRF_ORIGIN_REJECTED`: the request came from an origin the API does not serve.'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/auth/me',
+    tags: ['Auth'],
+    summary: 'Current user',
+    description:
+      'Resolves the session cookie to a user. Use on page load to decide between the app and the sign-in screen. Extended activity refreshes the session, in which case a new cookie is set on the response.',
+    responses: {
+      200: {
+        description: 'The signed-in user.',
+        content: { 'application/json': { schema: MeResponse } },
+      },
+      401: errorResponse('`SESSION_EXPIRED`: no valid session. Sign in again.'),
+    },
+  });
+
   // Registers the request/response models so they appear under `components`
   // instead of being inlined into every path that uses them.
   const components = [
@@ -110,6 +171,9 @@ export function registerAuthPaths(): void {
     ['VerifyEmailResponse', VerifyEmailResponse],
     ['ResendVerificationRequest', ResendVerificationRequest],
     ['AcceptedResponse', AcceptedResponse],
+    ['LoginRequest', LoginRequest],
+    ['LoginResponse', LoginResponse],
+    ['MeResponse', MeResponse],
   ] as const;
 
   for (const [name, schema] of components) {

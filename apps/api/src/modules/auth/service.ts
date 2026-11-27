@@ -1,15 +1,22 @@
 import { createHash, randomBytes } from 'node:crypto';
 
-
 import { authTokens, users, type Database } from '@fixflow/db';
 import { AppError, directionOf, type Locale } from '@fixflow/shared';
 import { and, eq, isNull } from 'drizzle-orm';
 
-
-import { assertPasswordStrength, hashPassword } from './password.js';
+import { assertPasswordStrength, hashPassword, verifyPassword } from './password.js';
+import {
+  SESSION_TOUCH_INTERVAL_MS,
+  type Session,
+  type SessionStore,
+} from './session-store.js';
 
 import type { EmailQueue } from '../../lib/email-queue.js';
+import type { RateLimiter } from '../../lib/rate-limiter.js';
 import type {
+  LoginRequest,
+  LoginResponse,
+  MeResponse,
   RegisterRequest,
   RegisterResponse,
   ResendVerificationRequest,
@@ -18,20 +25,26 @@ import type {
 } from '@fixflow/contracts';
 
 /**
- * Registration and email verification.
+ * Registration, email verification, login, logout, and "who am I".
  *
- * Two rules shape this whole file.
+ * Three rules shape this whole file.
  *
  * 1. **Nothing tells an anonymous caller whether an address exists.** `register`
  *    is the one exception, because creating an account with a taken address is
  *    impossible to hide — the person needs to know to sign in instead. `resend`
  *    answers identically whether the address is known, already verified, or
- *    throttled, so it cannot be used to enumerate accounts.
+ *    throttled, and `login` answers identically for an unknown address and a
+ *    wrong password (in wording *and* in timing), so neither can be used to
+ *    enumerate accounts.
  *
  * 2. **A verification link works exactly once.** The token row is marked used in
  *    the same transaction that marks the address verified, so a second click
  *    cannot re-verify, and a replay after the account is deleted cannot resurrect
  *    anything.
+ *
+ * 3. **Login secrets never leave this module in a cookie or a body.** The service
+ *    returns a session id; writing it into the signed cookie is the route's job.
+ *    Nothing above this layer ever sees a password hash.
  */
 
 const VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000;
@@ -47,11 +60,47 @@ const VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000;
  */
 const RESEND_THROTTLE_MS = 60 * 1000;
 
+/** Where a login came from. Both fields are optional so tests can omit them. */
+export interface LoginContext {
+  /** Client address, used only as part of the rate-limit key. */
+  ip?: string;
+  userAgent?: string;
+}
+
+/**
+ * A successful login. Same shape as the HTTP response plus the session id, which
+ * only the route sees: the id goes into the cookie and never into the body.
+ */
+export interface LoginOutcome extends LoginResponse {
+  sessionId: string;
+}
+
+/** Result of `getMe`: the payload, the (possibly touched) session, and whether
+ * the browser's cookie should be re-issued to match. */
+export interface MeSession {
+  me: MeResponse;
+  session: Session;
+  renewed: boolean;
+}
+
 export interface AuthServiceOptions {
   db: Database;
   emailQueue: EmailQueue;
+  /** Session storage: login writes to it, logout and `getMe` read from it. */
+  sessions: SessionStore;
   /** Where the verification link points, e.g. `https://app.fixflow.example`. */
   webBaseUrl: string;
+  /**
+   * Login attempt limiter. Optional so a service constructed for tests that do
+   * not exercise throttling does not need a Redis stand-in.
+   */
+  loginLimiter?: RateLimiter;
+  /**
+   * Receives failures whose outcome must not change the response — a
+   * verification email triggered by an unverified login, for instance. Wired to
+   * the logger in production; left undefined in tests that do not care.
+   */
+  onBackgroundError?: (error: unknown, context: string) => void;
   now?: () => Date;
   verificationTtlMs?: number;
   resendThrottleMs?: number;
@@ -60,7 +109,10 @@ export interface AuthServiceOptions {
 export class AuthService {
   private readonly db: Database;
   private readonly emailQueue: EmailQueue;
+  private readonly sessions: SessionStore;
   private readonly webBaseUrl: string;
+  private readonly loginLimiter: RateLimiter | undefined;
+  private readonly onBackgroundError: ((error: unknown, context: string) => void) | undefined;
   private readonly now: () => Date;
   private readonly verificationTtlMs: number;
   private readonly resendThrottleMs: number;
@@ -68,7 +120,10 @@ export class AuthService {
   constructor(options: AuthServiceOptions) {
     this.db = options.db;
     this.emailQueue = options.emailQueue;
+    this.sessions = options.sessions;
     this.webBaseUrl = options.webBaseUrl.replace(/\/+$/, '');
+    this.loginLimiter = options.loginLimiter;
+    this.onBackgroundError = options.onBackgroundError;
     this.now = options.now ?? (() => new Date());
     this.verificationTtlMs = options.verificationTtlMs ?? VERIFICATION_TTL_MS;
     this.resendThrottleMs = options.resendThrottleMs ?? RESEND_THROTTLE_MS;
@@ -215,6 +270,168 @@ export class AuthService {
   }
 
   /**
+   * Authenticates an address and opens a session.
+   *
+   * Order of checks matters:
+   *
+   * 1. The attempt is counted **before** the password is examined. Counting after
+   *    would let an attacker guess indefinitely as long as every guess failed.
+   * 2. The password is verified even when no account matches, against a dummy
+   *    hash, so "unknown address" and "wrong password" take the same time.
+   *    Without that, response time is an account oracle — precisely what `resend`
+   *    is careful not to be.
+   * 3. An unverified address is rejected with its own code, and the verification
+   *    link is re-issued (a fresh token, since only its hash is stored) so the
+   *    person is not left with no way forward.
+   *
+   * The session opens with `activeTenantId: null`: which tenant a user acts in is
+   * a separate decision, taken once memberships are resolved.
+   */
+  async login(input: LoginRequest, context: LoginContext = {}): Promise<LoginOutcome> {
+    const email = normalizeEmail(input.email);
+
+    if (this.loginLimiter !== undefined) {
+      await this.loginLimiter.consume(rateLimitIdentifier(context.ip, email));
+    }
+
+    const [user] = await this.db
+      .select({
+        id: users.id,
+        email: users.email,
+        locale: users.locale,
+        passwordHash: users.passwordHash,
+        emailVerifiedAt: users.emailVerifiedAt,
+      })
+      .from(users)
+      .where(eq(users.email, email))
+      .limit(1);
+
+    const passwordHash = user?.passwordHash ?? (await dummyPasswordHash());
+    const passwordMatches = await verifyPassword(passwordHash, input.password);
+
+    if (!user || !passwordMatches) {
+      // One message, one status, one code for both failures: "no such address"
+      // would confirm which addresses are registered.
+      throw new AppError(
+        'INVALID_CREDENTIALS',
+        401,
+        'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
+      );
+    }
+
+    if (user.emailVerifiedAt === null) {
+      // A fresh link, not `resendVerification`: that one is time-throttled to stop
+      // anonymous mail-bombing, and here the caller has already proved they know
+      // the password and spent one of the login limiter's attempts — so the mail
+      // is bounded already. Going through the throttle would answer "we sent you a
+      // link" while sending nothing.
+      //
+      // The token is replaced rather than re-sent because only its hash is stored:
+      // the link in the inbox cannot be recovered, so the newest mail is the one
+      // that works.
+      await this.issueVerification(
+        { id: user.id, email: user.email },
+        user.locale as Locale,
+      ).catch((error: unknown) => {
+        // Best effort: a mail or database failure must not turn the real reason
+        // for the rejection (403) into a 500, and `resend-verification` is still
+        // available.
+        this.onBackgroundError?.(error, 'auth.login.issueVerification');
+      });
+      throw new AppError(
+        'EMAIL_NOT_VERIFIED',
+        403,
+        'يجب تأكيد بريدك الإلكتروني قبل تسجيل الدخول. أرسلنا لك رابطًا جديدًا.',
+      );
+    }
+
+    const session = await this.sessions.create({
+      userId: user.id,
+      activeTenantId: null,
+      ...(context.ip !== undefined ? { ip: context.ip } : {}),
+      ...(context.userAgent !== undefined ? { userAgent: context.userAgent } : {}),
+    });
+
+    return {
+      userId: user.id,
+      activeTenantId: session.activeTenantId,
+      sessionId: session.id,
+    };
+  }
+
+  /**
+   * Ends one session.
+   *
+   * Idempotent by design: `null` (no cookie, or one that failed verification) and
+   * an unknown id both return normally. Logging out twice, or from a tab whose
+   * cookie is already stale, must not produce an error the UI has to explain.
+   */
+  async logout(sessionId: string | null): Promise<void> {
+    if (sessionId === null) return;
+    await this.sessions.destroy(sessionId);
+  }
+
+  /**
+   * Resolves the signed-in user for a session id.
+   *
+   * A session that points at a user who no longer exists is destroyed rather than
+   * reported as valid: a deleted account must not keep a working cookie.
+   *
+   * Activity is recorded here — on a throttle, not on every request — so an
+   * actively used session slides forward instead of expiring seven days after
+   * login. `renewed` tells the route whether the browser's cookie must be
+   * re-issued: extending the server's TTL while leaving the cookie to expire
+   * would log the person out on schedule anyway.
+   */
+  async getMe(sessionId: string | null): Promise<MeSession> {
+    if (sessionId === null) {
+      throw new AppError('SESSION_EXPIRED', 401, 'سجّل الدخول للمتابعة.');
+    }
+
+    const session = await this.sessions.read(sessionId);
+    if (session === null) {
+      throw new AppError('SESSION_EXPIRED', 401, 'انتهت الجلسة. سجّل الدخول من جديد.');
+    }
+
+    const [user] = await this.db
+      .select({
+        id: users.id,
+        email: users.email,
+        name: users.name,
+        locale: users.locale,
+        emailVerifiedAt: users.emailVerifiedAt,
+      })
+      .from(users)
+      .where(eq(users.id, session.userId))
+      .limit(1);
+
+    if (!user) {
+      await this.sessions.destroy(session.id);
+      throw new AppError('SESSION_EXPIRED', 401, 'انتهت الجلسة. سجّل الدخول من جديد.');
+    }
+
+    // `Date.parse` on the stored ISO string rather than a stored epoch: the
+    // session payload stays readable in Redis, which is worth more than the
+    // microseconds it costs.
+    const renewed =
+      this.now().getTime() - Date.parse(session.lastSeenAt) >= SESSION_TOUCH_INTERVAL_MS;
+    const active = renewed ? await this.sessions.touch(session) : session;
+
+    return {
+      me: {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        locale: user.locale as Locale,
+        emailVerifiedAt: user.emailVerifiedAt?.toISOString() ?? null,
+        activeTenantId: active.activeTenantId,
+      },
+      session: active,
+      renewed,
+    };
+  }
+
+  /**
    * Replaces any live verification token for the user and queues the email.
    *
    * The delete-then-insert is forced by the partial unique index on
@@ -292,4 +509,34 @@ function isUniqueViolation(error: unknown): boolean {
     current = current.cause as typeof current;
   }
   return false;
+}
+
+/**
+ * Rate-limit key: client address **and** address, not either alone.
+ *
+ * Keying on the IP alone lets one shared office network lock out an innocent
+ * colleague; keying on the email alone lets an attacker with many addresses
+ * spread guesses across them. Using the pair charges for both, and keeps one
+ * person's failures from exhausting another's allowance.
+ */
+function rateLimitIdentifier(ip: string | undefined, email: string): string {
+  return `${ip ?? 'unknown-ip'}|${email}`;
+}
+
+/**
+ * A verification target for addresses that do not exist.
+ *
+ * Argon2 cost is set by the hash parameters, not by the password, so verifying
+ * against this takes as long as verifying a real hash — which is the entire
+ * point: it makes "no such account" and "wrong password" indistinguishable by
+ * timing.
+ *
+ * Built once per process and only on first use: hashing during module load would
+ * add ~50 ms to every import, including scripts that never log anyone in.
+ */
+let dummyHashPromise: Promise<string> | undefined;
+
+function dummyPasswordHash(): Promise<string> {
+  dummyHashPromise ??= hashPassword(`fixflow-dummy-${randomBytes(16).toString('hex')}`);
+  return dummyHashPromise;
 }

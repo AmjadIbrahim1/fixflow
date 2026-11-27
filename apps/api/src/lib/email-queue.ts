@@ -33,7 +33,11 @@ export interface EmailQueue {
 export class InMemoryEmailQueue implements EmailQueue {
   readonly sent: EmailMessage[] = [];
 
+  /** When set, `enqueue` rejects — an SMTP outage without leaving the process. */
+  failWith: Error | null = null;
+
   async enqueue(message: EmailMessage): Promise<void> {
+    if (this.failWith !== null) throw this.failWith;
     this.sent.push(message);
   }
 

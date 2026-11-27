@@ -18,11 +18,15 @@ describe('OpenAPI document', () => {
     '/api/v1/auth/register',
     '/api/v1/auth/verify-email',
     '/api/v1/auth/resend-verification',
+    '/api/v1/auth/login',
+    '/api/v1/auth/logout',
+    '/api/v1/auth/me',
   ];
 
   it('documents every auth route under the Auth tag', () => {
     for (const path of authPaths) {
-      const operation = document.paths?.[path]?.post;
+      // `GET /me` is the only read; everything else mutates.
+      const operation = document.paths?.[path]?.post ?? document.paths?.[path]?.get;
       expect(operation, `${path} is missing from the document`).toBeDefined();
       expect(operation?.tags).toContain('Auth');
     }
@@ -38,6 +42,9 @@ describe('OpenAPI document', () => {
       'VerifyEmailResponse',
       'ResendVerificationRequest',
       'AcceptedResponse',
+      'LoginRequest',
+      'LoginResponse',
+      'MeResponse',
     ]) {
       expect(schemas, `${name} is missing from components`).toHaveProperty([name]);
     }
@@ -63,5 +70,18 @@ describe('OpenAPI document', () => {
       | undefined;
 
     expect(scheme).toMatchObject({ type: 'apiKey', in: 'cookie', name: 'ff_session' });
+  });
+
+  it('declares the API identity', () => {
+    expect(document.info.title).toBe('FixFlow API');
+    expect(document.info.version).toBe('1.0.0');
+  });
+
+  it('documents the health probes and the echo route', () => {
+    expect(document.paths).toHaveProperty(['/health/live']);
+    expect(document.paths).toHaveProperty(['/health/ready']);
+
+    const echo = document.paths?.['/api/v1/echo'];
+    expect(echo?.post?.responses).toHaveProperty(['200']);
   });
 });

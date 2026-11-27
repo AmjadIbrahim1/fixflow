@@ -1,5 +1,6 @@
 import express, { type Express } from 'express';
 
+import { originGuard } from './middleware/csrf.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { notFoundHandler } from './middleware/not-found.js';
 import requestContext, { type RequestContextOptions } from './middleware/request-id-middleware.js';
@@ -74,6 +75,11 @@ export function createApp(options: AppOptions): Express {
     corsOrigins: env.corsOrigins,
     enableHsts: env.nodeEnv === 'production',
   });
+
+  // After CORS/parsers, before any route: a request from a foreign origin must be
+  // refused before it can reach a handler that touches state. Read-only methods
+  // pass through, so probes and document fetches are unaffected.
+  app.use(originGuard(env.corsOrigins));
 
   // Probes live outside the versioned prefix: they are infrastructure, not API.
   app.use('/health', createHealthRouter(readinessChecks));

@@ -1,12 +1,35 @@
 import { openDatabase, pingDatabase, type Database } from '@fixflow/db';
 
+
 import { createApp } from './app.js';
 import { bootstrapEnv, type Env } from './config/index.js';
 import { createLogger } from './lib/logger.js';
+import { RateLimiter } from './lib/rate-limiter.js';
+import { createRedisClient } from './lib/redis.js';
 import { SmtpEmailQueue } from './lib/smtp-email-queue.js';
 import { AuthService } from './modules/auth/service.js';
+import { SessionCookie } from './modules/auth/session-cookie.js';
+import { SessionStore } from './modules/auth/session-store.js';
 
 import type { ApiDependencies } from './routes/api.js';
+import type { Redis } from 'ioredis';
+
+/**
+ * Login attempts allowed per client address *and* address per window.
+ *
+ * Ten in fifteen minutes is loose enough that someone fat-fingering a password
+ * does not get blocked, and tight enough that online guessing is pointless. The
+ * key includes the account, so one shared office IP cannot lock out a colleague
+ * who is trying to sign in to a different account.
+ */
+const LOGIN_ATTEMPT_LIMIT = 10;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+
+interface Infrastructure {
+  dependencies: ApiDependencies;
+  /** Kept so the readiness probe and shutdown can reach the connection. */
+  redis: Redis;
+}
 
 /**
  * Builds the module services the app consumes.
@@ -15,11 +38,11 @@ import type { ApiDependencies } from './routes/api.js';
  * SMTP sender in development and production, a recording queue in tests. Modules
  * receive what they need and never construct their own infrastructure.
  */
-function buildDependencies(
+function buildInfrastructure(
   env: Env,
   db: Database,
   logger: ReturnType<typeof createLogger>,
-): ApiDependencies {
+): Infrastructure {
   const emailQueue = new SmtpEmailQueue({
     host: env.SMTP_HOST ?? '127.0.0.1',
     port: env.SMTP_PORT,
@@ -40,12 +63,41 @@ function buildDependencies(
     'auth email will be sent over SMTP',
   );
 
+  // One connection for sessions and rate limiting. Redis is single-threaded per
+  // connection but ioredis multiplexes pipelined commands, so a second socket
+  // would double the failure surface without adding throughput.
+  const redis = createRedisClient(env.REDIS_URL, logger);
+
+  const sessions = new SessionStore(redis, { ttlSeconds: env.SESSION_TTL_SECONDS });
+
   return {
-    auth: new AuthService({
-      db,
-      emailQueue,
-      webBaseUrl: env.WEB_PUBLIC_URL,
-    }),
+    redis,
+    dependencies: {
+      sessionCookie: new SessionCookie({
+        name: env.SESSION_COOKIE_NAME,
+        secret: env.SESSION_SECRET,
+        // Secure in production only: a `Secure` cookie is silently dropped over
+        // plain-HTTP localhost, which would make `pnpm dev` look broken.
+        secure: env.NODE_ENV === 'production',
+        maxAgeSeconds: env.SESSION_TTL_SECONDS,
+      }),
+      auth: new AuthService({
+        db,
+        emailQueue,
+        sessions,
+        webBaseUrl: env.WEB_PUBLIC_URL,
+        loginLimiter: new RateLimiter(redis, {
+          name: 'auth.login',
+          limit: LOGIN_ATTEMPT_LIMIT,
+          windowMs: LOGIN_WINDOW_MS,
+        }),
+        // A verification mail triggered by an unverified login must not change
+        // the response, but its failure must still be visible somewhere.
+        onBackgroundError: (error, context) => {
+          logger.warn({ err: error, context }, 'background task failed');
+        },
+      }),
+    },
   };
 }
 
@@ -73,6 +125,8 @@ function main(): void {
     },
   });
 
+  const infrastructure = buildInfrastructure(env, database.db, logger);
+
   const app = createApp({
     env: {
       nodeEnv: env.NODE_ENV,
@@ -81,15 +135,19 @@ function main(): void {
     },
     trustProxy: true,
     publicBaseUrl: env.API_PUBLIC_URL,
-    dependencies: buildDependencies(env, database.db, logger),
+    dependencies: infrastructure.dependencies,
     // Docs are useful in development and in a demo deployment, but should be a
     // deliberate choice in production rather than on by default.
     enableDocs: env.NODE_ENV !== 'production' || env.DEMO_MODE,
     // A readiness probe with no checks reports healthy while the database is
     // down, which is worse than having no probe: the orchestrator would keep
-    // sending traffic to a process that cannot serve it.
+    // sending traffic to a process that cannot serve it. Redis is checked too:
+    // without it no one can log in and no attempt can be counted.
     readinessChecks: {
       database: () => pingDatabase(database.pool),
+      redis: async () => {
+        await infrastructure.redis.ping();
+      },
     },
   });
 
@@ -114,9 +172,10 @@ function main(): void {
 
     // Stop accepting new connections; wait for existing ones.
     server.close((closeError) => {
-      // Close the pool even when the HTTP close failed: leaving it open keeps
-      // the process alive and turns a bad shutdown into a hang.
-      void database.close().finally(() => {
+      // Close the pool and the Redis socket even when the HTTP close failed:
+      // leaving either open keeps the process alive and turns a bad shutdown
+      // into a hang.
+      void Promise.allSettled([database.close(), infrastructure.redis.quit()]).then(() => {
         if (closeError) {
           logger.error({ err: closeError }, 'shutdown failed');
           process.exit(1);

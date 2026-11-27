@@ -4,6 +4,7 @@ import { Router, type RequestHandler } from 'express';
 import { createAuthRouter } from '../modules/auth/routes.js';
 
 import type { AuthService } from '../modules/auth/service.js';
+import type { SessionCookie } from '../modules/auth/session-cookie.js';
 
 /**
  * Services the API needs, injected at the composition root.
@@ -19,6 +20,8 @@ import type { AuthService } from '../modules/auth/service.js';
  */
 export interface ApiDependencies {
   auth?: AuthService;
+  /** Required alongside `auth`: the auth routes set and clear the session cookie. */
+  sessionCookie?: SessionCookie;
 }
 
 /**
@@ -43,8 +46,8 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
     res.status(200).json({ received: req.body ?? null });
   });
 
-  if (dependencies.auth !== undefined) {
-    router.use('/auth', createAuthRouter(dependencies.auth));
+  if (dependencies.auth !== undefined && dependencies.sessionCookie !== undefined) {
+    router.use('/auth', createAuthRouter(dependencies.auth, { cookie: dependencies.sessionCookie }));
   } else {
     router.use('/auth', unconfiguredModule('auth'));
   }

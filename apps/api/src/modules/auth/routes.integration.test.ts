@@ -1,31 +1,32 @@
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { createTestApp } from '../../../test/helpers/app.js';
 import { startTestDatabase, type TestDatabase } from '../../../test/helpers/database.js';
-import { createApp } from '../../app.js';
+import { FakeRedis } from '../../../test/helpers/fake-redis.js';
 import { InMemoryEmailQueue } from '../../lib/email-queue.js';
 
 import { AuthService } from './service.js';
+import { SessionCookie } from './session-cookie.js';
+import { SessionStore } from './session-store.js';
 
 
 /**
- * The auth routes over real HTTP (P3-T5).
+ * The auth routes over real HTTP (P3-T5, P3-T6).
  *
  * These tests exist for the layer the service tests cannot see: body
  * validation, status codes, and the error envelope the web client parses. A
  * handler that returns the right result wrapped in the wrong shape is a bug the
  * service suite would happily pass.
  */
-const testEnv = {
-  nodeEnv: 'test' as const,
-  corsOrigins: [],
-  silentLogs: true,
-};
+const APP_ORIGIN = 'https://app.fixflow.test';
 
 describe('auth routes', () => {
   let tdb: TestDatabase;
   let emailQueue: InMemoryEmailQueue;
-  let app: ReturnType<typeof createApp>;
+  let sessions: SessionStore;
+  let cookie: SessionCookie;
+  let app: ReturnType<typeof createTestApp>;
 
   beforeAll(async () => {
     tdb = await startTestDatabase();
@@ -38,14 +39,23 @@ describe('auth routes', () => {
   beforeEach(async () => {
     await tdb.truncateAll();
     emailQueue = new InMemoryEmailQueue();
-    app = createApp({
-      env: testEnv,
+    sessions = new SessionStore(new FakeRedis(), { ttlSeconds: 3_600 });
+    cookie = new SessionCookie({
+      name: 'ff_session',
+      secret: 'test-session-secret-at-least-32-characters',
+      secure: false,
+      maxAgeSeconds: 3_600,
+    });
+    app = createTestApp({
+      env: { corsOrigins: [APP_ORIGIN] },
       dependencies: {
         auth: new AuthService({
           db: tdb.db,
           emailQueue,
-          webBaseUrl: 'https://app.fixflow.test',
+          sessions,
+          webBaseUrl: APP_ORIGIN,
         }),
+        sessionCookie: cookie,
       },
       enableDocs: false,
     });
@@ -156,12 +166,187 @@ describe('auth routes', () => {
   });
 
   it('says the auth module is not configured rather than pretending the route is missing', async () => {
-    const bare = createApp({ env: testEnv, enableDocs: false });
+    const bare = createTestApp({ enableDocs: false });
 
     const response = await request(bare).post('/api/v1/auth/register').send(registration);
 
     expect(response.status).toBe(500);
     expect(response.body.error.code).toBe('INTERNAL_ERROR');
     expect(response.body.error.message).toContain('auth');
+  });
+
+  describe('login', () => {
+    /** Registers, verifies, and logs in — returning an agent that keeps cookies. */
+    async function signedInAgent() {
+      await request(app).post('/api/v1/auth/register').send(registration);
+      const verifyUrl = emailQueue.ofTemplate('verify-email')[0]?.data['verifyUrl'] ?? '';
+      await request(app)
+        .post('/api/v1/auth/verify-email')
+        .send({ token: new URL(verifyUrl).searchParams.get('token') });
+
+      const agent = request.agent(app);
+      const login = await agent
+        .post('/api/v1/auth/login')
+        .send({ email: registration.email, password: registration.password });
+      return { agent, login };
+    }
+
+    it('answers 200, sets an HttpOnly cookie, and identifies the user', async () => {
+      const { agent, login } = await signedInAgent();
+
+      expect(login.status).toBe(200);
+      expect(login.body).toEqual({
+        userId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+        activeTenantId: null,
+      });
+
+      const setCookie = login.headers['set-cookie'];
+      expect(setCookie).toBeDefined();
+      if (!setCookie) throw new Error('expected a Set-Cookie header');
+      const [sessionCookie] = setCookie;
+      expect(sessionCookie).toContain('ff_session=');
+      // The three attributes that make the cookie unusable from script and
+      // unforgeable from another site.
+      expect(sessionCookie).toContain('HttpOnly');
+      expect(sessionCookie).toContain('SameSite=Lax');
+      expect(sessionCookie).toContain('Path=/');
+      // Not over plain-HTTP localhost: a `Secure` cookie would be dropped.
+      expect(sessionCookie).not.toContain('Secure');
+
+      const me = await agent.get('/api/v1/auth/me');
+      expect(me.status).toBe(200);
+      expect(me.body).toMatchObject({ email: registration.email, activeTenantId: null });
+      expect(me.body.emailVerifiedAt).toEqual(expect.any(String));
+    });
+
+    it('answers 401 for a wrong password and sets no cookie', async () => {
+      const response = await request(app)
+        .post('/api/v1/auth/login')
+        .send({ email: registration.email, password: 'the wrong password' });
+
+      expect(response.status).toBe(401);
+      expect(response.body.error.code).toBe('INVALID_CREDENTIALS');
+      // A cookie here would be a session the user never earned.
+      expect(response.headers['set-cookie']).toBeUndefined();
+    });
+
+    it('answers 403 EMAIL_NOT_VERIFIED for an address that was never confirmed', async () => {
+      await request(app).post('/api/v1/auth/register').send(registration);
+
+      const response = await request(app)
+        .post('/api/v1/auth/login')
+        .send({ email: registration.email, password: registration.password });
+
+      expect(response.status).toBe(403);
+      expect(response.body.error.code).toBe('EMAIL_NOT_VERIFIED');
+      expect(response.headers['set-cookie']).toBeUndefined();
+      // The link is re-sent so the person is not stuck at a dead end.
+      expect(emailQueue.ofTemplate('verify-email')).toHaveLength(2);
+    });
+
+    it('rejects a missing password with 400 before touching the database', async () => {
+      const response = await request(app)
+        .post('/api/v1/auth/login')
+        .send({ email: registration.email });
+
+      expect(response.status).toBe(400);
+      expect(response.body.error.code).toBe('VALIDATION_ERROR');
+    });
+  });
+
+  describe('session lifecycle', () => {
+    async function login() {
+      await request(app).post('/api/v1/auth/register').send(registration);
+      const verifyUrl = emailQueue.ofTemplate('verify-email')[0]?.data['verifyUrl'] ?? '';
+      await request(app)
+        .post('/api/v1/auth/verify-email')
+        .send({ token: new URL(verifyUrl).searchParams.get('token') });
+
+      const agent = request.agent(app);
+      await agent
+        .post('/api/v1/auth/login')
+        .send({ email: registration.email, password: registration.password });
+      return agent;
+    }
+
+    it('answers 401 for /me without a cookie', async () => {
+      const response = await request(app).get('/api/v1/auth/me');
+
+      expect(response.status).toBe(401);
+      expect(response.body.error.code).toBe('SESSION_EXPIRED');
+    });
+
+    it('answers 401 for a cookie whose signature was tampered with', async () => {
+      const agent = await login();
+      const response = await request(app)
+        .get('/api/v1/auth/me')
+        .set('Cookie', 'ff_session=forged-session-id.forged-signature');
+
+      expect(response.status).toBe(401);
+      expect(response.body.error.code).toBe('SESSION_EXPIRED');
+      // The real session is untouched by the forged attempt.
+      expect((await agent.get('/api/v1/auth/me')).status).toBe(200);
+    });
+
+    it('logs out with 204, clears the cookie, and is idempotent', async () => {
+      const agent = await login();
+
+      const first = await agent.post('/api/v1/auth/logout');
+      expect(first.status).toBe(204);
+      const cleared = first.headers['set-cookie']?.[0] ?? '';
+      expect(cleared).toContain('ff_session=');
+      // An expired, empty cookie is what actually removes it from the browser.
+      expect(cleared).toContain('Expires=Thu, 01 Jan 1970');
+      expect(cleared).toContain('HttpOnly');
+
+      const second = await request(app).post('/api/v1/auth/logout');
+      expect(second.status).toBe(204);
+
+      const me = await request(app)
+        .get('/api/v1/auth/me')
+        .set('Cookie', cleared.split(';')[0] ?? '');
+      expect(me.status).toBe(401);
+    });
+
+    it('refuses a state-changing request from a foreign origin', async () => {
+      const agent = await login();
+
+      const response = await agent
+        .post('/api/v1/auth/logout')
+        .set('Origin', 'https://evil.example.test');
+
+      expect(response.status).toBe(403);
+      expect(response.body.error.code).toBe('CSRF_ORIGIN_REJECTED');
+      // The session survives: the request was refused, not executed.
+      expect((await agent.get('/api/v1/auth/me')).status).toBe(200);
+    });
+
+    it('allows a state-changing request from an allowed origin', async () => {
+      const agent = await login();
+
+      const response = await agent
+        .post('/api/v1/auth/logout')
+        .set('Origin', 'https://app.fixflow.test');
+
+      expect(response.status).toBe(204);
+    });
+
+    it('allows a request with no origin header at all', async () => {
+      const agent = await login();
+
+      // Non-browser clients send no Origin; they cannot be tricked into carrying
+      // an attacker's cookie, so they are not the threat this guard addresses.
+      const response = await agent.post('/api/v1/auth/logout');
+
+      expect(response.status).toBe(204);
+    });
+
+    it('leaves safe methods alone even from a foreign origin', async () => {
+      const response = await request(app)
+        .get('/health/live')
+        .set('Origin', 'https://evil.example.test');
+
+      expect(response.status).toBe(200);
+    });
   });
 });

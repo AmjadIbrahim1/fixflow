@@ -1,21 +1,26 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { startTestDatabase, type TestDatabase } from '../../../test/helpers/database.js';
+import { FakeRedis } from '../../../test/helpers/fake-redis.js';
 import { InMemoryEmailQueue } from '../../lib/email-queue.js';
+import { RateLimiter } from '../../lib/rate-limiter.js';
 
 import { AuthService, hashToken } from './service.js';
+import { SessionStore } from './session-store.js';
 
 /**
- * Registration and verification against real SQL (P3-T5).
+ * Registration, verification, and login against real SQL (P3-T5, P3-T6).
  *
  * Everything asserted here is decided by the database: the lower-cased unique
  * index that makes an email unique, the partial unique index that allows only
  * one live token per purpose, and the conditional update that makes a token
- * single-use. A fake repository would let all three be wrong.
+ * single-use. A fake repository would let all three be wrong. Sessions use the
+ * in-memory Redis stand-in because their contract is about TTL, not SQL.
  */
 describe('AuthService registration and verification', () => {
   let tdb: TestDatabase;
   let emailQueue: InMemoryEmailQueue;
+  let sessions: SessionStore;
   let auth: AuthService;
   let clock: Date;
 
@@ -31,9 +36,14 @@ describe('AuthService registration and verification', () => {
     await tdb.truncateAll();
     clock = new Date('2026-11-27T09:00:00.000Z');
     emailQueue = new InMemoryEmailQueue();
+    sessions = new SessionStore(new FakeRedis(), {
+      ttlSeconds: 3_600,
+      now: () => clock,
+    });
     auth = new AuthService({
       db: tdb.db,
       emailQueue,
+      sessions,
       webBaseUrl: 'https://app.fixflow.test',
       now: () => clock,
     });
@@ -245,4 +255,213 @@ describe('AuthService registration and verification', () => {
 
     expect(emailQueue.ofTemplate('verify-email')).toHaveLength(1);
   });
+
+  /** Registers and verifies, leaving a user who can log in. */
+  async function verifiedUser(email = 'login@example.test', password = 'correct horse battery') {
+    const { userId } = await auth.register({ name: 'مستخدم', email, password });
+    await auth.verifyEmail({ token: tokenFromLastEmail() });
+    emailQueue.sent.length = 0;
+    return { userId, email, password };
+  }
+
+  describe('login', () => {
+    it('opens a session and reports the user id', async () => {
+      const { userId } = await verifiedUser();
+
+      const outcome = await auth.login(
+        { email: 'Login@Example.test', password: 'correct horse battery' },
+        { ip: '203.0.113.7', userAgent: 'vitest' },
+      );
+
+      expect(outcome.userId).toBe(userId);
+      // No tenant is chosen at login: that decision needs memberships.
+      expect(outcome.activeTenantId).toBeNull();
+      expect(outcome.sessionId).toEqual(expect.any(String));
+
+      const session = await sessions.read(outcome.sessionId);
+      expect(session).toMatchObject({ userId, activeTenantId: null, userAgent: 'vitest' });
+    });
+
+    it('rejects a wrong password with 401 and opens no session', async () => {
+      await verifiedUser();
+
+      await expect(
+        auth.login({ email: 'login@example.test', password: 'wrong horse battery' }),
+      ).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS', status: 401 });
+
+      // Nothing must be written: a failed login cannot leave a usable session.
+      expect(await sessions.destroyAllForUser(await userIdOf('login@example.test'))).toBe(0);
+    });
+
+    it('answers a wrong password and an unknown address identically', async () => {
+      await verifiedUser();
+
+      const wrongPassword = await auth
+        .login({ email: 'login@example.test', password: 'wrong horse battery' })
+        .catch((error: unknown) => error);
+      const unknownAddress = await auth
+        .login({ email: 'nobody@example.test', password: 'wrong horse battery' })
+        .catch((error: unknown) => error);
+
+      // Same code *and* same message: a different message is just as good an
+      // oracle as a different status.
+      expect(wrongPassword).toMatchObject({ code: 'INVALID_CREDENTIALS', status: 401 });
+      expect(unknownAddress).toMatchObject({ code: 'INVALID_CREDENTIALS', status: 401 });
+      expect((unknownAddress as Error).message).toBe((wrongPassword as Error).message);
+    });
+
+    it('refuses an unverified address with 403 and re-sends the link', async () => {
+      const { userId } = await auth.register({
+        name: 'غير مؤكد',
+        email: 'unverified@example.test',
+        password: 'correct horse battery',
+      });
+      expect(emailQueue.ofTemplate('verify-email')).toHaveLength(1);
+
+      await expect(
+        auth.login({ email: 'unverified@example.test', password: 'correct horse battery' }),
+      ).rejects.toMatchObject({ code: 'EMAIL_NOT_VERIFIED', status: 403 });
+
+      // A second mail goes out so the person is not stuck, and no session exists.
+      expect(emailQueue.ofTemplate('verify-email')).toHaveLength(2);
+      expect(await sessions.destroyAllForUser(userId)).toBe(0);
+    });
+
+    it('still rejects an unverified login when the re-send fails', async () => {
+      await auth.register({
+        name: 'غير مؤكد',
+        email: 'unverified2@example.test',
+        password: 'correct horse battery',
+      });
+      emailQueue.failWith = new Error('smtp down');
+
+      // The reason for the rejection must survive a broken mailer: a 500 here
+      // would tell the client nothing and look like a server bug.
+      await expect(
+        auth.login({ email: 'unverified2@example.test', password: 'correct horse battery' }),
+      ).rejects.toMatchObject({ code: 'EMAIL_NOT_VERIFIED', status: 403 });
+    });
+
+    it('counts attempts before checking the password', async () => {
+      const limiter = new RateLimiter(new FakeRedis(), {
+        name: 'login-test',
+        limit: 2,
+        windowMs: 1_000,
+      });
+      const limited = new AuthService({
+        db: tdb.db,
+        emailQueue,
+        sessions,
+        webBaseUrl: 'https://app.fixflow.test',
+        loginLimiter: limiter,
+        now: () => clock,
+      });
+
+      await verifiedUser();
+      await limited.login({ email: 'login@example.test', password: 'bad' }, { ip: '198.51.100.1' }).catch(() => {});
+      await limited.login({ email: 'login@example.test', password: 'bad' }, { ip: '198.51.100.1' }).catch(() => {});
+
+      // Third attempt is blocked *before* the password is looked at, so even the
+      // correct one is refused: that is what makes the limit worth anything.
+      await expect(
+        limited.login(
+          { email: 'login@example.test', password: 'correct horse battery' },
+          { ip: '198.51.100.1' },
+        ),
+      ).rejects.toMatchObject({ code: 'RATE_LIMITED', status: 429 });
+
+      // A different address is unaffected: the key includes the account, so a
+      // shared office IP cannot lock out a colleague.
+      await expect(
+        limited.login(
+          { email: 'login@example.test', password: 'correct horse battery' },
+          { ip: '198.51.100.2' },
+        ),
+      ).resolves.toMatchObject({ userId: expect.any(String) });
+    });
+  });
+
+  describe('logout and getMe', () => {
+    it('returns the signed-in user', async () => {
+      const { userId } = await verifiedUser();
+      const { sessionId } = await auth.login({
+        email: 'login@example.test',
+        password: 'correct horse battery',
+      });
+
+      const { me } = await auth.getMe(sessionId);
+
+      expect(me).toMatchObject({
+        id: userId,
+        email: 'login@example.test',
+        name: 'مستخدم',
+        activeTenantId: null,
+      });
+      expect(me.emailVerifiedAt).toEqual(expect.any(String));
+    });
+
+    it('destroys the session on logout and stays quiet a second time', async () => {
+      await verifiedUser();
+      const { sessionId } = await auth.login({
+        email: 'login@example.test',
+        password: 'correct horse battery',
+      });
+
+      await auth.logout(sessionId);
+      await expect(auth.getMe(sessionId)).rejects.toMatchObject({ code: 'SESSION_EXPIRED' });
+
+      // Idempotent: a second logout, or one with no cookie at all, is not an error.
+      await expect(auth.logout(sessionId)).resolves.toBeUndefined();
+      await expect(auth.logout(null)).resolves.toBeUndefined();
+    });
+
+    it('rejects a missing or unknown session with 401', async () => {
+      await expect(auth.getMe(null)).rejects.toMatchObject({ code: 'SESSION_EXPIRED', status: 401 });
+      await expect(auth.getMe('no-such-session')).rejects.toMatchObject({
+        code: 'SESSION_EXPIRED',
+        status: 401,
+      });
+    });
+
+    it('destroys a session whose user was deleted', async () => {
+      const { userId } = await verifiedUser();
+      const { sessionId } = await auth.login({
+        email: 'login@example.test',
+        password: 'correct horse battery',
+      });
+
+      await tdb.pool.query('delete from users where id = $1', [userId]);
+
+      // A deleted account must not keep a working cookie: the session is not
+      // merely rejected, it is cleaned up.
+      await expect(auth.getMe(sessionId)).rejects.toMatchObject({ code: 'SESSION_EXPIRED' });
+      expect(await sessions.read(sessionId)).toBeNull();
+    });
+
+    it('slides the session expiry only after the touch interval', async () => {
+      await verifiedUser();
+      const { sessionId } = await auth.login({
+        email: 'login@example.test',
+        password: 'correct horse battery',
+      });
+
+      // Immediately after login the session was just written; no renewal.
+      expect((await auth.getMe(sessionId)).renewed).toBe(false);
+
+      clock = new Date(clock.getTime() + 61_000);
+      const { renewed, session } = await auth.getMe(sessionId);
+
+      expect(renewed).toBe(true);
+      expect(session.lastSeenAt).toBe(clock.toISOString());
+    });
+  });
+
+  async function userIdOf(email: string): Promise<string> {
+    const { rows } = await tdb.pool.query<{ id: string }>('select id from users where email = $1', [
+      email,
+    ]);
+    const id = rows[0]?.id;
+    if (!id) throw new Error(`no user for ${email}`);
+    return id;
+  }
 });

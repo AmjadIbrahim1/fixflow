@@ -100,6 +100,13 @@ export function errorHandler(options: ErrorHandlerOptions): ErrorRequestHandler 
           'request rejected',
         );
       }
+      // Deliberate errors may require a response header (`Retry-After` on 429).
+      // Set before the body so a header can never be lost to an early return.
+      if (error.headers !== undefined) {
+        for (const [name, value] of Object.entries(error.headers)) {
+          res.setHeader(name, value);
+        }
+      }
       res.status(error.status).json(error.toJSON(requestId));
       return;
     }

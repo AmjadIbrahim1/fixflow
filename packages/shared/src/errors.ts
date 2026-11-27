@@ -20,6 +20,13 @@ export const ERROR_CODES = {
   INVALID_CREDENTIALS: 401,
   SESSION_EXPIRED: 401,
   SESSION_STORE_UNAVAILABLE: 503,
+  /**
+   * The login throttle lives in Redis. Kept distinct from
+   * `SESSION_STORE_UNAVAILABLE` even though both mean "Redis is down", because
+   * the operator reading the log needs to know which subsystem failed and the
+   * client should not be told to "log in again" over a limiter outage.
+   */
+  RATE_LIMIT_UNAVAILABLE: 503,
   EMAIL_TAKEN: 409,
   EMAIL_NOT_VERIFIED: 403,
   /**
@@ -78,8 +85,23 @@ export class AppError extends Error {
   readonly code: ErrorCode;
   readonly status: number;
   readonly details?: ErrorDetail[];
+  /**
+   * Headers the response must carry, e.g. `Retry-After` on a 429.
+   *
+   * Kept off `toJSON` on purpose: headers are transport, the body is the
+   * contract. Putting them here rather than in each route means a service can
+   * state the whole requirement of its error, and a caller that forgets to copy
+   * the header cannot silently degrade the response.
+   */
+  readonly headers?: Record<string, string>;
 
-  constructor(code: ErrorCode, status: number, message: string, details?: ErrorDetail[]) {
+  constructor(
+    code: ErrorCode,
+    status: number,
+    message: string,
+    details?: ErrorDetail[],
+    headers?: Record<string, string>,
+  ) {
     super(message);
     this.name = 'AppError';
     this.code = code;
@@ -87,12 +109,20 @@ export class AppError extends Error {
     if (details !== undefined) {
       this.details = details;
     }
+    if (headers !== undefined) {
+      this.headers = headers;
+    }
     Error.captureStackTrace?.(this, AppError);
   }
 
   /** Builds an AppError using the code's default HTTP status. */
-  static fromCode(code: ErrorCode, message: string, details?: ErrorDetail[]): AppError {
-    return new AppError(code, ERROR_CODES[code], message, details);
+  static fromCode(
+    code: ErrorCode,
+    message: string,
+    details?: ErrorDetail[],
+    headers?: Record<string, string>,
+  ): AppError {
+    return new AppError(code, ERROR_CODES[code], message, details, headers);
   }
 
   /** Serialises to the API's error envelope: `{ error: { … } }`. */

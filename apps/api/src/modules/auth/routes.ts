@@ -1,28 +1,34 @@
 import {
+  loginRequestSchema,
   registerRequestSchema,
   resendVerificationRequestSchema,
   verifyEmailRequestSchema,
 } from '@fixflow/contracts';
 import { Router } from 'express';
 
-
 import { asyncHandler } from '../../lib/async-handler.js';
 import { parseBody } from '../../lib/validate.js';
 
-import type { AuthService } from './service.js';
+import type { LoginContext, AuthService } from './service.js';
+import type { SessionCookie } from './session-cookie.js';
+
+export interface AuthRouterOptions {
+  /** Writes and clears the session cookie. The service never touches HTTP. */
+  cookie: SessionCookie;
+}
 
 /**
- * HTTP surface for registration and verification.
+ * HTTP surface for registration, verification, login, logout, and identity.
  *
  * The router is deliberately thin: it parses, delegates, and chooses a status
- * code. Every rule — strength, uniqueness, token lifetime, throttling — lives in
- * `AuthService`, so it is enforceable from a job or a test without going through
- * Express.
+ * code. Every rule — strength, uniqueness, token lifetime, throttling, timing
+ * equalisation — lives in `AuthService`, so it is enforceable from a job or a
+ * test without going through Express.
  *
  * Status codes carry meaning the client relies on:
- *   201 created · 200 verified · 202 accepted (deliberately opaque)
+ *   201 created · 200 ok · 202 accepted (deliberately opaque) · 204 no content
  */
-export function createAuthRouter(auth: AuthService): Router {
+export function createAuthRouter(auth: AuthService, options: AuthRouterOptions): Router {
   const router = Router();
 
   router.post(
@@ -51,6 +57,53 @@ export function createAuthRouter(auth: AuthService): Router {
       // 202 with a fixed body: whether the address exists, is already verified,
       // or was throttled is not the caller's business.
       res.status(202).json({ accepted: true });
+    }),
+  );
+
+  router.post(
+    '/login',
+    asyncHandler(async (req, res) => {
+      const input = parseBody(loginRequestSchema, req.body);
+
+      const context: LoginContext = {};
+      if (req.ip !== undefined) context.ip = req.ip;
+      const userAgent = req.get('user-agent');
+      if (userAgent !== undefined) context.userAgent = userAgent;
+
+      const result = await auth.login(input, context);
+
+      // Cookie before body: if serialising the body ever throws, the caller must
+      // not be left holding a session the browser was never told about.
+      options.cookie.set(res, result.sessionId);
+      res.status(200).json({ userId: result.userId, activeTenantId: result.activeTenantId });
+    }),
+  );
+
+  router.post(
+    '/logout',
+    asyncHandler(async (req, res) => {
+      // Reading the cookie is enough; a missing or forged one destroys nothing.
+      await auth.logout(options.cookie.read(req));
+      // Cleared even when no session was found, so a stale cookie cannot linger
+      // in the browser and be replayed against a later session.
+      options.cookie.clear(res);
+      res.status(204).end();
+    }),
+  );
+
+  router.get(
+    '/me',
+    asyncHandler(async (req, res) => {
+      const { me, session, renewed } = await auth.getMe(options.cookie.read(req));
+
+      // Sliding expiry: the server only extended the session when it was due, so
+      // the browser is told to match. Re-issuing the cookie on every call would
+      // claim a lifetime the store is not honouring.
+      if (renewed) {
+        options.cookie.set(res, session.id);
+      }
+
+      res.status(200).json(me);
     }),
   );
 
