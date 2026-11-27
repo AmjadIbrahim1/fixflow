@@ -25,13 +25,22 @@ export interface TestDatabase {
   close: () => Promise<void>;
 }
 
+/**
+ * Tables that hold reference data seeded by migration rather than tenant data.
+ *
+ * They are excluded from `truncateAll` because they are identical in every test
+ * and nothing under test mutates them: wiping the permission catalog would mean
+ * every RBAC test had to re-seed it, and a test that forgot would fail on a
+ * foreign key instead of on the behaviour it claims to check.
+ */
+const PRESERVED_TABLES = new Set(['__drizzle_migrations', 'permissions']);
+
 /** Every table a test may write to, in an order safe for a single TRUNCATE. */
 async function listPublicTables(pool: Pool): Promise<string[]> {
   const { rows } = await pool.query<{ tablename: string }>(
-    `select tablename from pg_tables
-      where schemaname = 'public' and tablename <> '__drizzle_migrations'`,
+    `select tablename from pg_tables where schemaname = 'public'`,
   );
-  return rows.map((row) => row.tablename);
+  return rows.map((row) => row.tablename).filter((name) => !PRESERVED_TABLES.has(name));
 }
 
 /**

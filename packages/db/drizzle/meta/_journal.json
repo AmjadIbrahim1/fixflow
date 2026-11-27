@@ -15,6 +15,13 @@
       "when": 1795749874590,
       "tag": "0001_first_silver_samurai",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795750750293,
+      "tag": "0002_minor_scream",
+      "breakpoints": true
     }
   ]
 }

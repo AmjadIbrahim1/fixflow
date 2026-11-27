@@ -1,0 +1,156 @@
+/**
+ * The permission model.
+ *
+ * Authorisation is *deny-wins*: a member accumulates the grants of every role
+ * they hold, and any explicit `deny` removes the permission regardless of how
+ * many roles allowed it. That asymmetry is deliberate. It lets an admin say
+ * "Manager, but may not close requests" without inventing a role that mirrors
+ * Manager minus one line, and it means a single compromised or over-broad role
+ * cannot silently exceed the narrower intent of another.
+ *
+ * `deny` is not a revocation of `allow` at write time — both rows coexist in
+ * `role_permissions`. Keeping them independent means removing the deny restores
+ * the original grant with no bookkeeping.
+ */
+
+/** Every capability the product implements. Mirrors the `permissions` catalog. */
+export const PERMISSIONS = [
+  'request.create',
+  'request.create_on_behalf',
+  'request.assign',
+  'request.close',
+  'request.cancel',
+  'request.view_all',
+  'request.view_own',
+  'workorder.update_status',
+  'workorder.log',
+  'member.manage',
+  'role.manage',
+  'property.manage',
+  'asset.manage',
+  'sla.manage',
+  'vendor.manage',
+  'quote.approve',
+  'report.view',
+  'invoice.manage',
+] as const;
+
+export type PermissionKey = (typeof PERMISSIONS)[number];
+
+export type PermissionEffect = 'allow' | 'deny';
+
+export interface PermissionGrant {
+  permission: PermissionKey;
+  effect: PermissionEffect;
+}
+
+/**
+ * The grants carried by one role, plus whether the role is currently disabled.
+ *
+ * A disabled role contributes nothing — not its allows, and not its denies
+ * either. That is what "disabled" has to mean: an operator pulling the brake
+ * during an incident should not have to reason about which permissions the role
+ * still lists, and a disabled role must never *subtract* permissions its holder
+ * gets elsewhere (edgeCases Q19).
+ */
+export interface RoleGrants {
+  roleKey: string;
+  disabled?: boolean;
+  grants: readonly PermissionGrant[];
+}
+
+/**
+ * Reduces the roles a member holds to the set of permissions they actually
+ * have. Deny wins over allow; a disabled role is skipped entirely.
+ */
+export function evaluatePermissions(roles: readonly RoleGrants[]): ReadonlySet<PermissionKey> {
+  const allowed = new Set<PermissionKey>();
+  const denied = new Set<PermissionKey>();
+
+  for (const role of roles) {
+    if (role.disabled === true) continue;
+
+    for (const grant of role.grants) {
+      if (grant.effect === 'deny') {
+        denied.add(grant.permission);
+      } else {
+        allowed.add(grant.permission);
+      }
+    }
+  }
+
+  for (const permission of denied) {
+    allowed.delete(permission);
+  }
+
+  return allowed;
+}
+
+/** Convenience predicate; `permissions` is normally a cached membership context. */
+export function can(permissions: ReadonlySet<PermissionKey>, permission: PermissionKey): boolean {
+  return permissions.has(permission);
+}
+
+/**
+ * The six roles every tenant starts with. They are created at registration, not
+ * by migration (a migration cannot know a tenant id), and they are read-only
+ * afterwards: `is_system` stops the API from renaming or deleting them, so
+ * nobody can delete the role that administers their own workspace.
+ *
+ * Only `org_admin` ships with permissions attached. The rest start empty on
+ * purpose: a tenant that never opens the role editor therefore has exactly one
+ * account able to configure anything, which is a safer default than six roles
+ * quietly holding escalation-shaped grants nobody reviewed.
+ */
+export interface SystemRoleDefinition {
+  key: string;
+  name: string;
+  description: string;
+  grants: readonly PermissionGrant[];
+}
+
+const ALL_AS_ALLOW: readonly PermissionGrant[] = PERMISSIONS.map((permission) => ({
+  permission,
+  effect: 'allow' as const,
+}));
+
+export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
+  {
+    key: 'org_admin',
+    name: 'مدير المؤسسة',
+    description: 'كل الصلاحيات، ويدير الأعضاء والأدوار.',
+    grants: ALL_AS_ALLOW,
+  },
+  {
+    key: 'manager',
+    name: 'مدير',
+    description: 'يدير الطلبات والتخصيص والتقارير.',
+    grants: [],
+  },
+  {
+    key: 'technician',
+    name: 'فني',
+    description: 'ينفّذ أوامر العمل ويحدّث حالتها.',
+    grants: [],
+  },
+  {
+    key: 'employee',
+    name: 'موظف',
+    description: 'ينشئ الطلبات ويتابع طلباته.',
+    grants: [],
+  },
+  {
+    key: 'resident',
+    name: 'مقيم',
+    description: 'ينشئ الطلبات في الوحدة التي يقيم فيها.',
+    grants: [],
+  },
+  {
+    key: 'vendor',
+    name: 'مورّد',
+    description: 'يستلم أوامر العمل الخارجية ويقدّم عروض الأسعار.',
+    grants: [],
+  },
+];
+
+export type SystemRoleKey = 'org_admin' | 'manager' | 'technician' | 'employee' | 'resident' | 'vendor';

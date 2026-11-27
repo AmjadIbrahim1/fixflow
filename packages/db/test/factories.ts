@@ -1,9 +1,15 @@
 import {
+  memberRoles,
   organizationMembers,
   organizations,
+  rolePermissions,
+  roles,
   users,
+  type MemberRole,
   type Organization,
   type OrganizationMember,
+  type Role,
+  type RolePermission,
   type User,
 } from '../src/schema/index.js';
 
@@ -66,6 +72,38 @@ export async function createMembership(
 ): Promise<OrganizationMember> {
   const [row] = await db.insert(organizationMembers).values(values).returning();
   if (!row) throw new Error('createMembership: insert returned no row');
+  return row;
+}
+
+export async function createRole(
+  db: Database,
+  values: Pick<Role, 'tenantId'> & Partial<Role>,
+): Promise<Role> {
+  const n = nextSequence();
+  const [row] = await db
+    .insert(roles)
+    .values({ name: `Role ${n}`, ...values })
+    .returning();
+  if (!row) throw new Error('createRole: insert returned no row');
+  return row;
+}
+
+export async function grantPermission(
+  db: Database,
+  values: Pick<RolePermission, 'tenantId' | 'roleId' | 'permissionKey'> &
+    Partial<RolePermission>,
+): Promise<RolePermission> {
+  const [row] = await db.insert(rolePermissions).values(values).returning();
+  if (!row) throw new Error('grantPermission: insert returned no row');
+  return row;
+}
+
+export async function assignRole(
+  db: Database,
+  values: Pick<MemberRole, 'tenantId' | 'memberId' | 'roleId'> & Partial<MemberRole>,
+): Promise<MemberRole> {
+  const [row] = await db.insert(memberRoles).values(values).returning();
+  if (!row) throw new Error('assignRole: insert returned no row');
   return row;
 }
 
