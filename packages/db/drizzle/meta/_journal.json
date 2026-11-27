@@ -8,6 +8,13 @@
       "when": 1795704331411,
       "tag": "0000_magenta_kid_colt",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795749874590,
+      "tag": "0001_first_silver_samurai",
+      "breakpoints": true
     }
   ]
 }

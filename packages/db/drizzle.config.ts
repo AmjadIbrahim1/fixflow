@@ -7,7 +7,11 @@ if (!databaseUrl) {
 }
 
 export default defineConfig({
-  schema: './src/schema/drizzle-schema.ts',
+  // drizzle-kit loads schema modules through a CJS require hook that cannot
+  // resolve our NodeNext `.js`-suffixed relative imports against `.ts`
+  // sources, so it points at the compiled output instead. `generate` builds
+  // first for this reason; the source imports stay correct for tsc and Node.
+  schema: './dist/schema/drizzle-schema.js',
   out: './drizzle',
   dialect: 'postgresql',
   dbCredentials: { url: databaseUrl },

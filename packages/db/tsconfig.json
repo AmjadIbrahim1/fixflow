@@ -6,5 +6,5 @@
     "types": ["node"]
   },
   "include": ["src/**/*.ts", "drizzle.config.ts", "vitest.config.ts"],
-  "exclude": ["dist", "node_modules", "src/schema/drizzle-schema.ts"]
+  "exclude": ["dist", "node_modules"]
 }
