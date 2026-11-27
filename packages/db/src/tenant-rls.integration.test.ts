@@ -221,6 +221,19 @@ describe('tenant isolation on product tables', () => {
   });
 
   describe('coverage', () => {
+    /**
+     * Tables whose tenant is their own identity rather than a `tenant_id`
+     * column. Kept explicit so adding one is a decision, not an accident.
+     */
+    const TENANT_ROOT_TABLES = ['organizations'];
+
+    /**
+     * Tables that are deliberately global. Listing them makes "this table has no
+     * RLS" an assertion rather than an omission: scoping `users` would hide the
+     * row the auth flow needs before any tenant is known.
+     */
+    const GLOBAL_TABLES = ['users', 'permissions', 'auth_tokens'];
+
     it('leaves no tenant-owned table without an isolating policy', async () => {
       // The failure this catches is silent: a new table ships, nobody writes a
       // policy, and every tenant can read every row. Asking the catalogue means
@@ -239,14 +252,16 @@ describe('tenant isolation on product tables', () => {
            join pg_namespace n on n.oid = c.relnamespace
           where n.nspname = 'public'
             and c.relkind = 'r'
-            and exists (
-              select 1 from information_schema.columns col
-               where col.table_schema = 'public'
-                 and col.table_name = c.relname
-                 and col.column_name in ('tenant_id', 'id')
-                 and c.relname <> 'permissions'
-            )
-            and c.relname not in ('users', 'permissions')`,
+            and (
+              c.relname = any($1::text[])
+              or exists (
+                select 1 from information_schema.columns col
+                 where col.table_schema = 'public'
+                   and col.table_name = c.relname
+                   and col.column_name = 'tenant_id'
+              )
+            )`,
+        [TENANT_ROOT_TABLES],
       );
 
       expect(rows.length).toBeGreaterThanOrEqual(5);
@@ -254,6 +269,21 @@ describe('tenant isolation on product tables', () => {
         expect(row.rls_enabled, `${row.tablename} has RLS disabled`).toBe(true);
         expect(row.rls_forced, `${row.tablename} does not force RLS on its owner`).toBe(true);
         expect(row.policies, `${row.tablename} has no policy`).not.toBe('');
+      }
+    });
+
+    it('keeps the global tables outside every tenant scope', async () => {
+      const { rows } = await tdb.pool.query<{ tablename: string; rls_enabled: boolean }>(
+        `select c.relname as tablename, c.relrowsecurity as rls_enabled
+           from pg_class c
+           join pg_namespace n on n.oid = c.relnamespace
+          where n.nspname = 'public' and c.relkind = 'r' and c.relname = any($1::text[])`,
+        [GLOBAL_TABLES],
+      );
+
+      expect(rows).toHaveLength(GLOBAL_TABLES.length);
+      for (const row of rows) {
+        expect(row.rls_enabled, `${row.tablename} must stay global`).toBe(false);
       }
     });
   });

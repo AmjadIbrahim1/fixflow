@@ -4,7 +4,7 @@ import { errorHandler } from './middleware/error-handler.js';
 import { notFoundHandler } from './middleware/not-found.js';
 import requestContext, { type RequestContextOptions } from './middleware/request-id-middleware.js';
 import { applySecurityMiddleware } from './middleware/security.js';
-import { createApiRouter } from './routes/api.js';
+import { createApiRouter, type ApiDependencies } from './routes/api.js';
 import { createDocsRouter } from './routes/docs.js';
 import { createHealthRouter, type ReadinessChecks } from './routes/health.js';
 
@@ -28,6 +28,11 @@ export interface AppOptions {
   publicBaseUrl?: string;
   /** Serve `/openapi.json` and `/docs`. Off in production by default. */
   enableDocs?: boolean;
+  /**
+   * Module services built by the composition root (`server.ts`). Absent in tests
+   * that only exercise transport behaviour; see `ApiDependencies`.
+   */
+  dependencies?: ApiDependencies;
 }
 
 /**
@@ -48,6 +53,7 @@ export function createApp(options: AppOptions): Express {
     apiPrefix = '/api/v1',
     publicBaseUrl,
     enableDocs = env.nodeEnv !== 'production',
+    dependencies,
   } = options;
 
   const app = express();
@@ -78,7 +84,7 @@ export function createApp(options: AppOptions): Express {
     app.use(apiPrefix, createDocsRouter(publicBaseUrl ?? apiPrefix));
   }
 
-  app.use(apiPrefix, createApiRouter());
+  app.use(apiPrefix, createApiRouter(dependencies));
 
   app.use(notFoundHandler);
   app.use(errorHandler({ nodeEnv: env.nodeEnv }));

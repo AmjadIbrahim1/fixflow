@@ -22,6 +22,13 @@ export const ERROR_CODES = {
   SESSION_STORE_UNAVAILABLE: 503,
   EMAIL_TAKEN: 409,
   EMAIL_NOT_VERIFIED: 403,
+  /**
+   * Distinct from `VALIDATION_ERROR` on purpose: a rejected password is not a
+   * malformed request. It is well-formed and the server is saying "choose a
+   * better one", which the UI must present as guidance next to the field rather
+   * than as a generic form error.
+   */
+  WEAK_PASSWORD: 422,
   TOKEN_INVALID: 410,
   TOKEN_EXPIRED: 410,
   TOKEN_USED: 410,

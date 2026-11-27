@@ -29,6 +29,13 @@
       "when": 1795751246984,
       "tag": "0003_tenant_isolation",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795752674861,
+      "tag": "0004_rainy_carnage",
+      "breakpoints": true
     }
   ]
 }

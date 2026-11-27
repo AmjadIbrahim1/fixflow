@@ -1,15 +1,11 @@
-import { OpenAPIRegistry, extendZodWithOpenApi } from '@asteasolutions/zod-to-openapi';
+// Imported first, for its side effect: the `.openapi()` patch must exist before
+// any module below registers a schema.
+import './extend-zod.js';
+
+import { OpenAPIRegistry } from '@asteasolutions/zod-to-openapi';
 import { z } from 'zod';
 
-/**
- * Installs the `.openapi()` helper onto Zod.
- *
- * zod-to-openapi works by extending the Zod prototype, and it must run exactly
- * once before any schema calls `.openapi()`. Importing it here — the single
- * place that builds schemas for documentation — keeps the side effect from
- * being duplicated or, worse, forgotten in a new module.
- */
-extendZodWithOpenApi(z);
+import { registerAuthPaths } from './paths/auth.js';
 
 /**
  * The OpenAPI registry.
@@ -138,3 +134,9 @@ registry.registerPath({
     },
   },
 });
+
+// Auth paths live in their own module because each carries a paragraph of
+// rationale. Registration is invoked here rather than imported for its side
+// effects: paths/auth.ts imports this module, so the call has to happen at a
+// point where the registry and ErrorEnvelope exist.
+registerAuthPaths();

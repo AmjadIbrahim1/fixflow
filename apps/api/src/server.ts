@@ -1,8 +1,53 @@
-import { openDatabase, pingDatabase } from '@fixflow/db';
+import { openDatabase, pingDatabase, type Database } from '@fixflow/db';
 
 import { createApp } from './app.js';
-import { bootstrapEnv } from './config/index.js';
+import { bootstrapEnv, type Env } from './config/index.js';
 import { createLogger } from './lib/logger.js';
+import { SmtpEmailQueue } from './lib/smtp-email-queue.js';
+import { AuthService } from './modules/auth/service.js';
+
+import type { ApiDependencies } from './routes/api.js';
+
+/**
+ * Builds the module services the app consumes.
+ *
+ * This is the only place that decides *which* implementation a port gets: a real
+ * SMTP sender in development and production, a recording queue in tests. Modules
+ * receive what they need and never construct their own infrastructure.
+ */
+function buildDependencies(
+  env: Env,
+  db: Database,
+  logger: ReturnType<typeof createLogger>,
+): ApiDependencies {
+  const emailQueue = new SmtpEmailQueue({
+    host: env.SMTP_HOST ?? '127.0.0.1',
+    port: env.SMTP_PORT,
+    from: env.MAIL_FROM,
+    // Empty strings are what an unset variable looks like in a `.env` file; an
+    // SMTP client that receives `auth: { user: '' }` attempts AUTH and fails
+    // against a server that wanted none.
+    ...(env.SMTP_USER !== undefined && env.SMTP_USER !== ''
+      ? { user: env.SMTP_USER }
+      : {}),
+    ...(env.SMTP_PASSWORD !== undefined && env.SMTP_PASSWORD !== ''
+      ? { password: env.SMTP_PASSWORD }
+      : {}),
+  });
+
+  logger.info(
+    { host: env.SMTP_HOST ?? '127.0.0.1', port: env.SMTP_PORT },
+    'auth email will be sent over SMTP',
+  );
+
+  return {
+    auth: new AuthService({
+      db,
+      emailQueue,
+      webBaseUrl: env.WEB_PUBLIC_URL,
+    }),
+  };
+}
 
 /**
  * Process entrypoint.
@@ -36,6 +81,7 @@ function main(): void {
     },
     trustProxy: true,
     publicBaseUrl: env.API_PUBLIC_URL,
+    dependencies: buildDependencies(env, database.db, logger),
     // Docs are useful in development and in a demo deployment, but should be a
     // deliberate choice in production rather than on by default.
     enableDocs: env.NODE_ENV !== 'production' || env.DEMO_MODE,
