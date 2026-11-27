@@ -2,24 +2,27 @@ import { createHash, randomBytes } from 'node:crypto';
 
 import { authTokens, users, type Database } from '@fixflow/db';
 import { AppError, directionOf, type Locale } from '@fixflow/shared';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, desc, eq, isNull, or, sql } from 'drizzle-orm';
+
+import { RateLimitExceededError, type RateLimiter } from '../../lib/rate-limiter.js';
 
 import { assertPasswordStrength, hashPassword, verifyPassword } from './password.js';
-import {
-  SESSION_TOUCH_INTERVAL_MS,
-  type Session,
-  type SessionStore,
-} from './session-store.js';
+import { SESSION_TOUCH_INTERVAL_MS, type Session, type SessionStore } from './session-store.js';
 
 import type { EmailQueue } from '../../lib/email-queue.js';
-import type { RateLimiter } from '../../lib/rate-limiter.js';
 import type {
+  ChangeEmailConfirmRequest,
+  ChangeEmailConfirmResponse,
+  ChangeEmailRequest,
+  ForgotPasswordRequest,
   LoginRequest,
   LoginResponse,
   MeResponse,
   RegisterRequest,
   RegisterResponse,
   ResendVerificationRequest,
+  ResetPasswordRequest,
+  ResetPasswordResponse,
   VerifyEmailRequest,
   VerifyEmailResponse,
 } from '@fixflow/contracts';
@@ -50,6 +53,62 @@ import type {
 const VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000;
 
 /**
+ * Lifetime of a reset link.
+ *
+ * Fifteen minutes is the trade between "long enough to reach the inbox on a
+ * phone" and "short enough that a leaked mailbox archive is not a standing key to
+ * the account". Any longer and the link starts outliving the incident that
+ * prompted it.
+ */
+const RESET_TTL_MS = 15 * 60 * 1000;
+
+/**
+ * Lifetime of an email-change confirmation.
+ *
+ * A day, not fifteen minutes: this is not an emergency action, and the person has
+ * to open *two* inboxes. The window is bounded by the two confirmations, not by
+ * urgency.
+ */
+const EMAIL_CHANGE_TTL_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Minimum gap between two reset emails for the same address.
+ *
+ * The same reasoning as `RESEND_THROTTLE_MS`: without it, the endpoint is a free
+ * way to flood someone's inbox. Unlike verification, the person asking is
+ * anonymous, so the answer stays uniform and only the mail is suppressed.
+ */
+const RESET_THROTTLE_MS = 60 * 1000;
+
+/**
+ * Minimum gap between two change requests for the same account.
+ *
+ * Each request sends two emails, so the cost of a repeat is twice the annoyance.
+ * The caller is authenticated here, so an honest 429 is better than a silent
+ * no-op — but only after the first request has actually been sent.
+ */
+const EMAIL_CHANGE_THROTTLE_MS = 60 * 1000;
+
+/** The three kinds of single-use link this module mints. */
+type AuthTokenPurpose = 'email_verification' | 'password_reset' | 'email_change';
+
+/**
+ * What an email-change token carries besides its hash.
+ *
+ * One row holds the whole change: the address being added, the hash of the
+ * *other* side's token, and when each side agreed. It is one row because the
+ * change is one decision — two independent tokens could otherwise be confirmed
+ * weeks apart for two different addresses.
+ */
+interface EmailChangePayload {
+  newEmail: string;
+  /** SHA-256 of the token mailed to the *current* address. */
+  oldTokenHash: string;
+  oldConfirmedAt: string | null;
+  newConfirmedAt: string | null;
+}
+
+/**
  * Minimum gap between two verification emails for the same address.
  *
  * Without it, an attacker can make the product send unlimited mail to a victim
@@ -65,6 +124,11 @@ export interface LoginContext {
   /** Client address, used only as part of the rate-limit key. */
   ip?: string;
   userAgent?: string;
+}
+
+/** Where a reset request came from: the limiter keys on the client address. */
+export interface PasswordResetContext {
+  ip?: string;
 }
 
 /**
@@ -96,6 +160,12 @@ export interface AuthServiceOptions {
    */
   loginLimiter?: RateLimiter;
   /**
+   * "Forgot password" limiter. Optional for the same reason as `loginLimiter`,
+   * and keyed the same way (client address + address) so one office cannot be
+   * locked out by a colleague's guesses.
+   */
+  resetLimiter?: RateLimiter;
+  /**
    * Receives failures whose outcome must not change the response — a
    * verification email triggered by an unverified login, for instance. Wired to
    * the logger in production; left undefined in tests that do not care.
@@ -104,6 +174,10 @@ export interface AuthServiceOptions {
   now?: () => Date;
   verificationTtlMs?: number;
   resendThrottleMs?: number;
+  resetTtlMs?: number;
+  resetThrottleMs?: number;
+  emailChangeTtlMs?: number;
+  emailChangeThrottleMs?: number;
 }
 
 export class AuthService {
@@ -112,10 +186,15 @@ export class AuthService {
   private readonly sessions: SessionStore;
   private readonly webBaseUrl: string;
   private readonly loginLimiter: RateLimiter | undefined;
+  private readonly resetLimiter: RateLimiter | undefined;
   private readonly onBackgroundError: ((error: unknown, context: string) => void) | undefined;
   private readonly now: () => Date;
   private readonly verificationTtlMs: number;
   private readonly resendThrottleMs: number;
+  private readonly resetTtlMs: number;
+  private readonly resetThrottleMs: number;
+  private readonly emailChangeTtlMs: number;
+  private readonly emailChangeThrottleMs: number;
 
   constructor(options: AuthServiceOptions) {
     this.db = options.db;
@@ -123,10 +202,15 @@ export class AuthService {
     this.sessions = options.sessions;
     this.webBaseUrl = options.webBaseUrl.replace(/\/+$/, '');
     this.loginLimiter = options.loginLimiter;
+    this.resetLimiter = options.resetLimiter;
     this.onBackgroundError = options.onBackgroundError;
     this.now = options.now ?? (() => new Date());
     this.verificationTtlMs = options.verificationTtlMs ?? VERIFICATION_TTL_MS;
     this.resendThrottleMs = options.resendThrottleMs ?? RESEND_THROTTLE_MS;
+    this.resetTtlMs = options.resetTtlMs ?? RESET_TTL_MS;
+    this.resetThrottleMs = options.resetThrottleMs ?? RESET_THROTTLE_MS;
+    this.emailChangeTtlMs = options.emailChangeTtlMs ?? EMAIL_CHANGE_TTL_MS;
+    this.emailChangeThrottleMs = options.emailChangeThrottleMs ?? EMAIL_CHANGE_THROTTLE_MS;
   }
 
   /**
@@ -263,10 +347,7 @@ export class AuthService {
       return;
     }
 
-    await this.issueVerification(
-      { id: user.id, email: user.email },
-      user.locale as Locale,
-    );
+    await this.issueVerification({ id: user.id, email: user.email }, user.locale as Locale);
   }
 
   /**
@@ -312,11 +393,7 @@ export class AuthService {
     if (!user || !passwordMatches) {
       // One message, one status, one code for both failures: "no such address"
       // would confirm which addresses are registered.
-      throw new AppError(
-        'INVALID_CREDENTIALS',
-        401,
-        'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
-      );
+      throw new AppError('INVALID_CREDENTIALS', 401, 'البريد الإلكتروني أو كلمة المرور غير صحيحة.');
     }
 
     if (user.emailVerifiedAt === null) {
@@ -329,15 +406,14 @@ export class AuthService {
       // The token is replaced rather than re-sent because only its hash is stored:
       // the link in the inbox cannot be recovered, so the newest mail is the one
       // that works.
-      await this.issueVerification(
-        { id: user.id, email: user.email },
-        user.locale as Locale,
-      ).catch((error: unknown) => {
-        // Best effort: a mail or database failure must not turn the real reason
-        // for the rejection (403) into a 500, and `resend-verification` is still
-        // available.
-        this.onBackgroundError?.(error, 'auth.login.issueVerification');
-      });
+      await this.issueVerification({ id: user.id, email: user.email }, user.locale as Locale).catch(
+        (error: unknown) => {
+          // Best effort: a mail or database failure must not turn the real reason
+          // for the rejection (403) into a 500, and `resend-verification` is still
+          // available.
+          this.onBackgroundError?.(error, 'auth.login.issueVerification');
+        },
+      );
       throw new AppError(
         'EMAIL_NOT_VERIFIED',
         403,
@@ -384,14 +460,7 @@ export class AuthService {
    * would log the person out on schedule anyway.
    */
   async getMe(sessionId: string | null): Promise<MeSession> {
-    if (sessionId === null) {
-      throw new AppError('SESSION_EXPIRED', 401, 'سجّل الدخول للمتابعة.');
-    }
-
-    const session = await this.sessions.read(sessionId);
-    if (session === null) {
-      throw new AppError('SESSION_EXPIRED', 401, 'انتهت الجلسة. سجّل الدخول من جديد.');
-    }
+    const session = await this.requireSession(sessionId);
 
     const [user] = await this.db
       .select({
@@ -432,6 +501,371 @@ export class AuthService {
   }
 
   /**
+   * Starts a password reset.
+   *
+   * The response is the same for every caller: unknown address, deactivated
+   * account, `email_invalid` flag, an existing live link inside the throttle
+   * window, and a request that has just sent a mail. Only the last of those does
+   * anything, and none of them is distinguishable from outside — which is the
+   * whole point, since this endpoint is reachable while unauthenticated.
+   *
+   * The limiter is applied *before* the lookup for the same reason as on login:
+   * counting after would let an attacker probe addresses for free.
+   */
+  async forgotPassword(
+    input: ForgotPasswordRequest,
+    context: PasswordResetContext = {},
+  ): Promise<void> {
+    const email = normalizeEmail(input.email);
+
+    if (this.resetLimiter !== undefined) {
+      await this.resetLimiter.consume(rateLimitIdentifier(context.ip, email));
+    }
+
+    const [user] = await this.db
+      .select({
+        id: users.id,
+        email: users.email,
+        locale: users.locale,
+        status: users.status,
+        emailInvalid: users.emailInvalid,
+      })
+      .from(users)
+      .where(and(eq(users.email, email), isNull(users.deletedAt)))
+      .limit(1);
+
+    // A deactivated or bouncing address is treated exactly like an unknown one:
+    // saying "your account is disabled" here would confirm the account exists.
+    if (!user || user.status !== 'active' || user.emailInvalid) return;
+
+    const live = await this.liveToken(user.id, 'password_reset');
+    if (live !== null && this.now().getTime() - live.createdAt.getTime() < this.resetThrottleMs) {
+      // The link already in the inbox is still valid; sending a second one would
+      // only give an attacker a cheap way to flood the mailbox.
+      return;
+    }
+
+    const locale = user.locale as Locale;
+    const { rawToken } = await this.mintToken({
+      userId: user.id,
+      purpose: 'password_reset',
+      ttlMs: this.resetTtlMs,
+      payload: null,
+    });
+
+    await this.emailQueue.enqueue({
+      to: user.email,
+      template: 'password-reset',
+      locale,
+      data: {
+        resetUrl: `${this.webBaseUrl}/reset-password?token=${rawToken}`,
+        direction: directionOf(locale),
+      },
+    });
+  }
+
+  /**
+   * Spends a reset link and sets a new password.
+   *
+   * Hashing happens **outside** the transaction: Argon2id deliberately costs tens
+   * of milliseconds, and holding a pooled connection for that long turns a burst
+   * of resets into a queue. Safety does not depend on it — the token is claimed
+   * with a conditional `used_at is null` update, so of two concurrent submissions
+   * exactly one proceeds and the other gets `TOKEN_USED`.
+   *
+   * Every session is destroyed afterwards, with no exception for the current one.
+   * That is the point of a reset: the person doing it believes someone else has
+   * access, and leaving any session alive would leave that access in place.
+   */
+  async resetPassword(input: ResetPasswordRequest): Promise<ResetPasswordResponse> {
+    const tokenHash = hashToken(input.token);
+    const now = this.now();
+
+    const [token] = await this.db
+      .select()
+      .from(authTokens)
+      .where(and(eq(authTokens.tokenHash, tokenHash), eq(authTokens.purpose, 'password_reset')))
+      .limit(1);
+
+    if (!token) {
+      throw new AppError('TOKEN_INVALID', 400, 'رابط إعادة التعيين غير صالح.');
+    }
+    if (token.usedAt !== null) {
+      throw new AppError('TOKEN_USED', 410, 'تم استخدام رابط إعادة التعيين من قبل.');
+    }
+    if (token.expiresAt.getTime() <= now.getTime()) {
+      throw new AppError(
+        'TOKEN_EXPIRED',
+        410,
+        'انتهت صلاحية رابط إعادة التعيين. اطلب رابطًا جديدًا.',
+      );
+    }
+
+    const [user] = await this.db
+      .select({ id: users.id, email: users.email })
+      .from(users)
+      .where(eq(users.id, token.userId))
+      .limit(1);
+
+    if (!user) {
+      throw new AppError('TOKEN_INVALID', 400, 'رابط إعادة التعيين غير صالح.');
+    }
+
+    assertPasswordStrength(input.password, user.email);
+    const passwordHash = await hashPassword(input.password);
+
+    await this.db.transaction(async (tx) => {
+      const [claimed] = await tx
+        .update(authTokens)
+        .set({ usedAt: now })
+        .where(and(eq(authTokens.id, token.id), isNull(authTokens.usedAt)))
+        .returning({ id: authTokens.id });
+
+      if (!claimed) {
+        throw new AppError('TOKEN_USED', 410, 'تم استخدام رابط إعادة التعيين من قبل.');
+      }
+
+      await tx
+        .update(users)
+        .set({
+          passwordHash,
+          // Following the link proves control of the inbox — the same proof the
+          // verification mail asks for — so an account whose verification mail was
+          // lost is not locked out of its own recovery.
+          emailVerifiedAt: sql`coalesce(${users.emailVerifiedAt}, ${now})`,
+          updatedAt: now,
+        })
+        .where(eq(users.id, user.id));
+    });
+
+    // Redis and PostgreSQL cannot share a transaction, so this runs after the
+    // commit: the worst case is a password that changed while a session outlived
+    // it by one round-trip.
+    await this.sessions.destroyAllForUser(user.id);
+
+    return { reset: true };
+  }
+
+  /**
+   * Starts an email change: two confirmations, one to each address.
+   *
+   * The current address is asked to *allow* it, which is the control that makes a
+   * stolen session useless here — an attacker holding the cookie still cannot
+   * move the account without the owner's inbox. The new address is asked to
+   * *prove* it, which stops a typo from parking someone else's address on the
+   * account. Neither alone changes anything.
+   *
+   * The address is checked for availability now *and* again on the final
+   * confirmation, because a day passes in between and someone else may register
+   * it first.
+   */
+  async requestEmailChange(sessionId: string | null, input: ChangeEmailRequest): Promise<void> {
+    const session = await this.requireSession(sessionId);
+    const newEmail = normalizeEmail(input.newEmail);
+
+    const [user] = await this.db
+      .select({
+        id: users.id,
+        email: users.email,
+        locale: users.locale,
+        status: users.status,
+        emailVerifiedAt: users.emailVerifiedAt,
+      })
+      .from(users)
+      .where(eq(users.id, session.userId))
+      .limit(1);
+
+    if (!user) {
+      throw new AppError('SESSION_EXPIRED', 401, 'انتهت الجلسة. سجّل الدخول من جديد.');
+    }
+    if (user.status !== 'active') {
+      throw new AppError('FORBIDDEN', 403, 'هذا الحساب موقوف.');
+    }
+    if (user.emailVerifiedAt === null) {
+      // The old-address confirmation proves nothing if nobody ever proved the old
+      // address. Verify first, then change.
+      throw new AppError('EMAIL_NOT_VERIFIED', 403, 'أكّد بريدك الحالي أولًا قبل تغييره.');
+    }
+    if (newEmail === user.email) {
+      throw new AppError('VALIDATION_ERROR', 400, 'البريد الجديد مطابق للبريد الحالي.', [
+        { path: 'newEmail', message: 'البريد الجديد مطابق للبريد الحالي.' },
+      ]);
+    }
+
+    const [taken] = await this.db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.email, newEmail))
+      .limit(1);
+
+    if (taken) {
+      throw new AppError('EMAIL_TAKEN', 409, 'هذا البريد الإلكتروني مسجّل بالفعل.');
+    }
+
+    const live = await this.liveToken(user.id, 'email_change');
+    if (live !== null) {
+      const waitMs = live.createdAt.getTime() + this.emailChangeThrottleMs - this.now().getTime();
+      if (waitMs > 0) {
+        // Two emails per request; an honest 429 is better than silently sending
+        // nothing while claiming the request was accepted.
+        throw new RateLimitExceededError(Math.max(1, Math.ceil(waitMs / 1000)));
+      }
+    }
+
+    const locale = user.locale as Locale;
+    const oldToken = createToken();
+    const newToken = createToken();
+
+    await this.mintToken({
+      userId: user.id,
+      purpose: 'email_change',
+      ttlMs: this.emailChangeTtlMs,
+      rawToken: newToken,
+      payload: {
+        newEmail,
+        oldTokenHash: hashToken(oldToken),
+        oldConfirmedAt: null,
+        newConfirmedAt: null,
+      } satisfies EmailChangePayload,
+    });
+
+    await this.emailQueue.enqueue({
+      to: user.email,
+      template: 'email-change-old',
+      locale,
+      data: {
+        confirmUrl: `${this.webBaseUrl}/confirm-email-change?token=${oldToken}`,
+        // Named explicitly: "your address is being changed" without saying to what
+        // is a warning nobody can act on.
+        detail: newEmail,
+        direction: directionOf(locale),
+      },
+    });
+
+    await this.emailQueue.enqueue({
+      to: newEmail,
+      template: 'email-change-new',
+      locale,
+      data: {
+        confirmUrl: `${this.webBaseUrl}/confirm-email-change?token=${newToken}`,
+        direction: directionOf(locale),
+      },
+    });
+  }
+
+  /**
+   * Spends one side of an email change.
+   *
+   * Which side a token belongs to is decided by the row, never by the caller: the
+   * new side's hash is the row's `token_hash`, the old side's lives in the
+   * payload. A caller therefore cannot pair the link they hold with the other
+   * side of the decision.
+   *
+   * Both flags are written in the same transaction that applies the change, so a
+   * crash can never record "both agreed" without moving the address, or move the
+   * address without recording who agreed.
+   */
+  async confirmEmailChange(input: ChangeEmailConfirmRequest): Promise<ChangeEmailConfirmResponse> {
+    const tokenHash = hashToken(input.token);
+    const now = this.now();
+
+    return this.db.transaction(async (tx) => {
+      const matches = and(
+        eq(authTokens.purpose, 'email_change'),
+        or(
+          eq(authTokens.tokenHash, tokenHash),
+          sql`${authTokens.payload} ->> 'oldTokenHash' = ${tokenHash}`,
+        ),
+      );
+
+      const [token] = await tx
+        .select()
+        .from(authTokens)
+        .where(and(matches, isNull(authTokens.usedAt)))
+        .limit(1);
+
+      if (!token) {
+        // Tell "already spent" and "expired" apart from "never existed": the
+        // person clicking deserves to know whether to ask for a new link.
+        const [spent] = await tx
+          .select({ usedAt: authTokens.usedAt, expiresAt: authTokens.expiresAt })
+          .from(authTokens)
+          .where(matches)
+          .orderBy(desc(authTokens.createdAt))
+          .limit(1);
+
+        if (!spent) throw new AppError('TOKEN_INVALID', 400, 'رابط التأكيد غير صالح.');
+        if (spent.usedAt !== null) {
+          throw new AppError('TOKEN_USED', 410, 'تم استخدام رابط التأكيد من قبل.');
+        }
+        throw new AppError('TOKEN_EXPIRED', 410, 'انتهت صلاحية رابط التأكيد. اطلب رابطًا جديدًا.');
+      }
+
+      if (token.expiresAt.getTime() <= now.getTime()) {
+        throw new AppError('TOKEN_EXPIRED', 410, 'انتهت صلاحية رابط التأكيد. اطلب رابطًا جديدًا.');
+      }
+
+      const payload = parseEmailChangePayload(token.payload);
+      if (payload === null) {
+        throw new AppError('TOKEN_INVALID', 400, 'رابط التأكيد غير صالح.');
+      }
+
+      const side = token.tokenHash === tokenHash ? 'new' : 'old';
+      const alreadyConfirmed =
+        side === 'new' ? payload.newConfirmedAt !== null : payload.oldConfirmedAt !== null;
+      if (alreadyConfirmed) {
+        throw new AppError('TOKEN_USED', 410, 'تم استخدام رابط التأكيد من قبل.');
+      }
+
+      const confirmedAt = now.toISOString();
+      const next: EmailChangePayload =
+        side === 'new'
+          ? { ...payload, newConfirmedAt: confirmedAt }
+          : { ...payload, oldConfirmedAt: confirmedAt };
+
+      if (next.newConfirmedAt === null || next.oldConfirmedAt === null) {
+        await tx.update(authTokens).set({ payload: next }).where(eq(authTokens.id, token.id));
+
+        return { status: 'awaiting_other_confirmation' as const };
+      }
+
+      try {
+        await tx
+          .update(users)
+          .set({
+            email: next.newEmail,
+            // The new address has just been proven, so the account's address is
+            // verified by construction — and a stale bounce flag does not belong
+            // on a brand-new address.
+            emailVerifiedAt: now,
+            emailInvalid: false,
+            updatedAt: now,
+          })
+          .where(eq(users.id, token.userId));
+      } catch (error) {
+        // Someone registered the address during the confirmation window. The
+        // transaction rolls back, so the change stays unapplied and the account
+        // keeps its old address.
+        if (isUniqueViolation(error)) {
+          throw new AppError(
+            'EMAIL_TAKEN',
+            409,
+            'هذا البريد أصبح مسجّلًا في حساب آخر. ابدأ طلب تغيير جديد.',
+          );
+        }
+        throw error;
+      }
+
+      await tx
+        .update(authTokens)
+        .set({ payload: next, usedAt: now })
+        .where(eq(authTokens.id, token.id));
+
+      return { status: 'changed' as const, email: next.newEmail };
+    });
+  }
+
+  /**
    * Replaces any live verification token for the user and queues the email.
    *
    * The delete-then-insert is forced by the partial unique index on
@@ -443,27 +877,11 @@ export class AuthService {
     user: { id: string; email: string },
     locale: Locale,
   ): Promise<void> {
-    const rawToken = createToken();
-    const now = this.now();
-
-    await this.db.transaction(async (tx) => {
-      await tx
-        .delete(authTokens)
-        .where(
-          and(
-            eq(authTokens.userId, user.id),
-            eq(authTokens.purpose, 'email_verification'),
-            isNull(authTokens.usedAt),
-          ),
-        );
-
-      await tx.insert(authTokens).values({
-        userId: user.id,
-        purpose: 'email_verification',
-        tokenHash: hashToken(rawToken),
-        expiresAt: new Date(now.getTime() + this.verificationTtlMs),
-        createdAt: now,
-      });
+    const { rawToken } = await this.mintToken({
+      userId: user.id,
+      purpose: 'email_verification',
+      ttlMs: this.verificationTtlMs,
+      payload: null,
     });
 
     await this.emailQueue.enqueue({
@@ -475,6 +893,90 @@ export class AuthService {
         direction: directionOf(locale),
       },
     });
+  }
+
+  /**
+   * Mints a single-use link: invalidates the previous live one for the purpose,
+   * then stores the hash of the new one.
+   *
+   * The raw token is returned and then travels only in an email. Both statements
+   * share a transaction so there is never a moment with zero live links, nor one
+   * with two.
+   */
+  private async mintToken(input: {
+    userId: string;
+    purpose: AuthTokenPurpose;
+    ttlMs: number;
+    /** Storage payload; `null` for purposes that need none. */
+    payload: Record<string, unknown> | null;
+    /** The raw token to store the hash of; a fresh one is minted when omitted. */
+    rawToken?: string;
+  }): Promise<{ rawToken: string; tokenHash: string }> {
+    const rawToken = input.rawToken ?? createToken();
+    const tokenHash = hashToken(rawToken);
+    const now = this.now();
+
+    await this.db.transaction(async (tx) => {
+      await tx
+        .delete(authTokens)
+        .where(
+          and(
+            eq(authTokens.userId, input.userId),
+            eq(authTokens.purpose, input.purpose),
+            isNull(authTokens.usedAt),
+          ),
+        );
+
+      await tx.insert(authTokens).values({
+        userId: input.userId,
+        purpose: input.purpose,
+        tokenHash,
+        payload: input.payload,
+        expiresAt: new Date(now.getTime() + input.ttlMs),
+        createdAt: now,
+      });
+    });
+
+    return { rawToken, tokenHash };
+  }
+
+  /** The user's unspent token for a purpose, if one exists. */
+  private async liveToken(
+    userId: string,
+    purpose: AuthTokenPurpose,
+  ): Promise<{ createdAt: Date } | null> {
+    const [row] = await this.db
+      .select({ createdAt: authTokens.createdAt })
+      .from(authTokens)
+      .where(
+        and(
+          eq(authTokens.userId, userId),
+          eq(authTokens.purpose, purpose),
+          isNull(authTokens.usedAt),
+        ),
+      )
+      .limit(1);
+
+    return row ?? null;
+  }
+
+  /**
+   * Resolves a session id to a live session, or rejects.
+   *
+   * One place decides what "signed in" means, so a route cannot accidentally
+   * treat a missing cookie differently from an expired one.
+   */
+  private async requireSession(sessionId: string | null): Promise<Session> {
+    if (sessionId === null) {
+      throw new AppError('SESSION_EXPIRED', 401, 'سجّل الدخول للمتابعة.');
+    }
+
+    const session = await this.sessions.read(sessionId);
+    if (session === null) {
+      throw new AppError('SESSION_EXPIRED', 401, 'انتهت الجلسة. سجّل الدخول من جديد.');
+    }
+
+    return session;
   }
 }
 
@@ -503,8 +1005,37 @@ export function hashToken(rawToken: string): string {
   return createHash('sha256').update(rawToken).digest('hex');
 }
 
+/**
+ * Reads an email-change payload out of JSONB.
+ *
+ * `payload` is `unknown` at the type level, and a hand-edited or skew-written row
+ * must fail closed rather than reach `next.newEmail` as `undefined` — which would
+ * otherwise write `undefined` into a `not null` column and surface as a 500 two
+ * steps later.
+ */
+function parseEmailChangePayload(value: unknown): EmailChangePayload | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const candidate = value as Record<string, unknown>;
+
+  const newEmail = candidate['newEmail'];
+  const oldTokenHash = candidate['oldTokenHash'];
+  const oldConfirmedAt = candidate['oldConfirmedAt'];
+  const newConfirmedAt = candidate['newConfirmedAt'];
+
+  if (typeof newEmail !== 'string' || typeof oldTokenHash !== 'string') return null;
+  if (oldConfirmedAt !== null && typeof oldConfirmedAt !== 'string') return null;
+  if (newConfirmedAt !== null && typeof newConfirmedAt !== 'string') return null;
+
+  return {
+    newEmail,
+    oldTokenHash,
+    oldConfirmedAt: oldConfirmedAt as string | null,
+    newConfirmedAt: newConfirmedAt as string | null,
+  };
+}
+
 function isUniqueViolation(error: unknown): boolean {
-  for (let current = error as { code?: unknown; cause?: unknown } | undefined; current; ) {
+  for (let current = error as { code?: unknown; cause?: unknown } | undefined; current;) {
     if (current.code === '23505') return true;
     current = current.cause as typeof current;
   }

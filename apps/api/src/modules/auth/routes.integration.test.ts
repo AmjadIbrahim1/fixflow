@@ -10,7 +10,6 @@ import { AuthService } from './service.js';
 import { SessionCookie } from './session-cookie.js';
 import { SessionStore } from './session-store.js';
 
-
 /**
  * The auth routes over real HTTP (P3-T5, P3-T6).
  *
@@ -147,9 +146,7 @@ describe('auth routes', () => {
   });
 
   it('answers 400 for a token that is not a token', async () => {
-    const response = await request(app)
-      .post('/api/v1/auth/verify-email')
-      .send({ token: 'nope' });
+    const response = await request(app).post('/api/v1/auth/verify-email').send({ token: 'nope' });
 
     expect(response.status).toBe(400);
     expect(response.body.error.code).toBe('VALIDATION_ERROR');
@@ -347,6 +344,100 @@ describe('auth routes', () => {
         .set('Origin', 'https://evil.example.test');
 
       expect(response.status).toBe(200);
+    });
+  });
+
+  describe('password reset and email change', () => {
+    /** A verified account, signed in, with its cookie-carrying agent. */
+    async function verifiedAgent(email = registration.email) {
+      await request(app)
+        .post('/api/v1/auth/register')
+        .send({ ...registration, email });
+      const [verifyMessage] = emailQueue.ofTemplate('verify-email');
+      await request(app)
+        .post('/api/v1/auth/verify-email')
+        .send({ token: new URL(verifyMessage?.data['verifyUrl'] ?? '').searchParams.get('token') });
+
+      const agent = request.agent(app);
+      await agent.post('/api/v1/auth/login').send({ email, password: registration.password });
+      return agent;
+    }
+
+    function lastResetToken(): string | null {
+      const messages = emailQueue.ofTemplate('password-reset');
+      const message = messages[messages.length - 1];
+      return new URL(message?.data['resetUrl'] ?? 'https://invalid.test').searchParams.get('token');
+    }
+
+    it('answers 202 for a forgotten password without revealing whether the account exists', async () => {
+      const response = await request(app)
+        .post('/api/v1/auth/forgot-password')
+        .send({ email: 'stranger@example.test' });
+
+      expect(response.status).toBe(202);
+      expect(response.body).toEqual({ accepted: true });
+      expect(emailQueue.sent).toHaveLength(0);
+    });
+
+    it('rejects a malformed forgot-password body with 400', async () => {
+      const response = await request(app)
+        .post('/api/v1/auth/forgot-password')
+        .send({ email: 'not-an-email' });
+
+      expect(response.status).toBe(400);
+      expect(response.body.error.code).toBe('VALIDATION_ERROR');
+    });
+
+    it('answers 400 for an unknown reset token, in the error envelope', async () => {
+      const response = await request(app)
+        .post('/api/v1/auth/reset-password')
+        .send({ token: 'a'.repeat(43), password: 'a brand new passphrase' });
+
+      expect(response.status).toBe(400);
+      expect(response.body.error.code).toBe('TOKEN_INVALID');
+      expect(response.body.error.requestId).toEqual(expect.any(String));
+    });
+
+    it('resets the password and clears the session cookie of the browser that did it', async () => {
+      const agent = await verifiedAgent();
+      await request(app).post('/api/v1/auth/forgot-password').send({ email: registration.email });
+      const token = lastResetToken();
+
+      const response = await agent
+        .post('/api/v1/auth/reset-password')
+        .send({ token, password: 'an entirely new passphrase' });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ reset: true });
+
+      // The session named by the cookie is gone, so the cookie must go too: leaving
+      // it would have the browser present a dead session on every page load.
+      const setCookie = response.headers['set-cookie'];
+      expect(setCookie).toBeDefined();
+      expect(String(setCookie)).toContain('ff_session=;');
+      expect(String(setCookie)).toContain('Expires=Thu, 01 Jan 1970');
+
+      // And the cookie really is dead, not just cleared in the browser.
+      const me = await request(app).get('/api/v1/auth/me').set('Cookie', String(setCookie));
+      expect(me.status).toBe(401);
+    });
+
+    it('answers 401 for a change-email request with no session', async () => {
+      const response = await request(app)
+        .post('/api/v1/auth/change-email')
+        .send({ newEmail: 'new@example.test' });
+
+      expect(response.status).toBe(401);
+      expect(response.body.error.code).toBe('SESSION_EXPIRED');
+    });
+
+    it('answers 400 for an unknown email-change confirmation token', async () => {
+      const response = await request(app)
+        .post('/api/v1/auth/change-email/confirm')
+        .send({ token: 'b'.repeat(43) });
+
+      expect(response.status).toBe(400);
+      expect(response.body.error.code).toBe('TOKEN_INVALID');
     });
   });
 });

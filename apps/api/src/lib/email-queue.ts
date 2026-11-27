@@ -12,7 +12,15 @@ import type { Locale } from '@fixflow/shared';
  * implementation is injected. Keeping the port narrow (one method) means that
  * swap touches wiring only.
  */
-export type EmailTemplate = 'verify-email' | 'password-reset' | 'email-change';
+/**
+ * Email change is two messages, not one, because it is two audiences: the
+ * person who owns the current address is asked to *allow* the change, and the
+ * person who owns the new one is asked to *prove* they hold it. A single
+ * template would have to say both things to both inboxes, and whichever side
+ * read it would be told something that is not true of them.
+ */
+export type EmailTemplate =
+  'verify-email' | 'password-reset' | 'email-change-old' | 'email-change-new';
 
 export interface EmailMessage {
   to: string;

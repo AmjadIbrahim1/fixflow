@@ -1,6 +1,5 @@
 import { openDatabase, pingDatabase, type Database } from '@fixflow/db';
 
-
 import { createApp } from './app.js';
 import { bootstrapEnv, type Env } from './config/index.js';
 import { createLogger } from './lib/logger.js';
@@ -24,6 +23,16 @@ import type { Redis } from 'ioredis';
  */
 const LOGIN_ATTEMPT_LIMIT = 10;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+
+/**
+ * Reset requests allowed per client address *and* address per window.
+ *
+ * Lower than the login limit because every accepted request sends an email: five
+ * in fifteen minutes is enough for someone who mistyped their address twice, and
+ * far too few to use the endpoint as a mail relay.
+ */
+const RESET_REQUEST_LIMIT = 5;
+const RESET_WINDOW_MS = 15 * 60 * 1000;
 
 interface Infrastructure {
   dependencies: ApiDependencies;
@@ -50,9 +59,7 @@ function buildInfrastructure(
     // Empty strings are what an unset variable looks like in a `.env` file; an
     // SMTP client that receives `auth: { user: '' }` attempts AUTH and fails
     // against a server that wanted none.
-    ...(env.SMTP_USER !== undefined && env.SMTP_USER !== ''
-      ? { user: env.SMTP_USER }
-      : {}),
+    ...(env.SMTP_USER !== undefined && env.SMTP_USER !== '' ? { user: env.SMTP_USER } : {}),
     ...(env.SMTP_PASSWORD !== undefined && env.SMTP_PASSWORD !== ''
       ? { password: env.SMTP_PASSWORD }
       : {}),
@@ -90,6 +97,11 @@ function buildInfrastructure(
           name: 'auth.login',
           limit: LOGIN_ATTEMPT_LIMIT,
           windowMs: LOGIN_WINDOW_MS,
+        }),
+        resetLimiter: new RateLimiter(redis, {
+          name: 'auth.reset',
+          limit: RESET_REQUEST_LIMIT,
+          windowMs: RESET_WINDOW_MS,
         }),
         // A verification mail triggered by an unverified login must not change
         // the response, but its failure must still be visible somewhere.

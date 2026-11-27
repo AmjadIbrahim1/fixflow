@@ -21,6 +21,10 @@ describe('OpenAPI document', () => {
     '/api/v1/auth/login',
     '/api/v1/auth/logout',
     '/api/v1/auth/me',
+    '/api/v1/auth/forgot-password',
+    '/api/v1/auth/reset-password',
+    '/api/v1/auth/change-email',
+    '/api/v1/auth/change-email/confirm',
   ];
 
   it('documents every auth route under the Auth tag', () => {
@@ -45,6 +49,12 @@ describe('OpenAPI document', () => {
       'LoginRequest',
       'LoginResponse',
       'MeResponse',
+      'ForgotPasswordRequest',
+      'ResetPasswordRequest',
+      'ResetPasswordResponse',
+      'ChangeEmailRequest',
+      'ChangeEmailConfirmRequest',
+      'ChangeEmailConfirmResponse',
     ]) {
       expect(schemas, `${name} is missing from components`).toHaveProperty([name]);
     }
@@ -52,8 +62,7 @@ describe('OpenAPI document', () => {
 
   it('describes the register body with the fields the contract requires', () => {
     const register = document.components?.schemas?.['RegisterRequest'] as
-      | { properties?: Record<string, unknown>; required?: string[] }
-      | undefined;
+      { properties?: Record<string, unknown>; required?: string[] } | undefined;
 
     expect(Object.keys(register?.properties ?? {}).sort()).toEqual([
       'email',
@@ -66,8 +75,7 @@ describe('OpenAPI document', () => {
 
   it('keeps the session cookie scheme the client will rely on', () => {
     const scheme = document.components?.securitySchemes?.['sessionCookie'] as
-      | { type?: string; in?: string; name?: string }
-      | undefined;
+      { type?: string; in?: string; name?: string } | undefined;
 
     expect(scheme).toMatchObject({ type: 'apiKey', in: 'cookie', name: 'ff_session' });
   });

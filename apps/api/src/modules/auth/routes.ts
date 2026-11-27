@@ -1,7 +1,11 @@
 import {
+  changeEmailConfirmRequestSchema,
+  changeEmailRequestSchema,
+  forgotPasswordRequestSchema,
   loginRequestSchema,
   registerRequestSchema,
   resendVerificationRequestSchema,
+  resetPasswordRequestSchema,
   verifyEmailRequestSchema,
 } from '@fixflow/contracts';
 import { Router } from 'express';
@@ -9,7 +13,7 @@ import { Router } from 'express';
 import { asyncHandler } from '../../lib/async-handler.js';
 import { parseBody } from '../../lib/validate.js';
 
-import type { LoginContext, AuthService } from './service.js';
+import type { LoginContext, AuthService, PasswordResetContext } from './service.js';
 import type { SessionCookie } from './session-cookie.js';
 
 export interface AuthRouterOptions {
@@ -104,6 +108,57 @@ export function createAuthRouter(auth: AuthService, options: AuthRouterOptions):
       }
 
       res.status(200).json(me);
+    }),
+  );
+
+  router.post(
+    '/forgot-password',
+    asyncHandler(async (req, res) => {
+      const input = parseBody(forgotPasswordRequestSchema, req.body);
+
+      const context: PasswordResetContext = {};
+      if (req.ip !== undefined) context.ip = req.ip;
+
+      await auth.forgotPassword(input, context);
+      // 202 with a fixed body: whether the address exists, is deactivated, or was
+      // asked for a moment ago is not the caller's business.
+      res.status(202).json({ accepted: true });
+    }),
+  );
+
+  router.post(
+    '/reset-password',
+    asyncHandler(async (req, res) => {
+      const input = parseBody(resetPasswordRequestSchema, req.body);
+      const result = await auth.resetPassword(input);
+
+      // Every session was revoked — including the one this browser was using — so
+      // the cookie must go with them rather than point at a session that no longer
+      // exists.
+      options.cookie.clear(res);
+      res.status(200).json(result);
+    }),
+  );
+
+  router.post(
+    '/change-email',
+    asyncHandler(async (req, res) => {
+      const input = parseBody(changeEmailRequestSchema, req.body);
+      // The service resolves the caller from the session itself: the tenant and the
+      // user are never taken from the body.
+      await auth.requestEmailChange(options.cookie.read(req), input);
+      res.status(202).json({ accepted: true });
+    }),
+  );
+
+  router.post(
+    '/change-email/confirm',
+    asyncHandler(async (req, res) => {
+      const input = parseBody(changeEmailConfirmRequestSchema, req.body);
+      // Deliberately unauthenticated: the two links arrive in two inboxes, which
+      // may well be open on two devices. The token is the credential.
+      const result = await auth.confirmEmailChange(input);
+      res.status(200).json(result);
     }),
   );
 

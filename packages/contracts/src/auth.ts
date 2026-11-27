@@ -105,6 +105,68 @@ export const loginResponseSchema = z.object({
   activeTenantId: z.string().uuid().nullable(),
 });
 
+/**
+ * Password reset.
+ *
+ * `forgot-password` deliberately answers the same whether the address exists or
+ * not; its response schema says nothing about the account, only that the request
+ * was accepted.
+ */
+export const forgotPasswordRequestSchema = z
+  .object({
+    email: emailSchema,
+  })
+  .strict();
+
+/**
+ * A new password, chosen from a link. `passwordSchema` applies here — this is a
+ * *new* password, so the current policy is enforceable, unlike at login.
+ */
+export const resetPasswordRequestSchema = z
+  .object({
+    token: z.string().min(20).max(200),
+    password: passwordSchema,
+  })
+  .strict();
+
+export const resetPasswordResponseSchema = z.object({
+  reset: z.literal(true),
+});
+
+/**
+ * Changing the address on an account.
+ *
+ * Two confirmations follow — one to the current address, one to the new one —
+ * and this request only starts that process. Nothing about the account changes
+ * until both are spent.
+ */
+export const changeEmailRequestSchema = z
+  .object({
+    /** Lower-cased and trimmed at the boundary, exactly like registration. */
+    newEmail: emailSchema,
+  })
+  .strict();
+
+export const changeEmailConfirmRequestSchema = z
+  .object({
+    /**
+     * Which side the token belongs to is not a parameter: it is encoded in the
+     * token itself, so a caller cannot pair the old link with the new address.
+     */
+    token: z.string().min(20).max(200),
+  })
+  .strict();
+
+export const changeEmailConfirmResponseSchema = z.object({
+  /**
+   * `awaiting_other_confirmation` when exactly one side has been confirmed; the
+   * account is untouched. `changed` on the second confirmation.
+   */
+  status: z.enum(['awaiting_other_confirmation', 'changed']),
+  /** The account's address after this call. Absent while the change is pending. */
+  email: z.string().optional(),
+});
+
 /** The authenticated caller, as the web client needs it to render its shell. */
 export const meResponseSchema = z.object({
   id: z.string().uuid(),
@@ -124,3 +186,9 @@ export type AcceptedResponse = z.infer<typeof acceptedResponseSchema>;
 export type LoginRequest = z.infer<typeof loginRequestSchema>;
 export type LoginResponse = z.infer<typeof loginResponseSchema>;
 export type MeResponse = z.infer<typeof meResponseSchema>;
+export type ForgotPasswordRequest = z.infer<typeof forgotPasswordRequestSchema>;
+export type ResetPasswordRequest = z.infer<typeof resetPasswordRequestSchema>;
+export type ResetPasswordResponse = z.infer<typeof resetPasswordResponseSchema>;
+export type ChangeEmailRequest = z.infer<typeof changeEmailRequestSchema>;
+export type ChangeEmailConfirmRequest = z.infer<typeof changeEmailConfirmRequestSchema>;
+export type ChangeEmailConfirmResponse = z.infer<typeof changeEmailConfirmResponseSchema>;

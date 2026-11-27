@@ -1,7 +1,6 @@
 import type { EmailMessage } from './email-queue.js';
 import type { Locale } from '@fixflow/shared';
 
-
 /**
  * Email rendering, kept separate from transport.
  *
@@ -38,7 +37,8 @@ const COPY: Record<
       subject: 'Confirm your FixFlow email address',
       intro: 'Hello, use the link below to confirm your email address for FixFlow.',
       action: 'Confirm email address',
-      footer: 'This link expires in 24 hours. If you did not create the account, ignore this message.',
+      footer:
+        'This link expires in 24 hours. If you did not create the account, ignore this message.',
     },
   },
   'password-reset': {
@@ -55,18 +55,36 @@ const COPY: Record<
       footer: 'This link expires shortly. If you did not ask for it, no action is needed.',
     },
   },
-  'email-change': {
+  'email-change-old': {
     ar: {
-      subject: 'تأكيد تغيير البريد الإلكتروني في FixFlow',
-      intro: 'طلبت تغيير بريدك الإلكتروني. أكّد العنوان الجديد عبر الرابط التالي.',
-      action: 'تأكيد العنوان الجديد',
-      footer: 'لن يتغيّر البريد قبل التأكيد. إن لم تطلب ذلك فتجاهل هذه الرسالة.',
+      subject: 'طلب تغيير البريد الإلكتروني في FixFlow',
+      intro:
+        'طُلب تغيير البريد الإلكتروني لحسابك في FixFlow. إن كنت أنت من طلب ذلك فأكّد من الرابط التالي.',
+      action: 'الموافقة على التغيير',
+      footer:
+        'لن يتغيّر البريد قبل تأكيد العنوان الجديد أيضًا. إن لم تطلب ذلك فاترك هذه الرسالة ولا تفتح الرابط، وسيصبح التغيير لاغيًا.',
     },
     en: {
-      subject: 'Confirm your new FixFlow email address',
-      intro: 'You asked to change your email address. Confirm the new address with the link below.',
+      subject: 'A FixFlow email change was requested',
+      intro:
+        'Someone asked to change the email address on your FixFlow account. If that was you, allow it with the link below.',
+      action: 'Allow the change',
+      footer:
+        'Nothing changes until the new address is confirmed too. If this was not you, ignore this message and the request expires on its own.',
+    },
+  },
+  'email-change-new': {
+    ar: {
+      subject: 'تأكيد عنوان بريدك الجديد في FixFlow',
+      intro: 'استخدم الرابط التالي لتأكيد عنوانك الجديد في FixFlow.',
+      action: 'تأكيد العنوان الجديد',
+      footer: 'لن يتغيّر البريد قبل موافقة العنوان الحالي أيضًا.',
+    },
+    en: {
+      subject: 'Confirm your new FixFlow address',
+      intro: 'Use the link below to confirm your new address for FixFlow.',
       action: 'Confirm new address',
-      footer: 'Nothing changes until it is confirmed. If you did not ask for it, ignore this message.',
+      footer: 'Nothing changes until the current address allows it too.',
     },
   },
 };
@@ -74,20 +92,32 @@ const COPY: Record<
 const LINK_KEYS: Record<EmailMessage['template'], string> = {
   'verify-email': 'verifyUrl',
   'password-reset': 'resetUrl',
-  'email-change': 'confirmUrl',
+  'email-change-old': 'confirmUrl',
+  'email-change-new': 'confirmUrl',
 };
 
 export function renderEmail(message: EmailMessage): RenderedEmail {
   const copy = COPY[message.template][message.locale];
   const url = message.data[LINK_KEYS[message.template]] ?? '';
+  const detail = message.data['detail'];
   const direction = message.locale === 'ar' ? 'rtl' : 'ltr';
 
-  const text = [copy.intro, '', url, '', copy.footer].join('\n');
+  const text = [
+    copy.intro,
+    ...(detail === undefined ? [] : ['', detail]),
+    '',
+    url,
+    '',
+    copy.footer,
+  ].join('\n');
 
   const html = [
     `<!doctype html><html lang="${message.locale}" dir="${direction}"><body>`,
     `<div style="font-family: system-ui, sans-serif; line-height: 1.7; max-width: 480px;">`,
     `<p>${escapeHtml(copy.intro)}</p>`,
+    ...(detail === undefined
+      ? []
+      : [`<p style="font-weight:600;word-break:break-all;">${escapeHtml(detail)}</p>`]),
     `<p><a href="${escapeHtml(url)}">${escapeHtml(copy.action)}</a></p>`,
     `<p style="color:#555;font-size:13px;">${escapeHtml(copy.footer)}</p>`,
     `<p style="color:#888;font-size:12px;word-break:break-all;">${escapeHtml(url)}</p>`,
