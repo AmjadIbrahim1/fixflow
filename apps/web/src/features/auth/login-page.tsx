@@ -1,63 +1,117 @@
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
+import { useNavigate, useSearchParams } from 'react-router';
+import { z } from 'zod';
+
+import { errorMessageKey } from './api-error-message';
+import { AuthLayout, BackToSite, FormError } from './auth-layout';
+import { useLogin } from './use-session';
 
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/primitives';
 
 /**
- * Sign-in screen.
+ * Sign in.
  *
- * The form is present so the layout and the field wiring are reviewable, but it
- * does not pretend to authenticate: the submit is disabled and the note says
- * where authentication lands. A form that silently does nothing on submit is
- * worse than an honest disabled one.
+ * On success the user goes to `?next=` when the guard sent them here, otherwise
+ * to the app. `replace` keeps the sign-in page out of history: pressing Back
+ * after signing in must not land on a form that says "sign in" again.
  */
+const schema = z.object({
+  email: z.string().trim().min(1, 'auth.errors.emailRequired').email('auth.errors.emailInvalid'),
+  password: z.string().min(1, 'auth.errors.passwordRequired'),
+});
+
+type LoginValues = z.infer<typeof schema>;
+
+function safeNextPath(requested: string | null): string {
+  // Same-origin absolute paths only: `//evil.example` would otherwise become an
+  // open redirect after a real sign-in.
+  return requested !== null && requested.startsWith('/') && !requested.startsWith('//')
+    ? requested
+    : '/app';
+}
+
 export default function LoginPage() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const login = useLogin();
+
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<LoginValues>({
+    resolver: zodResolver(schema),
+    defaultValues: { email: '', password: '' },
+  });
+
+  const onSubmit = handleSubmit(async (values) => {
+    login.reset();
+    try {
+      await login.mutateAsync(values);
+      await navigate(safeNextPath(params.get('next')), { replace: true });
+    } catch {
+      // The mutation's error drives the banner; the form stays filled.
+    }
+  });
 
   return (
-    <div className="grid min-h-dvh place-items-center bg-[var(--color-canvas)] p-6">
-      <div className="w-full max-w-sm">
-        <div className="mb-6 flex flex-col items-center gap-1 text-center">
-          <span
-            aria-hidden="true"
-            className="grid size-10 place-items-center rounded-lg bg-[var(--color-primary)] text-sm font-bold text-[var(--color-primary-ink)]"
-          >
-            FF
-          </span>
-          <h1 className="mt-2 text-xl font-semibold text-[var(--color-ink)]">
-            {t('auth.loginTitle')}
-          </h1>
-          <p className="text-sm text-[var(--color-ink-muted)]">{t('auth.loginSubtitle')}</p>
-        </div>
+    <AuthLayout
+      title={t('auth.loginTitle')}
+      subtitle={t('auth.loginSubtitle')}
+      footer={<BackToSite />}
+    >
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(event) => {
+          void onSubmit(event);
+        }}
+        noValidate
+      >
+        <FormError messageKey={login.error ? errorMessageKey(login.error) : null} />
 
-        <form className="flex flex-col gap-4 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-6">
-          <Field label={t('auth.email')}>
-            {(controlProps) => (
-              <Input {...controlProps} type="email" autoComplete="email" disabled />
-            )}
-          </Field>
+        <Field
+          label={t('auth.email')}
+          error={errors.email?.message ? t(errors.email.message) : undefined}
+        >
+          {(control) => (
+            <Input {...control} type="email" autoComplete="email" {...register('email')} />
+          )}
+        </Field>
 
-          <Field label={t('auth.password')}>
-            {(controlProps) => (
-              <Input {...controlProps} type="password" autoComplete="current-password" disabled />
-            )}
-          </Field>
+        <Field
+          label={t('auth.password')}
+          error={errors.password?.message ? t(errors.password.message) : undefined}
+        >
+          {(control) => (
+            <Input
+              {...control}
+              type="password"
+              autoComplete="current-password"
+              {...register('password')}
+            />
+          )}
+        </Field>
 
-          <Button type="submit" disabled>
-            {t('auth.signIn')}
-          </Button>
+        <Button type="submit" disabled={isSubmitting || login.isPending}>
+          {login.isPending ? t('auth.submitting') : t('auth.signIn')}
+        </Button>
+      </form>
 
-          <p className="text-center text-xs text-[var(--color-ink-subtle)]">
-            {t('placeholder.login.note', { phase: 'P3' })}
-          </p>
-        </form>
-
-        <div className="mt-4 text-center">
-          <Button variant="link" size="sm" asChild>
-            <a href="/">{t('actions.back')}</a>
-          </Button>
-        </div>
+      <div className="flex flex-col items-center gap-1 text-xs text-[var(--color-ink-muted)]">
+        <a className="underline" href="/forgot-password">
+          {t('auth.forgotPassword')}
+        </a>
+        <p>
+          {t('auth.noAccount')}{' '}
+          <a className="font-medium underline" href="/register">
+            {t('auth.signUp')}
+          </a>
+        </p>
       </div>
-    </div>
+    </AuthLayout>
   );
 }

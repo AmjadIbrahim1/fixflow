@@ -56,8 +56,6 @@ describe('screen copy comes from the catalogue', () => {
   it('provides an interpolation slot for the delivery phase', () => {
     expect(ar.placeholder.deliveredIn).toContain('{{phase}}');
     expect(en.placeholder.deliveredIn).toContain('{{phase}}');
-    expect(ar.placeholder.login.note).toContain('{{phase}}');
-    expect(en.placeholder.login.note).toContain('{{phase}}');
   });
 
   it('has copy for the not-found screen in both languages', () => {

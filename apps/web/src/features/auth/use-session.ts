@@ -1,0 +1,79 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+
+import { authApi, type Me, type MyMembership } from './auth-api';
+
+import { isApiError } from '@/lib/api';
+
+export const authKeys = {
+  me: ['auth', 'me'] as const,
+  membership: ['auth', 'membership'] as const,
+};
+
+/**
+ * Who is signed in, or `null`.
+ *
+ * A 401 is not an error here — it is the answer for a visitor, and the guard
+ * needs to distinguish "nobody" from "the request failed". Anything else (a
+ * network failure, a 500) propagates, so the guard can show an error rather than
+ * silently treating a broken server as a signed-out user.
+ */
+export function useMe() {
+  return useQuery<Me | null>({
+    queryKey: authKeys.me,
+    staleTime: 60_000,
+    queryFn: async () => {
+      try {
+        return await authApi.me();
+      } catch (error) {
+        if (isApiError(error) && error.status === 401) return null;
+        throw error;
+      }
+    },
+  });
+}
+
+/** The caller's membership once we know who they are. */
+export function useMembership(enabled: boolean) {
+  return useQuery<MyMembership | null>({
+    queryKey: authKeys.membership,
+    enabled,
+    queryFn: async () => (await authApi.myMembership()).data,
+  });
+}
+
+/**
+ * Sign in.
+ *
+ * The whole query cache is invalidated, not just `me`: the previous user's
+ * requests, roster, and dashboard must not survive into the next session.
+ */
+export function useLogin() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: authApi.login,
+    onSuccess: async () => {
+      await queryClient.invalidateQueries();
+    },
+  });
+}
+
+export function useLogout() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: authApi.logout,
+    onSuccess: () => {
+      // `clear`, not `invalidate`: nothing cached belongs to an anonymous user.
+      queryClient.clear();
+    },
+  });
+}
+
+/**
+ * Registration.
+ *
+ * Deliberately does not touch the cache: no session exists yet, so there is
+ * nothing to invalidate and nothing to leak into the next signed-in user.
+ */
+export function useRegister() {
+  return useMutation({ mutationFn: authApi.register });
+}

@@ -4,6 +4,7 @@ import { createBrowserRouter, Navigate, type RouteObject } from 'react-router';
 import { AppShell } from '@/components/layout/app-shell';
 import { LoadingScreen } from '@/components/layout/loading-screen';
 import { RouteError } from '@/components/layout/route-error';
+import { RequireActiveMembership } from '@/features/auth/require-auth';
 import { NotFoundPage } from '@/features/misc/not-found-page';
 
 /**
@@ -15,6 +16,12 @@ import { NotFoundPage } from '@/features/misc/not-found-page';
  */
 const LandingPage = lazy(() => import('@/features/landing/landing-page'));
 const LoginPage = lazy(() => import('@/features/auth/login-page'));
+const RegisterPage = lazy(() => import('@/features/auth/register-page'));
+const VerifyEmailPage = lazy(() => import('@/features/auth/verify-email-page'));
+const ForgotPasswordPage = lazy(() => import('@/features/auth/forgot-password-page'));
+const ResetPasswordPage = lazy(() => import('@/features/auth/reset-password-page'));
+const PendingPage = lazy(() => import('@/features/auth/pending-page'));
+const JoinPage = lazy(() => import('@/features/auth/join-page'));
 const DashboardPage = lazy(() => import('@/features/dashboard/dashboard-page'));
 const RequestsPage = lazy(() => import('@/features/requests/requests-page'));
 const WorkOrdersPage = lazy(() => import('@/features/work-orders/work-orders-page'));
@@ -45,8 +52,44 @@ export const routes: RouteObject[] = [
     errorElement: <RouteError />,
   },
   {
+    path: '/register',
+    element: withSuspense(<RegisterPage />),
+    errorElement: <RouteError />,
+  },
+  {
+    path: '/verify-email',
+    element: withSuspense(<VerifyEmailPage />),
+    errorElement: <RouteError />,
+  },
+  {
+    path: '/forgot-password',
+    element: withSuspense(<ForgotPasswordPage />),
+    errorElement: <RouteError />,
+  },
+  {
+    path: '/reset-password',
+    element: withSuspense(<ResetPasswordPage />),
+    errorElement: <RouteError />,
+  },
+  {
+    // Both of these need a session but not an active membership, which is exactly
+    // why they sit outside `/app`: the guard there would bounce them back here.
+    path: '/pending',
+    element: withSuspense(<PendingPage />),
+    errorElement: <RouteError />,
+  },
+  {
+    path: '/join',
+    element: withSuspense(<JoinPage />),
+    errorElement: <RouteError />,
+  },
+  {
     path: '/app',
-    element: <AppShell />,
+    element: (
+      <RequireActiveMembership>
+        <AppShell />
+      </RequireActiveMembership>
+    ),
     errorElement: <RouteError />,
     children: [
       // `/app` is not its own screen: it redirects so the sidebar can highlight

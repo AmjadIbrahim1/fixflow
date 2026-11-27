@@ -71,9 +71,6 @@
     "settings": {
       "description": "Organization details, members, roles, and SLA policies.",
       "body": "Membership approvals, a role editor with explicit deny, and SLA policy versions."
-    },
-    "login": {
-      "note": "Authentication is delivered in phase {{phase}}."
     }
   },
   "theme": {
@@ -126,6 +123,70 @@
     "signIn": "Sign in",
     "signOut": "Sign out",
     "pendingTitle": "Your account is awaiting approval",
-    "pendingBody": "Your request was sent to the organization manager. You can create requests once approved."
+    "pendingBody": "Your request was sent to the organization manager. You can create requests once approved.",
+    "rejectedBody": "Your membership in this organization is not active. Ask the manager, or request to join another organization.",
+    "organization": "Organization",
+    "status": "Status",
+    "statuses": {
+      "pending": "Awaiting approval",
+      "active": "Active",
+      "suspended": "Not active"
+    },
+    "newPassword": "New password",
+    "emailHint": "We will send a verification link to this address.",
+    "passwordHint": "At least 10 characters.",
+    "submitting": "Submitting…",
+    "sendResetLink": "Send reset link",
+    "verifyTitle": "Confirm your email",
+    "verifySubtitle": "Open the link we sent to your inbox to confirm the account.",
+    "verifying": "Checking the link…",
+    "verified": "Your address is confirmed. You can sign in now.",
+    "registerSentBody": "We sent a confirmation link to {{email}}.",
+    "resend": "Resend the link",
+    "resent": "If that address has an account, a new message is on its way.",
+    "forgotTitle": "Forgot your password",
+    "forgotBody": "Enter your email and we will send a reset link if the account exists.",
+    "forgotSent": "If that address has an account, a message will arrive within minutes.",
+    "resetTitle": "Reset your password",
+    "resetBody": "Choose a new password for your account.",
+    "resetAction": "Set the password",
+    "resetDone": "Your password changed and every session was signed out. Sign in again.",
+    "joinTitle": "Join an organization",
+    "joinBody": "Search for your organization and ask to join, or create a new one.",
+    "joinSearchLabel": "Search by name",
+    "joinSearchAction": "Search",
+    "joinSearchEmpty": "No matching organizations.",
+    "joinAction": "Ask to join",
+    "joinSent": "Your request reached the organization manager. You will get an email once approved.",
+    "joinCreateTitle": "Or create your organization",
+    "orgName": "Organization name",
+    "orgSlug": "Handle (slug)",
+    "orgSlugHint": "Lowercase letters, digits and single hyphens, e.g. al-nile-tower.",
+    "createOrganization": "Create organization",
+    "errors": {
+      "generic": "The request could not be completed. Try again.",
+      "network": "Could not reach the server. Check your connection.",
+      "validation": "Some fields are not valid.",
+      "emailRequired": "Enter your email address.",
+      "emailInvalid": "That does not look like an email address.",
+      "passwordRequired": "Enter your password.",
+      "passwordTooShort": "A password needs at least 10 characters.",
+      "passwordTooLong": "That password is too long.",
+      "nameRequired": "Enter your name.",
+      "invalidCredentials": "The email or password is incorrect.",
+      "emailNotVerified": "Confirm your email first. We sent you a new link.",
+      "emailTaken": "That address already has an account. Try signing in.",
+      "weakPassword": "That password is too weak. Choose a longer, less predictable phrase.",
+      "tokenInvalid": "This link is not valid.",
+      "tokenExpired": "This link has expired. Ask for a new one.",
+      "tokenUsed": "This link was already used.",
+      "sessionExpired": "Your session ended. Sign in again.",
+      "membershipPending": "Your request to join is still awaiting approval.",
+      "membershipRejected": "Your membership is not active.",
+      "singleMembership": "You already belong to an organization.",
+      "lastAdmin": "The last organization admin cannot be removed.",
+      "forbidden": "You do not have permission for this action.",
+      "rateLimited": "Too many attempts. Wait a moment and try again."
+    }
   }
 }
