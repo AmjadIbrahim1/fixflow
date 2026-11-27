@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { requirePermission } from './require-permission.js';
 
 import type { RequestAuth } from './auth-context.js';
+import type { PermissionKey } from '@fixflow/shared';
 import type { NextFunction, Request, Response } from 'express';
 
 /**
@@ -28,7 +29,7 @@ describe('requirePermission', () => {
     activeTenantId: 'tenant-1',
     tenantId: 'tenant-1',
     membershipId: 'member-1',
-    permissions: new Set(permissions) as RequestAuth['permissions'],
+    permissions: new Set(permissions) as ReadonlySet<PermissionKey>,
   });
 
   it('refuses a caller who does not hold the permission', () => {
