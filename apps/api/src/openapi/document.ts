@@ -38,6 +38,10 @@ export function generateOpenApiDocument(baseUrl: string): OpenAPIObject {
         description: 'Properties, buildings, units, and the people linked to them.',
       },
       { name: 'Assets', description: 'Maintained equipment attached to a property or a unit.' },
+      {
+        name: 'Categories',
+        description: 'The maintenance category tree a request is filed under.',
+      },
     ],
   });
 }

@@ -128,12 +128,12 @@ describe('organizations and memberships', () => {
         where r.tenant_id = $1 and r.system_key = 'org_admin'`,
       [created.organization.id],
     );
-    expect(Number(grantRows[0]?.n)).toBe(18);
+    expect(Number(grantRows[0]?.n)).toBe(19);
 
     const context = await members.context(admin.sessionId);
     expect(context.tenantId).toBe(created.organization.id);
     expect(context.permissions.has('member.manage')).toBe(true);
-    expect(context.permissions.size).toBe(18);
+    expect(context.permissions.size).toBe(19);
   });
 
   it('refuses a second organization while the user already belongs to one', async () => {

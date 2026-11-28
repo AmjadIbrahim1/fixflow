@@ -28,6 +28,7 @@ export const PERMISSIONS = [
   'role.manage',
   'property.manage',
   'asset.manage',
+  'category.manage',
   'sla.manage',
   'vendor.manage',
   'quote.approve',

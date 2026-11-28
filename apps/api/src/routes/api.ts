@@ -4,6 +4,7 @@ import { Router, type RequestHandler } from 'express';
 import { rejectTenantInBody } from '../middleware/tenant-in-body.js';
 import { createAssetsRouter } from '../modules/assets/routes.js';
 import { createAuthRouter } from '../modules/auth/routes.js';
+import { createCategoriesRouter } from '../modules/categories/routes.js';
 import {
   createMembershipsRouter,
   createOrganizationMembersRouter,
@@ -14,6 +15,7 @@ import { createPropertiesRouter } from '../modules/properties/routes.js';
 import type { AssetService } from '../modules/assets/service.js';
 import type { AuthService } from '../modules/auth/service.js';
 import type { SessionCookie } from '../modules/auth/session-cookie.js';
+import type { CategoryService } from '../modules/categories/service.js';
 import type { MembershipService } from '../modules/memberships/service.js';
 import type { OrganizationService } from '../modules/organizations/service.js';
 import type { PropertyService } from '../modules/properties/service.js';
@@ -36,6 +38,7 @@ export interface ApiDependencies {
   memberships?: MembershipService;
   properties?: PropertyService;
   assets?: AssetService;
+  categories?: CategoryService;
   /** Required alongside the modules: their routes set and clear the session cookie. */
   sessionCookie?: SessionCookie;
 }
@@ -71,7 +74,8 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
     res.status(200).json({ received: req.body ?? null });
   });
 
-  const { auth, organizations, memberships, properties, assets, sessionCookie } = dependencies;
+  const { auth, organizations, memberships, properties, assets, categories, sessionCookie } =
+    dependencies;
 
   router.use(
     '/auth',
@@ -102,32 +106,41 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
   );
 
   /**
-   * Everything scoped to one organization: properties, buildings, units, and the
-   * people linked to a unit.
+   * Everything scoped to one organization: properties, buildings, units, assets,
+   * categories, and the people linked to a unit.
    *
-   * Mounted **after** `/organizations` and `/organizations/:organizationId/members`
-   * for a routing reason, not a stylistic one: this prefix matches any second
-   * segment, so mounting it first would swallow `GET /organizations/search` (as
-   * an organization whose id is the word "search") and answer 400 instead of
-   * searching the public directory.
+   * Two routing constraints shape this block, and both have already bitten once:
+   *
+   *  1. It is mounted **after** `/organizations` and
+   *     `/organizations/:organizationId/members`: the prefix matches any second
+   *     segment, so mounting it first would swallow `GET /organizations/search`
+   *     (as an organization whose id is the word "search").
+   *  2. Each module is mounted **only when configured**, with no
+   *     `unconfiguredModule` fallback. A fallback here answers 500 for *every*
+   *     path the configured siblings do not own — including the 404 a typo
+   *     deserves, and including another module's routes when a caller (a test, a
+   *     future deployment) wires one module and not the others. The loud-500 rule
+   *     still applies where it is unambiguous: `/auth`, `/organizations`, and
+   *     `/memberships` each own their whole prefix.
    */
-  router.use(
-    '/organizations/:organizationId',
-    properties !== undefined && memberships !== undefined && sessionCookie !== undefined
-      ? createPropertiesRouter(properties, { cookie: sessionCookie, members: memberships })
-      : unconfiguredModule('properties'),
-  );
+  if (properties !== undefined && memberships !== undefined && sessionCookie !== undefined) {
+    router.use(
+      '/organizations/:organizationId',
+      createPropertiesRouter(properties, { cookie: sessionCookie, members: memberships }),
+    );
+  }
 
-  /**
-   * Assets share the organization prefix with the property router above, so this
-   * one is mounted **only when configured**. An "unconfigured" handler here would
-   * sit in front of every unmatched organization path — including the 404 a typo
-   * deserves — and answer it with a 500 instead.
-   */
   if (assets !== undefined && memberships !== undefined && sessionCookie !== undefined) {
     router.use(
       '/organizations/:organizationId',
       createAssetsRouter(assets, { cookie: sessionCookie, members: memberships }),
+    );
+  }
+
+  if (categories !== undefined && memberships !== undefined && sessionCookie !== undefined) {
+    router.use(
+      '/organizations/:organizationId',
+      createCategoriesRouter(categories, { cookie: sessionCookie, members: memberships }),
     );
   }
 

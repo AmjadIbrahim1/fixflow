@@ -154,6 +154,12 @@ describe('OpenAPI document', () => {
     ['/api/v1/organizations/{organizationId}/assets/{assetId}/retire', 'post'],
   ];
 
+  const categoryOperations: [string, 'get' | 'post' | 'patch' | 'delete'][] = [
+    ['/api/v1/organizations/{organizationId}/categories', 'get'],
+    ['/api/v1/organizations/{organizationId}/categories', 'post'],
+    ['/api/v1/organizations/{organizationId}/categories/{categoryId}', 'patch'],
+  ];
+
   it('documents every property route under the Properties tag', () => {
     for (const [path, method] of propertyOperations) {
       const operation = document.paths?.[path]?.[method];
@@ -237,9 +243,38 @@ describe('OpenAPI document', () => {
       ...organizationPaths,
       ...propertyOperations.map(([path]) => path),
       ...assetOperations.map(([path]) => path),
+      ...categoryOperations.map(([path]) => path),
     ]);
 
     expect(documented.filter((path) => !implemented.has(path))).toEqual([]);
+  });
+
+  it('documents every category route under the Categories tag', () => {
+    for (const [path, method] of categoryOperations) {
+      const operation = document.paths?.[path]?.[method];
+      expect(
+        operation,
+        `${method.toUpperCase()} ${path} is missing from the document`,
+      ).toBeDefined();
+      expect(operation?.tags).toContain('Categories');
+    }
+  });
+
+  it('models the category tree at exactly three levels', () => {
+    const schemas = document.components?.schemas ?? {};
+
+    // The contract caps depth at three, so the document must not pretend the tree
+    // can nest without end: leaf → branch → root, each its own component.
+    for (const name of [
+      'CategoryNode',
+      'CategoryNodeBranch',
+      'CategoryNodeLeaf',
+      'CategoryListResponse',
+      'CreateCategoryRequest',
+      'UpdateCategoryRequest',
+    ]) {
+      expect(schemas, `${name} is missing from components`).toHaveProperty([name]);
+    }
   });
 
   it('declares the session cookie scheme the client will rely on', () => {

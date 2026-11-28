@@ -1,6 +1,7 @@
 import {
   assets,
   buildings,
+  maintenanceCategories,
   memberRoles,
   organizationMembers,
   organizations,
@@ -12,6 +13,7 @@ import {
   users,
   type Asset,
   type Building,
+  type MaintenanceCategory,
   type MemberRole,
   type Organization,
   type OrganizationMember,
@@ -174,6 +176,19 @@ export async function createAsset(
     .values({ category: 'HVAC', name: `Asset ${n}`, ...values })
     .returning();
   if (!row) throw new Error('createAsset: insert returned no row');
+  return row;
+}
+
+export async function createCategory(
+  db: Database,
+  values: Pick<MaintenanceCategory, 'tenantId'> & Partial<MaintenanceCategory>,
+): Promise<MaintenanceCategory> {
+  const n = nextSequence();
+  const [row] = await db
+    .insert(maintenanceCategories)
+    .values({ nameAr: `تصنيف ${n}`, nameEn: `Category ${n}`, ...values })
+    .returning();
+  if (!row) throw new Error('createCategory: insert returned no row');
   return row;
 }
 

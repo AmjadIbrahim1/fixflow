@@ -41,7 +41,7 @@ describe('role-based access control', () => {
     it('is seeded by migration with the eighteen implemented capabilities', async () => {
       const rows = await tdb.db.select({ key: permissions.key }).from(permissions);
 
-      expect(rows).toHaveLength(18);
+      expect(rows).toHaveLength(19);
       expect(rows.map((row) => row.key)).toContain('quote.approve');
     });
 

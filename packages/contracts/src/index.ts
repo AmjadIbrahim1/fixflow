@@ -4,3 +4,4 @@ export * from './organizations.js';
 export * from './memberships.js';
 export * from './properties.js';
 export * from './assets.js';
+export * from './categories.js';

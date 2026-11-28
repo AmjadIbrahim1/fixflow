@@ -8,3 +8,4 @@ export * from './organization-directory.js';
 export * from './properties.js';
 export * from './unit-members.js';
 export * from './assets.js';
+export * from './categories.js';

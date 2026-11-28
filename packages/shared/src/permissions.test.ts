@@ -74,7 +74,7 @@ describe('SYSTEM_ROLES', () => {
     const [orgAdmin, ...rest] = SYSTEM_ROLES;
 
     expect(evaluatePermissions([{ roleKey: orgAdmin!.key, grants: orgAdmin!.grants }]).size).toBe(
-      18,
+      19,
     );
     for (const role of rest) {
       expect(evaluatePermissions([{ roleKey: role.key, grants: role.grants }]).size).toBe(0);

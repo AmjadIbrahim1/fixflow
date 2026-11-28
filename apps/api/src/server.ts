@@ -10,6 +10,7 @@ import { AssetService } from './modules/assets/service.js';
 import { AuthService } from './modules/auth/service.js';
 import { SessionCookie } from './modules/auth/session-cookie.js';
 import { SessionStore } from './modules/auth/session-store.js';
+import { CategoryService } from './modules/categories/service.js';
 import { MembershipService } from './modules/memberships/service.js';
 import { OrganizationService } from './modules/organizations/service.js';
 import { PropertyService } from './modules/properties/service.js';
@@ -103,6 +104,7 @@ function buildInfrastructure(
       }),
       properties: new PropertyService({ db }),
       assets: new AssetService({ db }),
+      categories: new CategoryService({ db }),
       auth: new AuthService({
         db,
         emailQueue,
