@@ -6,6 +6,7 @@ import { OpenAPIRegistry } from '@asteasolutions/zod-to-openapi';
 import { z } from 'zod';
 
 import { registerAssetPaths } from './paths/assets.js';
+import { registerAttachmentPaths } from './paths/attachments.js';
 import { registerAuthPaths } from './paths/auth.js';
 import { registerCategoryPaths } from './paths/categories.js';
 import { registerOrganizationPaths } from './paths/organizations.js';
@@ -150,3 +151,4 @@ registerPropertyPaths();
 registerAssetPaths();
 registerCategoryPaths();
 registerRequestPaths();
+registerAttachmentPaths();

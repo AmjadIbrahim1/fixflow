@@ -6,7 +6,9 @@ import { createLogger } from './lib/logger.js';
 import { RateLimiter } from './lib/rate-limiter.js';
 import { createRedisClient } from './lib/redis.js';
 import { SmtpEmailQueue } from './lib/smtp-email-queue.js';
+import { LocalStorageDriver } from './lib/storage.js';
 import { AssetService } from './modules/assets/service.js';
+import { AttachmentService } from './modules/attachments/service.js';
 import { AuthService } from './modules/auth/service.js';
 import { SessionCookie } from './modules/auth/session-cookie.js';
 import { SessionStore } from './modules/auth/session-store.js';
@@ -116,6 +118,16 @@ function buildInfrastructure(
       }),
       properties: new PropertyService({ db }),
       assets: new AssetService({ db }),
+      attachments: new AttachmentService({
+        db,
+        // Local disk for development; the R2 driver replaces this at deploy time
+        // (P13) without touching a single call site above the interface.
+        storage: new LocalStorageDriver({
+          root: env.STORAGE_LOCAL_DIR,
+          secret: env.SESSION_SECRET,
+          baseUrl: env.API_PUBLIC_URL,
+        }),
+      }),
       categories: new CategoryService({ db }),
       maintenance: new MaintenanceService({
         db,

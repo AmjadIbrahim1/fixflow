@@ -3,6 +3,10 @@ import { Router, type RequestHandler } from 'express';
 
 import { rejectTenantInBody } from '../middleware/tenant-in-body.js';
 import { createAssetsRouter } from '../modules/assets/routes.js';
+import {
+  createAttachmentsRouter,
+  createSignedDownloadRouter,
+} from '../modules/attachments/routes.js';
 import { createAuthRouter } from '../modules/auth/routes.js';
 import { createCategoriesRouter } from '../modules/categories/routes.js';
 import { createMaintenanceRouter } from '../modules/maintenance/routes.js';
@@ -14,6 +18,7 @@ import { createOrganizationsRouter } from '../modules/organizations/routes.js';
 import { createPropertiesRouter } from '../modules/properties/routes.js';
 
 import type { AssetService } from '../modules/assets/service.js';
+import type { AttachmentService } from '../modules/attachments/service.js';
 import type { AuthService } from '../modules/auth/service.js';
 import type { SessionCookie } from '../modules/auth/session-cookie.js';
 import type { CategoryService } from '../modules/categories/service.js';
@@ -40,6 +45,7 @@ export interface ApiDependencies {
   memberships?: MembershipService;
   properties?: PropertyService;
   assets?: AssetService;
+  attachments?: AttachmentService;
   categories?: CategoryService;
   maintenance?: MaintenanceService;
   /** Required alongside the modules: their routes set and clear the session cookie. */
@@ -83,10 +89,17 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
     memberships,
     properties,
     assets,
+    attachments,
     categories,
     maintenance,
     sessionCookie,
   } = dependencies;
+
+  // Signed download links are opened by an `<img>`, which carries no session
+  // cookie, so this router verifies the HMAC on the URL instead of the session.
+  if (attachments !== undefined) {
+    router.use(createSignedDownloadRouter(attachments));
+  }
 
   router.use(
     '/auth',
@@ -145,6 +158,13 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
     router.use(
       '/organizations/:organizationId',
       createAssetsRouter(assets, { cookie: sessionCookie, members: memberships }),
+    );
+  }
+
+  if (attachments !== undefined && memberships !== undefined && sessionCookie !== undefined) {
+    router.use(
+      '/organizations/:organizationId',
+      createAttachmentsRouter(attachments, { cookie: sessionCookie, members: memberships }),
     );
   }
 

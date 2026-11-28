@@ -170,6 +170,12 @@ describe('OpenAPI document', () => {
     ['/api/v1/organizations/{organizationId}/maintenance-requests/{requestId}/related', 'post'],
   ];
 
+  const attachmentOperations: [string, 'get' | 'post' | 'patch' | 'delete'][] = [
+    ['/api/v1/organizations/{organizationId}/uploads/presign', 'post'],
+    ['/api/v1/organizations/{organizationId}/maintenance-requests/{requestId}/attachments', 'post'],
+    ['/api/v1/organizations/{organizationId}/attachments/{attachmentId}/url', 'get'],
+  ];
+
   it('documents every property route under the Properties tag', () => {
     for (const [path, method] of propertyOperations) {
       const operation = document.paths?.[path]?.[method];
@@ -255,6 +261,7 @@ describe('OpenAPI document', () => {
       ...assetOperations.map(([path]) => path),
       ...categoryOperations.map(([path]) => path),
       ...requestOperations.map(([path]) => path),
+      ...attachmentOperations.map(([path]) => path),
     ]);
 
     expect(documented.filter((path) => !implemented.has(path))).toEqual([]);
@@ -316,6 +323,21 @@ describe('OpenAPI document', () => {
     ]) {
       expect(schemas, `${name} is missing from components`).toHaveProperty([name]);
     }
+  });
+
+  it('documents the attachment flow under the Attachments tag', () => {
+    for (const [path, method] of attachmentOperations) {
+      const operation = document.paths?.[path]?.[method];
+      expect(
+        operation,
+        `${method.toUpperCase()} ${path} is missing from the document`,
+      ).toBeDefined();
+      expect(operation?.tags).toContain('Attachments');
+    }
+
+    // The signed-download route is intentionally absent: it returns bytes, not
+    // JSON, and nothing that reads this document calls it.
+    expect(document.paths).not.toHaveProperty(['/api/v1/uploads/raw/{key}']);
   });
 
   it('declares the session cookie scheme the client will rely on', () => {
