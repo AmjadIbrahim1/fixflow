@@ -33,6 +33,10 @@ export function generateOpenApiDocument(baseUrl: string): OpenAPIObject {
     tags: [
       { name: 'Health', description: 'Liveness and readiness probes.' },
       { name: 'Diagnostics', description: 'Transport-level verification routes.' },
+      {
+        name: 'Properties',
+        description: 'Properties, buildings, units, and the people linked to them.',
+      },
     ],
   });
 }

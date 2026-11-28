@@ -7,6 +7,7 @@ import { z } from 'zod';
 
 import { registerAuthPaths } from './paths/auth.js';
 import { registerOrganizationPaths } from './paths/organizations.js';
+import { registerPropertyPaths } from './paths/properties.js';
 
 /**
  * The OpenAPI registry.
@@ -142,3 +143,4 @@ registry.registerPath({
 // point where the registry and ErrorEnvelope exist.
 registerAuthPaths();
 registerOrganizationPaths();
+registerPropertyPaths();

@@ -11,6 +11,7 @@ import { SessionCookie } from './modules/auth/session-cookie.js';
 import { SessionStore } from './modules/auth/session-store.js';
 import { MembershipService } from './modules/memberships/service.js';
 import { OrganizationService } from './modules/organizations/service.js';
+import { PropertyService } from './modules/properties/service.js';
 
 import type { ApiDependencies } from './routes/api.js';
 import type { Redis } from 'ioredis';
@@ -99,6 +100,7 @@ function buildInfrastructure(
         emailQueue,
         webBaseUrl: env.WEB_PUBLIC_URL,
       }),
+      properties: new PropertyService({ db }),
       auth: new AuthService({
         db,
         emailQueue,

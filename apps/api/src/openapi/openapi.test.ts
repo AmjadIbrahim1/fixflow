@@ -39,6 +39,33 @@ describe('OpenAPI document', () => {
     '/api/v1/organizations/{organizationId}/members/{membershipId}',
   ];
 
+  /**
+   * Every property route, as `[path, method]` pairs.
+   *
+   * Written as pairs rather than a path list because several of these paths carry
+   * two operations (a GET and a POST on `/properties`), and a list of paths would
+   * let a missing method pass unnoticed.
+   */
+  const propertyOperations: [string, 'get' | 'post' | 'patch' | 'delete'][] = [
+    ['/api/v1/organizations/{organizationId}/properties', 'get'],
+    ['/api/v1/organizations/{organizationId}/properties', 'post'],
+    ['/api/v1/organizations/{organizationId}/properties/{propertyId}', 'get'],
+    ['/api/v1/organizations/{organizationId}/properties/{propertyId}', 'patch'],
+    ['/api/v1/organizations/{organizationId}/properties/{propertyId}', 'delete'],
+    ['/api/v1/organizations/{organizationId}/properties/{propertyId}/restore', 'post'],
+    ['/api/v1/organizations/{organizationId}/properties/{propertyId}/buildings', 'get'],
+    ['/api/v1/organizations/{organizationId}/properties/{propertyId}/buildings', 'post'],
+    ['/api/v1/organizations/{organizationId}/buildings/{buildingId}', 'patch'],
+    ['/api/v1/organizations/{organizationId}/buildings/{buildingId}', 'delete'],
+    ['/api/v1/organizations/{organizationId}/buildings/{buildingId}/units', 'get'],
+    ['/api/v1/organizations/{organizationId}/buildings/{buildingId}/units', 'post'],
+    ['/api/v1/organizations/{organizationId}/units/{unitId}', 'get'],
+    ['/api/v1/organizations/{organizationId}/units/{unitId}', 'patch'],
+    ['/api/v1/organizations/{organizationId}/units/{unitId}', 'delete'],
+    ['/api/v1/organizations/{organizationId}/units/{unitId}/members', 'post'],
+    ['/api/v1/organizations/{organizationId}/units/{unitId}/members/{unitMemberId}', 'delete'],
+  ];
+
   it('documents every auth route under the Auth tag', () => {
     for (const path of authPaths) {
       // `GET /me` is the only read; everything else mutates.
@@ -116,6 +143,48 @@ describe('OpenAPI document', () => {
     ]) {
       expect(schemas, `${name} is missing from components`).toHaveProperty([name]);
     }
+  });
+
+  it('documents every property route under the Properties tag', () => {
+    for (const [path, method] of propertyOperations) {
+      const operation = document.paths?.[path]?.[method];
+      expect(
+        operation,
+        `${method.toUpperCase()} ${path} is missing from the document`,
+      ).toBeDefined();
+      expect(operation?.tags).toContain('Properties');
+    }
+  });
+
+  it('declares the property hierarchy models as components', () => {
+    const schemas = document.components?.schemas ?? {};
+
+    for (const name of [
+      'PropertySummary',
+      'PropertyListResponse',
+      'CreatePropertyRequest',
+      'UpdatePropertyRequest',
+      'PropertyDetailResponse',
+      'RestorePropertyResponse',
+      'BuildingSummary',
+      'CreateBuildingRequest',
+      'UpdateBuildingRequest',
+      'UnitSummary',
+      'CreateUnitRequest',
+      'UpdateUnitRequest',
+      'UnitDetailResponse',
+      'UnitMemberSummary',
+      'AddUnitMemberRequest',
+    ]) {
+      expect(schemas, `${name} is missing from components`).toHaveProperty([name]);
+    }
+  });
+
+  it('marks the property write routes as cookie-authenticated', () => {
+    // A route that documents a body but not the session scheme would look callable
+    // by anyone in Swagger UI, and the first thing a reviewer tries is that button.
+    const create = document.paths?.['/api/v1/organizations/{organizationId}/properties']?.post;
+    expect(create?.security).toEqual([{ sessionCookie: [] }]);
   });
 
   it('declares the session cookie scheme the client will rely on', () => {

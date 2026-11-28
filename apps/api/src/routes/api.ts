@@ -7,11 +7,13 @@ import {
   createOrganizationMembersRouter,
 } from '../modules/memberships/routes.js';
 import { createOrganizationsRouter } from '../modules/organizations/routes.js';
+import { createPropertiesRouter } from '../modules/properties/routes.js';
 
 import type { AuthService } from '../modules/auth/service.js';
 import type { SessionCookie } from '../modules/auth/session-cookie.js';
 import type { MembershipService } from '../modules/memberships/service.js';
 import type { OrganizationService } from '../modules/organizations/service.js';
+import type { PropertyService } from '../modules/properties/service.js';
 
 /**
  * Services the API needs, injected at the composition root.
@@ -29,6 +31,7 @@ export interface ApiDependencies {
   auth?: AuthService;
   organizations?: OrganizationService;
   memberships?: MembershipService;
+  properties?: PropertyService;
   /** Required alongside the modules: their routes set and clear the session cookie. */
   sessionCookie?: SessionCookie;
 }
@@ -60,7 +63,7 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
     res.status(200).json({ received: req.body ?? null });
   });
 
-  const { auth, organizations, memberships, sessionCookie } = dependencies;
+  const { auth, organizations, memberships, properties, sessionCookie } = dependencies;
 
   router.use(
     '/auth',
@@ -88,6 +91,23 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
     memberships !== undefined && sessionCookie !== undefined
       ? createMembershipsRouter(memberships, { cookie: sessionCookie })
       : unconfiguredModule('memberships'),
+  );
+
+  /**
+   * Everything scoped to one organization: properties, buildings, units, and the
+   * people linked to a unit.
+   *
+   * Mounted **after** `/organizations` and `/organizations/:organizationId/members`
+   * for a routing reason, not a stylistic one: this prefix matches any second
+   * segment, so mounting it first would swallow `GET /organizations/search` (as
+   * an organization whose id is the word "search") and answer 400 instead of
+   * searching the public directory.
+   */
+  router.use(
+    '/organizations/:organizationId',
+    properties !== undefined && memberships !== undefined && sessionCookie !== undefined
+      ? createPropertiesRouter(properties, { cookie: sessionCookie, members: memberships })
+      : unconfiguredModule('properties'),
   );
 
   return router;
