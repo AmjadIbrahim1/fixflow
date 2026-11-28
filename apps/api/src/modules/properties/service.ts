@@ -10,12 +10,14 @@ import {
   type Database,
   type Transaction,
 } from '@fixflow/db';
-import { AppError } from '@fixflow/shared';
+import { AppError, can } from '@fixflow/shared';
 import { and, asc, desc, eq, ilike, isNull, or, sql } from 'drizzle-orm';
 
-import { decodeCursor, encodeCursor, type TenantScope } from '../../lib/cursor.js';
+import { DEFAULT_PAGE_SIZE, decodeCursor, paginate } from '../../lib/cursor.js';
 import { isUniqueViolation } from '../../lib/pg-errors.js';
+import { conflictOn, notFound, requirePropertyInTenant } from '../../lib/tenant-rows.js';
 
+import type { TenantScope } from '../../lib/tenant-scope.js';
 import type {
   AddUnitMemberRequest,
   BuildingSummary,
@@ -62,9 +64,6 @@ export interface PropertyServiceOptions {
   db: Database;
 }
 
-/** The default page size when the query string omits `limit`. */
-const DEFAULT_LIMIT = 25;
-
 export class PropertyService {
   private readonly db: Database;
 
@@ -89,13 +88,13 @@ export class PropertyService {
     query: PropertyListQuery,
   ): Promise<PropertyListResponse> {
     const includeDeleted = query.includeDeleted === true;
-    if (includeDeleted && !scope.permissions.has('property.manage')) {
+    if (includeDeleted && !can(scope.permissions, 'property.manage')) {
       // Refused rather than silently filtered: a filter that looks like it worked
       // is how a manager concludes that nothing was ever deleted.
       throw new AppError('FORBIDDEN', 403, 'لا تملك صلاحية عرض العناصر المحذوفة.');
     }
 
-    const limit = query.limit ?? DEFAULT_LIMIT;
+    const limit = query.limit ?? DEFAULT_PAGE_SIZE;
     const cursor = query.cursor === undefined ? null : decodeCursor(query.cursor);
 
     const filters: SQL[] = [];
@@ -129,17 +128,7 @@ export class PropertyService {
         .limit(limit + 1),
     );
 
-    // One row beyond the page tells us whether there is a next page without a
-    // second count query, and without lying when the page happens to be exact.
-    const page = rows.slice(0, limit);
-    const last = page.at(-1);
-    return {
-      data: page.map(mapProperty),
-      nextCursor:
-        rows.length > limit && last !== undefined
-          ? encodeCursor({ t: last.createdAt.toISOString(), i: last.id })
-          : null,
-    };
+    return paginate(rows, limit, mapProperty);
   }
 
   async createProperty(scope: TenantScope, input: CreatePropertyRequest): Promise<PropertySummary> {
@@ -160,14 +149,14 @@ export class PropertyService {
       });
       return mapProperty(created);
     } catch (error) {
-      throw translateWriteError(error, 'code');
+      throw conflictOn(error, 'code', 'هذه القيمة مستخدمة بالفعل.');
     }
   }
 
   /** One property with its buildings and their unit counts. */
   async getProperty(scope: TenantScope, propertyId: string): Promise<PropertyDetailResponse> {
     return withTenant(this.db, scope.tenantId, async (tx) => {
-      const property = await requireProperty(tx, scope.tenantId, propertyId);
+      const property = await requirePropertyInTenant(tx, scope.tenantId, propertyId);
 
       const buildingRows = await tx
         .select({
@@ -223,7 +212,7 @@ export class PropertyService {
       });
       return mapProperty(updated);
     } catch (error) {
-      throw translateWriteError(error, 'code');
+      throw conflictOn(error, 'code', 'هذه القيمة مستخدمة بالفعل.');
     }
   }
 
@@ -266,7 +255,7 @@ export class PropertyService {
   async restoreProperty(scope: TenantScope, propertyId: string): Promise<RestorePropertyResponse> {
     try {
       const restored = await withTenant(this.db, scope.tenantId, async (tx) => {
-        const existing = await requireProperty(tx, scope.tenantId, propertyId);
+        const existing = await requirePropertyInTenant(tx, scope.tenantId, propertyId);
         if (existing.deletedAt === null) {
           throw new AppError('CONFLICT', 409, 'العقار غير محذوف أصلًا.');
         }
@@ -311,7 +300,7 @@ export class PropertyService {
   ): Promise<BuildingSummary> {
     try {
       return await withTenant(this.db, scope.tenantId, async (tx) => {
-        await requireProperty(tx, scope.tenantId, propertyId);
+        await requirePropertyInTenant(tx, scope.tenantId, propertyId);
 
         const [row] = await tx
           .insert(buildings)
@@ -326,7 +315,7 @@ export class PropertyService {
         return mapBuilding(row, 0);
       });
     } catch (error) {
-      throw translateWriteError(error, 'name');
+      throw conflictOn(error, 'name', 'هذا الاسم مستخدم بالفعل.');
     }
   }
 
@@ -362,7 +351,7 @@ export class PropertyService {
         return mapBuilding(row, counted?.unitCount ?? 0);
       });
     } catch (error) {
-      throw translateWriteError(error, 'name');
+      throw conflictOn(error, 'name', 'هذا الاسم مستخدم بالفعل.');
     }
   }
 
@@ -446,7 +435,7 @@ export class PropertyService {
         return mapUnit(row);
       });
     } catch (error) {
-      throw translateWriteError(error, 'label');
+      throw conflictOn(error, 'label', 'هذه التسمية مستخدمة بالفعل.');
     }
   }
 
@@ -463,7 +452,7 @@ export class PropertyService {
         .from(buildings)
         .where(and(eq(buildings.tenantId, scope.tenantId), eq(buildings.id, unit.buildingId)));
       if (!building) throw notFound('المبنى غير موجود.');
-      const property = await requireProperty(tx, scope.tenantId, building.propertyId);
+      const property = await requirePropertyInTenant(tx, scope.tenantId, building.propertyId);
 
       const memberRows = await tx
         .select({
@@ -560,7 +549,7 @@ export class PropertyService {
         return mapUnit(row);
       });
     } catch (error) {
-      throw translateWriteError(error, 'label');
+      throw conflictOn(error, 'label', 'هذه التسمية مستخدمة بالفعل.');
     }
   }
 
@@ -699,24 +688,13 @@ export class PropertyService {
 // -----------------------------------------------------------------------------
 
 /**
- * Loads a property by id inside the current tenant, or throws 404.
+ * Loads a unit inside the current tenant that has not been deleted, or `404`.
  *
- * The `tenant_id` predicate is not redundant with row-level security, and it is
- * not decoration: RLS is the second wall, but a connection that can bypass it (a
- * superuser, a table owner, a misconfigured deployment role) would otherwise make
- * every one of these lookups cross-tenant. The explicit predicate means the
- * answer is 404 even when the wall is off — and it is what the API suite can
- * actually prove, because it runs as the container's superuser.
+ * Properties use the shared `requirePropertyInTenant`; units have an extra
+ * condition (a soft-deleted unit is not addressable at all — its bookings and
+ * history stay readable through the property, not through this route), so the
+ * query lives here.
  */
-async function requireProperty(tx: Transaction, tenantId: string, propertyId: string) {
-  const [row] = await tx
-    .select()
-    .from(properties)
-    .where(and(eq(properties.tenantId, tenantId), eq(properties.id, propertyId)));
-  if (!row) throw notFound('العقار غير موجود.');
-  return row;
-}
-
 async function requireUnit(tx: Transaction, tenantId: string, unitId: string) {
   const [row] = await tx
     .select()
@@ -765,24 +743,4 @@ function mapUnit(row: typeof units.$inferSelect): UnitSummary {
     deletedAt: row.deletedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
   };
-}
-
-function notFound(message: string): AppError {
-  return new AppError('NOT_FOUND', 404, message);
-}
-
-/**
- * Turns a constraint violation into a product error that names the field.
- *
- * Two violations are expected here and both are the caller's to fix: a duplicate
- * code/name/label (`23505`) and a parent that does not exist in this tenant
- * (`23503`). Anything else is a bug and is rethrown untouched.
- */
-function translateWriteError(error: unknown, field: string): unknown {
-  if (isUniqueViolation(error)) {
-    return new AppError('CONFLICT', 409, 'هذه القيمة مستخدمة بالفعل.', [
-      { path: field, message: 'already in use' },
-    ]);
-  }
-  return error;
 }

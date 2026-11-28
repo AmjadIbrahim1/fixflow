@@ -42,6 +42,20 @@ export function useMembership(enabled: boolean) {
 }
 
 /**
+ * The id of the organization the caller is acting in.
+ *
+ * Every tenant-scoped request needs it in the path, and the guard upstream has
+ * already fetched the membership, so this is a cache read rather than a second
+ * request. Returning `undefined` while it loads is deliberate: a caller that
+ * fires a request with `undefined` in the URL would ask the API about a tenant
+ * called "undefined", and the query hooks disable themselves until it arrives.
+ */
+export function useActiveOrganizationId(): string | undefined {
+  const membership = useMembership(true);
+  return membership.data?.organization.id;
+}
+
+/**
  * Sign in.
  *
  * The whole query cache is invalidated, not just `me`: the previous user's

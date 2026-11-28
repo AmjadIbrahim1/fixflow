@@ -1,18 +1,11 @@
-import {
-  assets,
-  buildings,
-  properties,
-  units,
-  withTenant,
-  type Database,
-  type Transaction,
-} from '@fixflow/db';
-import { AppError } from '@fixflow/shared';
+import { assets, buildings, units, withTenant, type Database, type Transaction } from '@fixflow/db';
+import { AppError, can } from '@fixflow/shared';
 import { and, desc, eq, ilike, isNull, or, sql } from 'drizzle-orm';
 
-import { decodeCursor, encodeCursor, type TenantScope } from '../../lib/cursor.js';
-import { isUniqueViolation } from '../../lib/pg-errors.js';
+import { DEFAULT_PAGE_SIZE, decodeCursor, paginate } from '../../lib/cursor.js';
+import { conflictOn, notFound, requirePropertyInTenant } from '../../lib/tenant-rows.js';
 
+import type { TenantScope } from '../../lib/tenant-scope.js';
 import type {
   AssetDetailResponse,
   AssetListQuery,
@@ -41,8 +34,6 @@ export interface AssetServiceOptions {
   db: Database;
 }
 
-const DEFAULT_LIMIT = 25;
-
 export class AssetService {
   private readonly db: Database;
 
@@ -53,11 +44,11 @@ export class AssetService {
   /** Lists assets, newest first, with the filters a picker or an inventory needs. */
   async listAssets(scope: TenantScope, query: AssetListQuery): Promise<AssetListResponse> {
     const includeDeleted = query.includeDeleted === true;
-    if (includeDeleted && !scope.permissions.has('asset.manage')) {
+    if (includeDeleted && !can(scope.permissions, 'asset.manage')) {
       throw new AppError('FORBIDDEN', 403, 'لا تملك صلاحية عرض العناصر المحذوفة.');
     }
 
-    const limit = query.limit ?? DEFAULT_LIMIT;
+    const limit = query.limit ?? DEFAULT_PAGE_SIZE;
     const cursor = query.cursor === undefined ? null : decodeCursor(query.cursor);
 
     const filters: SQL[] = [];
@@ -89,21 +80,13 @@ export class AssetService {
         .limit(limit + 1),
     );
 
-    const page = rows.slice(0, limit);
-    const last = page.at(-1);
-    return {
-      data: page.map(mapAsset),
-      nextCursor:
-        rows.length > limit && last !== undefined
-          ? encodeCursor({ t: last.createdAt.toISOString(), i: last.id })
-          : null,
-    };
+    return paginate(rows, limit, mapAsset);
   }
 
   async createAsset(scope: TenantScope, input: CreateAssetRequest): Promise<AssetSummary> {
     try {
       const created = await withTenant(this.db, scope.tenantId, async (tx) => {
-        await requireProperty(tx, scope.tenantId, input.propertyId);
+        await requirePropertyInTenant(tx, scope.tenantId, input.propertyId);
         if (input.unitId !== undefined) {
           await requireUnitOfProperty(tx, scope.tenantId, input.unitId, input.propertyId);
         }
@@ -127,7 +110,7 @@ export class AssetService {
       });
       return mapAsset(created);
     } catch (error) {
-      throw translateAssetError(error);
+      throw conflictOn(error, 'serial', 'هذا الرقم التسلسلي مستخدم بالفعل.');
     }
   }
 
@@ -180,7 +163,7 @@ export class AssetService {
       });
       return mapAsset(updated);
     } catch (error) {
-      throw translateAssetError(error);
+      throw conflictOn(error, 'serial', 'هذا الرقم التسلسلي مستخدم بالفعل.');
     }
   }
 
@@ -232,15 +215,6 @@ export class AssetService {
 // -----------------------------------------------------------------------------
 // Queries the service shares between methods
 // -----------------------------------------------------------------------------
-
-async function requireProperty(tx: Transaction, tenantId: string, propertyId: string) {
-  const [row] = await tx
-    .select({ id: properties.id })
-    .from(properties)
-    .where(and(eq(properties.tenantId, tenantId), eq(properties.id, propertyId)));
-  if (!row) throw notFound('العقار غير موجود.');
-  return row;
-}
 
 /**
  * Asserts that a unit is live, in this tenant, and inside the given property.
@@ -297,23 +271,4 @@ function mapAsset(row: typeof assets.$inferSelect): AssetSummary {
     deletedAt: row.deletedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
   };
-}
-
-function notFound(message: string): AppError {
-  return new AppError('NOT_FOUND', 404, message);
-}
-
-/**
- * Names the field a constraint refused.
- *
- * `serial` is the only unique column on this table, so that is the field a caller
- * has to change; anything else is a bug and is rethrown untouched.
- */
-function translateAssetError(error: unknown): unknown {
-  if (isUniqueViolation(error)) {
-    return new AppError('CONFLICT', 409, 'هذا الرقم التسلسلي مستخدم بالفعل.', [
-      { path: 'serial', message: 'already in use' },
-    ]);
-  }
-  return error;
 }

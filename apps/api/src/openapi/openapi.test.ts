@@ -222,6 +222,26 @@ describe('OpenAPI document', () => {
     }
   });
 
+  it('documents no route the API does not implement', () => {
+    // The per-module lists above prove "every route is documented". This is the
+    // other direction: a path left in the document after its router was removed
+    // is worse than an undocumented route, because a client builds against it and
+    // only discovers the 404 in production.
+    const documented = Object.keys(document.paths ?? {}).filter((path) =>
+      path.startsWith('/api/v1'),
+    );
+
+    const implemented = new Set<string>([
+      '/api/v1/echo',
+      ...authPaths,
+      ...organizationPaths,
+      ...propertyOperations.map(([path]) => path),
+      ...assetOperations.map(([path]) => path),
+    ]);
+
+    expect(documented.filter((path) => !implemented.has(path))).toEqual([]);
+  });
+
   it('declares the session cookie scheme the client will rely on', () => {
     const scheme = document.components?.securitySchemes?.['sessionCookie'] as
       { type?: string; in?: string; name?: string } | undefined;

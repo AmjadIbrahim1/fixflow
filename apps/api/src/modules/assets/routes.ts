@@ -8,11 +8,10 @@ import { z } from 'zod';
 
 import { asyncHandler } from '../../lib/async-handler.js';
 import { parseBody, parseParam, parseQuery } from '../../lib/validate.js';
-import { getTenantAuth } from '../../middleware/auth-context.js';
+import { getTenantScope } from '../../middleware/auth-context.js';
 import { requirePermission } from '../../middleware/require-permission.js';
 import { requireTenant } from '../../middleware/require-tenant.js';
 
-import type { TenantScope } from '../../lib/cursor.js';
 import type { SessionCookie } from '../auth/session-cookie.js';
 import type { MembershipService } from '../memberships/service.js';
 import type { AssetService } from './service.js';
@@ -38,21 +37,12 @@ export function createAssetsRouter(service: AssetService, options: AssetsRouterO
   });
   const manage = requirePermission('asset.manage');
 
-  const scopeOf = (req: Parameters<typeof getTenantAuth>[0]): TenantScope => {
-    const auth = getTenantAuth(req);
-    return {
-      tenantId: auth.tenantId,
-      membershipId: auth.membershipId,
-      permissions: auth.permissions,
-    };
-  };
-
   router.get(
     '/assets',
     tenantGuard,
     asyncHandler(async (req, res) => {
       const query = parseQuery(assetListQuerySchema, req.query);
-      res.status(200).json(await service.listAssets(scopeOf(req), query));
+      res.status(200).json(await service.listAssets(getTenantScope(req), query));
     }),
   );
 
@@ -62,7 +52,7 @@ export function createAssetsRouter(service: AssetService, options: AssetsRouterO
     manage,
     asyncHandler(async (req, res) => {
       const input = parseBody(createAssetRequestSchema, req.body);
-      res.status(201).json(await service.createAsset(scopeOf(req), input));
+      res.status(201).json(await service.createAsset(getTenantScope(req), input));
     }),
   );
 
@@ -71,7 +61,7 @@ export function createAssetsRouter(service: AssetService, options: AssetsRouterO
     tenantGuard,
     asyncHandler(async (req, res) => {
       const assetId = parseParam(uuidParam, req.params['assetId']);
-      res.status(200).json(await service.getAsset(scopeOf(req), assetId));
+      res.status(200).json(await service.getAsset(getTenantScope(req), assetId));
     }),
   );
 
@@ -82,7 +72,7 @@ export function createAssetsRouter(service: AssetService, options: AssetsRouterO
     asyncHandler(async (req, res) => {
       const assetId = parseParam(uuidParam, req.params['assetId']);
       const input = parseBody(updateAssetRequestSchema, req.body);
-      res.status(200).json(await service.updateAsset(scopeOf(req), assetId, input));
+      res.status(200).json(await service.updateAsset(getTenantScope(req), assetId, input));
     }),
   );
 
@@ -100,7 +90,7 @@ export function createAssetsRouter(service: AssetService, options: AssetsRouterO
     manage,
     asyncHandler(async (req, res) => {
       const assetId = parseParam(uuidParam, req.params['assetId']);
-      res.status(200).json(await service.retireAsset(scopeOf(req), assetId));
+      res.status(200).json(await service.retireAsset(getTenantScope(req), assetId));
     }),
   );
 
@@ -110,7 +100,7 @@ export function createAssetsRouter(service: AssetService, options: AssetsRouterO
     manage,
     asyncHandler(async (req, res) => {
       const assetId = parseParam(uuidParam, req.params['assetId']);
-      await service.deleteAsset(scopeOf(req), assetId);
+      await service.deleteAsset(getTenantScope(req), assetId);
       res.status(204).end();
     }),
   );

@@ -13,15 +13,13 @@ import { z } from 'zod';
 
 import { asyncHandler } from '../../lib/async-handler.js';
 import { parseBody, parseParam, parseQuery } from '../../lib/validate.js';
-import { getTenantAuth } from '../../middleware/auth-context.js';
+import { getTenantScope } from '../../middleware/auth-context.js';
 import { requirePermission } from '../../middleware/require-permission.js';
 import { requireTenant } from '../../middleware/require-tenant.js';
 
-import type { TenantScope } from '../../lib/cursor.js';
 import type { SessionCookie } from '../auth/session-cookie.js';
 import type { MembershipService } from '../memberships/service.js';
 import type { PropertyService } from './service.js';
-import type { Request } from 'express';
 
 const uuidParam = z.string().uuid();
 
@@ -56,16 +54,6 @@ export function createPropertiesRouter(
   });
   const manage = requirePermission('property.manage');
 
-  /** The resolved tenant context, which the guard has already established. */
-  const scopeOf = (req: Request): TenantScope => {
-    const auth = getTenantAuth(req);
-    return {
-      tenantId: auth.tenantId,
-      membershipId: auth.membershipId,
-      permissions: auth.permissions,
-    };
-  };
-
   // ---------------------------------------------------------------------------
   // Properties
   // ---------------------------------------------------------------------------
@@ -75,7 +63,7 @@ export function createPropertiesRouter(
     tenantGuard,
     asyncHandler(async (req, res) => {
       const query = parseQuery(propertyListQuerySchema, req.query);
-      res.status(200).json(await service.listProperties(scopeOf(req), query));
+      res.status(200).json(await service.listProperties(getTenantScope(req), query));
     }),
   );
 
@@ -85,7 +73,7 @@ export function createPropertiesRouter(
     manage,
     asyncHandler(async (req, res) => {
       const input = parseBody(createPropertyRequestSchema, req.body);
-      res.status(201).json(await service.createProperty(scopeOf(req), input));
+      res.status(201).json(await service.createProperty(getTenantScope(req), input));
     }),
   );
 
@@ -94,7 +82,7 @@ export function createPropertiesRouter(
     tenantGuard,
     asyncHandler(async (req, res) => {
       const propertyId = parseParam(uuidParam, req.params['propertyId']);
-      res.status(200).json(await service.getProperty(scopeOf(req), propertyId));
+      res.status(200).json(await service.getProperty(getTenantScope(req), propertyId));
     }),
   );
 
@@ -105,7 +93,7 @@ export function createPropertiesRouter(
     asyncHandler(async (req, res) => {
       const propertyId = parseParam(uuidParam, req.params['propertyId']);
       const input = parseBody(updatePropertyRequestSchema, req.body);
-      res.status(200).json(await service.updateProperty(scopeOf(req), propertyId, input));
+      res.status(200).json(await service.updateProperty(getTenantScope(req), propertyId, input));
     }),
   );
 
@@ -115,7 +103,7 @@ export function createPropertiesRouter(
     manage,
     asyncHandler(async (req, res) => {
       const propertyId = parseParam(uuidParam, req.params['propertyId']);
-      await service.deleteProperty(scopeOf(req), propertyId);
+      await service.deleteProperty(getTenantScope(req), propertyId);
       res.status(204).end();
     }),
   );
@@ -126,7 +114,7 @@ export function createPropertiesRouter(
     manage,
     asyncHandler(async (req, res) => {
       const propertyId = parseParam(uuidParam, req.params['propertyId']);
-      res.status(200).json(await service.restoreProperty(scopeOf(req), propertyId));
+      res.status(200).json(await service.restoreProperty(getTenantScope(req), propertyId));
     }),
   );
 
@@ -139,7 +127,7 @@ export function createPropertiesRouter(
     tenantGuard,
     asyncHandler(async (req, res) => {
       const propertyId = parseParam(uuidParam, req.params['propertyId']);
-      res.status(200).json(await service.listBuildings(scopeOf(req), propertyId));
+      res.status(200).json(await service.listBuildings(getTenantScope(req), propertyId));
     }),
   );
 
@@ -150,7 +138,7 @@ export function createPropertiesRouter(
     asyncHandler(async (req, res) => {
       const propertyId = parseParam(uuidParam, req.params['propertyId']);
       const input = parseBody(createBuildingRequestSchema, req.body);
-      res.status(201).json(await service.createBuilding(scopeOf(req), propertyId, input));
+      res.status(201).json(await service.createBuilding(getTenantScope(req), propertyId, input));
     }),
   );
 
@@ -161,7 +149,7 @@ export function createPropertiesRouter(
     asyncHandler(async (req, res) => {
       const buildingId = parseParam(uuidParam, req.params['buildingId']);
       const input = parseBody(updateBuildingRequestSchema, req.body);
-      res.status(200).json(await service.updateBuilding(scopeOf(req), buildingId, input));
+      res.status(200).json(await service.updateBuilding(getTenantScope(req), buildingId, input));
     }),
   );
 
@@ -171,7 +159,7 @@ export function createPropertiesRouter(
     manage,
     asyncHandler(async (req, res) => {
       const buildingId = parseParam(uuidParam, req.params['buildingId']);
-      await service.deleteBuilding(scopeOf(req), buildingId);
+      await service.deleteBuilding(getTenantScope(req), buildingId);
       res.status(204).end();
     }),
   );
@@ -185,7 +173,7 @@ export function createPropertiesRouter(
     tenantGuard,
     asyncHandler(async (req, res) => {
       const buildingId = parseParam(uuidParam, req.params['buildingId']);
-      res.status(200).json(await service.listUnits(scopeOf(req), buildingId));
+      res.status(200).json(await service.listUnits(getTenantScope(req), buildingId));
     }),
   );
 
@@ -196,7 +184,7 @@ export function createPropertiesRouter(
     asyncHandler(async (req, res) => {
       const buildingId = parseParam(uuidParam, req.params['buildingId']);
       const input = parseBody(createUnitRequestSchema, req.body);
-      res.status(201).json(await service.createUnit(scopeOf(req), buildingId, input));
+      res.status(201).json(await service.createUnit(getTenantScope(req), buildingId, input));
     }),
   );
 
@@ -205,7 +193,7 @@ export function createPropertiesRouter(
     tenantGuard,
     asyncHandler(async (req, res) => {
       const unitId = parseParam(uuidParam, req.params['unitId']);
-      res.status(200).json(await service.getUnit(scopeOf(req), unitId));
+      res.status(200).json(await service.getUnit(getTenantScope(req), unitId));
     }),
   );
 
@@ -216,7 +204,7 @@ export function createPropertiesRouter(
     asyncHandler(async (req, res) => {
       const unitId = parseParam(uuidParam, req.params['unitId']);
       const input = parseBody(updateUnitRequestSchema, req.body);
-      res.status(200).json(await service.updateUnit(scopeOf(req), unitId, input));
+      res.status(200).json(await service.updateUnit(getTenantScope(req), unitId, input));
     }),
   );
 
@@ -226,7 +214,7 @@ export function createPropertiesRouter(
     manage,
     asyncHandler(async (req, res) => {
       const unitId = parseParam(uuidParam, req.params['unitId']);
-      await service.deleteUnit(scopeOf(req), unitId);
+      await service.deleteUnit(getTenantScope(req), unitId);
       res.status(204).end();
     }),
   );
@@ -238,7 +226,7 @@ export function createPropertiesRouter(
     asyncHandler(async (req, res) => {
       const unitId = parseParam(uuidParam, req.params['unitId']);
       const input = parseBody(addUnitMemberRequestSchema, req.body);
-      res.status(201).json(await service.addUnitMember(scopeOf(req), unitId, input));
+      res.status(201).json(await service.addUnitMember(getTenantScope(req), unitId, input));
     }),
   );
 
@@ -249,7 +237,7 @@ export function createPropertiesRouter(
     asyncHandler(async (req, res) => {
       const unitId = parseParam(uuidParam, req.params['unitId']);
       const unitMemberId = parseParam(uuidParam, req.params['unitMemberId']);
-      await service.removeUnitMember(scopeOf(req), unitId, unitMemberId);
+      await service.removeUnitMember(getTenantScope(req), unitId, unitMemberId);
       res.status(204).end();
     }),
   );

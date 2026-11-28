@@ -86,7 +86,13 @@ export function evaluatePermissions(roles: readonly RoleGrants[]): ReadonlySet<P
   return allowed;
 }
 
-/** Convenience predicate; `permissions` is normally a cached membership context. */
+/**
+ * Whether a member may perform an action.
+ *
+ * The set comes from `evaluatePermissions`; this exists so call sites read as a
+ * question about authority rather than about a `Set`, and so the one place that
+ * decides "may they" is the same one the tests exercise.
+ */
 export function can(permissions: ReadonlySet<PermissionKey>, permission: PermissionKey): boolean {
   return permissions.has(permission);
 }

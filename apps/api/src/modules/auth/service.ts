@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 
 import { authTokens, organizationMembers, users, withUser, type Database } from '@fixflow/db';
-import { AppError, directionOf, type Locale } from '@fixflow/shared';
+import { AppError, DEFAULT_LOCALE, directionOf, type Locale } from '@fixflow/shared';
 import { and, desc, eq, isNull, or, sql } from 'drizzle-orm';
 
 import { RateLimitExceededError, type RateLimiter } from '../../lib/rate-limiter.js';
@@ -229,7 +229,7 @@ export class AuthService {
     assertPasswordStrength(input.password, email);
 
     const passwordHash = await hashPassword(input.password);
-    const locale: Locale = input.locale ?? 'ar';
+    const locale: Locale = input.locale ?? DEFAULT_LOCALE;
 
     let user: { id: string; email: string };
     try {

@@ -17,8 +17,3 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export function isUuid(value: unknown): value is string {
   return typeof value === 'string' && UUID_RE.test(value);
 }
-
-/** Returns true only for UUIDv7 strings (the version nybble must be `7`). */
-export function isUuidv7(value: unknown): value is string {
-  return isUuid(value) && value[14] === '7';
-}

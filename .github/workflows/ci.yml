@@ -2,7 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # `master` is this repository's branch; `main` is kept so a rename or a fork
+    # that uses it still builds. Without both, a push simply never runs CI.
+    branches: [main, master]
   pull_request:
 
 concurrency:
@@ -103,6 +105,11 @@ jobs:
           pnpm db:migrate
 
       - name: API integration tests
+        # The quality job above runs the whole suite, Testcontainers included. This
+        # job runs the same integration specs against a *service* database, because
+        # it proves something the container path cannot: that `pnpm db:migrate`
+        # against a bare PostgreSQL — with only the bootstrap SQL applied — leaves
+        # a schema the application can actually serve from.
         run: pnpm -C apps/api test:integration
 
   e2e:

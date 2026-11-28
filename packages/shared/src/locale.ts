@@ -12,10 +12,6 @@ export type Locale = (typeof LOCALES)[number];
 
 export const DEFAULT_LOCALE: Locale = 'ar';
 
-export function isLocale(value: unknown): value is Locale {
-  return value === 'ar' || value === 'en';
-}
-
 /** Text direction, needed by every renderer that supports both locales. */
 export function directionOf(locale: Locale): 'rtl' | 'ltr' {
   return locale === 'ar' ? 'rtl' : 'ltr';

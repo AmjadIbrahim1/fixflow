@@ -22,7 +22,7 @@ import { Page } from '@/components/layout/page';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Card, Field, Input } from '@/components/ui/primitives';
-import { useMembership } from '@/features/auth/use-session';
+import { useActiveOrganizationId } from '@/features/auth/use-session';
 import { formatDate } from '@/lib/format';
 
 const columnHelper = createColumnHelper<PropertySummary>();
@@ -60,8 +60,7 @@ export default function PropertiesPage() {
   const { t, i18n } = useTranslation();
   const language = i18n.language as Language;
 
-  const membership = useMembership(true);
-  const organizationId = membership.data?.organization.id;
+  const organizationId = useActiveOrganizationId();
 
   // The applied query, separate from what is typed: every keystroke refetching a
   // paginated list is how a table starts flickering under the cursor.

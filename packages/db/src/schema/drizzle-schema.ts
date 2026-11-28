@@ -1,13 +1,10 @@
-// Aggregator consumed by drizzle-kit only (drizzle.config.ts points at the
-// compiled copy in dist/). Kept separate from schema/index.ts so the public
-// runtime surface and the migration surface can evolve independently.
-export * from './users.js';
-export * from './organizations.js';
-export * from './memberships.js';
-export * from './permissions.js';
-export * from './roles.js';
-export * from './auth-tokens.js';
-export * from './organization-directory.js';
-export * from './properties.js';
-export * from './unit-members.js';
-export * from './assets.js';
+// Entry point consumed by drizzle-kit only: `drizzle.config.ts` points at the
+// compiled copy of this file, because drizzle-kit's CJS require hook cannot
+// resolve NodeNext `.js` specifiers against `.ts` sources.
+//
+// It re-exports the runtime schema instead of listing tables a second time. Two
+// hand-maintained lists of the same exports drift — the second one is forgotten
+// exactly when a table is added, and the symptom is a migration that silently
+// omits it. Should the migration surface ever need to diverge from the runtime
+// one, this file is where that decision gets made and explained.
+export * from './index.js';

@@ -1,6 +1,7 @@
 import { AppError } from '@fixflow/shared';
 import { Router, type RequestHandler } from 'express';
 
+import { rejectTenantInBody } from '../middleware/tenant-in-body.js';
 import { createAssetsRouter } from '../modules/assets/routes.js';
 import { createAuthRouter } from '../modules/auth/routes.js';
 import {
@@ -53,6 +54,10 @@ export interface ApiDependencies {
  */
 export function createApiRouter(dependencies: ApiDependencies = {}): Router {
   const router = Router();
+
+  // Before any route: a request that names its own tenant is refused rather than
+  // handled with the field ignored (Global Constraint 4, `400 TENANT_IN_BODY`).
+  router.use(rejectTenantInBody);
 
   /**
    * Echoes the parsed JSON body back.

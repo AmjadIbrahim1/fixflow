@@ -8,7 +8,7 @@ import { Page } from '@/components/layout/page';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/primitives';
-import { useMembership } from '@/features/auth/use-session';
+import { useActiveOrganizationId } from '@/features/auth/use-session';
 
 /**
  * One unit: where it is, who is attached to it, and what equipment lives in it
@@ -23,8 +23,7 @@ export default function UnitDetailPage() {
   const { t } = useTranslation();
   const { unitId } = useParams<{ unitId: string }>();
 
-  const membership = useMembership(true);
-  const organizationId = membership.data?.organization.id;
+  const organizationId = useActiveOrganizationId();
   const unit = useUnit(organizationId, unitId);
   const mutations = usePropertyMutations(organizationId);
 

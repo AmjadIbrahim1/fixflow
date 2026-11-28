@@ -1,5 +1,6 @@
 import { AppError, type PermissionKey } from '@fixflow/shared';
 
+import type { TenantScope } from '../lib/tenant-scope.js';
 import type { Request } from 'express';
 
 /**
@@ -79,5 +80,24 @@ export function getTenantAuth(req: Request): RequestAuth & {
     tenantId: string;
     membershipId: string;
     permissions: ReadonlySet<PermissionKey>;
+  };
+}
+
+/**
+ * The tenant context handed to a service.
+ *
+ * Exists so the two facts a service needs cannot drift apart: the resolved
+ * `tenantId` and the permission set that was computed from the *same* membership
+ * row. Every tenant router builds its scope here rather than re-listing the three
+ * fields, because a second copy of that mapping is a second place to forget
+ * `permissions` — and a service that receives an empty set by accident denies
+ * everything, which looks like a permissions bug for an hour.
+ */
+export function getTenantScope(req: Request): TenantScope {
+  const auth = getTenantAuth(req);
+  return {
+    tenantId: auth.tenantId,
+    membershipId: auth.membershipId,
+    permissions: auth.permissions,
   };
 }

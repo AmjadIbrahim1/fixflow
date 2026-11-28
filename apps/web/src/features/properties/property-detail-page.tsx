@@ -15,7 +15,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Card, CardContent, CardHeader, CardTitle, Field, Input } from '@/components/ui/primitives';
-import { useMembership } from '@/features/auth/use-session';
+import { useActiveOrganizationId } from '@/features/auth/use-session';
 
 const buildingSchema = z.object({
   name: z.string().trim().min(1, 'properties.form.nameRequired').max(120),
@@ -229,12 +229,6 @@ export default function PropertyDetailPage() {
       </Dialog>
     </Page>
   );
-}
-
-/** Reads the active organization from the membership the guard already cached. */
-function useActiveOrganizationId(): string | undefined {
-  const membership = useMembership(true);
-  return membership.data?.organization.id;
 }
 
 function BuildingCard({
