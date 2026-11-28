@@ -6,6 +6,7 @@ import {
   pgTable,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
@@ -72,6 +73,10 @@ export const assets = pgTable(
     uniqueIndex('assets_tenant_serial_unique')
       .on(table.tenantId, table.serial)
       .where(sql`serial is not null and deleted_at is null`),
+    // Parent side of the composite FKs that reference an asset (a request names
+    // one). Without this, `(tenant_id, asset_id)` has no unique target and the
+    // migration fails — which is how it was found.
+    unique('assets_tenant_id_unique').on(table.tenantId, table.id),
     index('assets_tenant_property_idx').on(table.tenantId, table.propertyId),
     index('assets_tenant_unit_idx').on(table.tenantId, table.unitId),
     index('assets_tenant_status_idx').on(table.tenantId, table.status, table.deletedAt),

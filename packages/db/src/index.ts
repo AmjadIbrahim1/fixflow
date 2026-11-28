@@ -1,4 +1,5 @@
 export * from './client.js';
+export * from './request-code.js';
 export * from './schema/index.js';
 export {
   pingDatabase,
