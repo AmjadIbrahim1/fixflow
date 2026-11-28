@@ -9,6 +9,8 @@ import { InMemoryStorageDriver } from '../../lib/storage.js';
 import { AuthService } from '../auth/service.js';
 import { SessionCookie } from '../auth/session-cookie.js';
 import { SessionStore } from '../auth/session-store.js';
+import { ActivityService } from '../maintenance/activity.js';
+import { CommentService } from '../maintenance/comments.js';
 import { MaintenanceService } from '../maintenance/service.js';
 import { MembershipService } from '../memberships/service.js';
 import { OrganizationService } from '../organizations/service.js';
@@ -81,6 +83,8 @@ describe('attachments', () => {
         memberships,
         properties: new PropertyService({ db: tdb.db }),
         maintenance: new MaintenanceService({ db: tdb.db }),
+        comments: new CommentService({ db: tdb.db }),
+        activity: new ActivityService({ db: tdb.db }),
         attachments,
         sessionCookie: new SessionCookie({
           name: 'ff_session',

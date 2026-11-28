@@ -1,8 +1,14 @@
 import {
+  activityEventListResponseSchema,
+  activityEventSchema,
+  addCommentRequestSchema,
   cancelRequestRequestSchema,
   createRequestRequestSchema,
+  feedQuerySchema,
   reopenRequestRequestSchema,
   relatedRequestRequestSchema,
+  requestCommentListResponseSchema,
+  requestCommentSchema,
   requestDetailResponseSchema,
   requestListQuerySchema,
   requestListResponseSchema,
@@ -29,6 +35,16 @@ const ReopenRequestRequest = reopenRequestRequestSchema.openapi('ReopenRequestRe
 const RelatedRequestRequest = relatedRequestRequestSchema.openapi('RelatedRequestRequest');
 const RequestStatus = requestStatusSchema.openapi('RequestStatus');
 const RequestPriority = requestPrioritySchema.openapi('RequestPriority');
+const RequestComment = requestCommentSchema.openapi('RequestComment');
+const RequestCommentListResponse = requestCommentListResponseSchema.openapi(
+  'RequestCommentListResponse',
+);
+const AddCommentRequest = addCommentRequestSchema.openapi('AddCommentRequest');
+const ActivityEvent = activityEventSchema.openapi('ActivityEvent');
+const ActivityEventListResponse = activityEventListResponseSchema.openapi(
+  'ActivityEventListResponse',
+);
+const FeedQuery = feedQuerySchema.openapi('FeedQuery');
 const RequestPathParams = z
   .object({ organizationId: z.string().uuid(), requestId: z.string().uuid() })
   .openapi('RequestPathParams');
@@ -214,6 +230,70 @@ export function registerRequestPaths(): void {
     },
   });
 
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/organizations/{organizationId}/maintenance-requests/{requestId}/comments',
+    tags: ['Requests'],
+    summary: 'The comment thread',
+    description:
+      'Newest first. **Internal notes are filtered in the query**, not redacted afterwards: a caller without staff authority never selects one, so no template bug can reveal it. Staff authority here means `request.view_all` or `workorder.update_status`; a vendor has neither, which is what keeps internal notes away from an outside contractor (edgeCases Q24, Q78).',
+    security: [{ sessionCookie: [] }],
+    request: { params: RequestPathParams, query: FeedQuery },
+    responses: {
+      200: {
+        description: 'The comments this caller may read.',
+        content: { 'application/json': { schema: RequestCommentListResponse } },
+      },
+      400: ValidationError,
+      401: NoSession,
+      404: NotFound,
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/organizations/{organizationId}/maintenance-requests/{requestId}/comments',
+    tags: ['Requests'],
+    summary: 'Add a comment',
+    description:
+      'Requires `request.create`, and the request must be one the caller may see. `visibility` defaults to `public`; an `internal` note needs staff authority and is refused with `403` for a resident — the flag exists so staff can discuss the work, not so a requester can whisper to them. Adds exactly one `comment` event to the timeline, carrying the comment id and visibility but never its text.',
+    security: [{ sessionCookie: [] }],
+    request: {
+      params: RequestPathParams,
+      body: { content: { 'application/json': { schema: AddCommentRequest } } },
+    },
+    responses: {
+      201: {
+        description: 'The comment exists.',
+        content: { 'application/json': { schema: RequestComment } },
+      },
+      400: ValidationError,
+      401: NoSession,
+      403: GuardError,
+      404: NotFound,
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/organizations/{organizationId}/maintenance-requests/{requestId}/activity',
+    tags: ['Requests'],
+    summary: 'The timeline',
+    description:
+      'Newest first, cursor-paginated on `(created_at, id)` so events written in the same millisecond still have a stable order. Events are `created`, `updated` (with before/after), `status_changed` (with the reason), `comment`, and `related`. An internal note’s event is **omitted** for non-staff readers rather than shown as "internal note added": announcing that staff are discussing something the reader cannot see is itself information they should not have.',
+    security: [{ sessionCookie: [] }],
+    request: { params: RequestPathParams, query: FeedQuery },
+    responses: {
+      200: {
+        description: 'One page of events.',
+        content: { 'application/json': { schema: ActivityEventListResponse } },
+      },
+      400: ValidationError,
+      401: NoSession,
+      404: NotFound,
+    },
+  });
+
   const components = [
     ['RequestSummary', RequestSummary],
     ['RequestDetailResponse', RequestDetailResponse],
@@ -226,6 +306,12 @@ export function registerRequestPaths(): void {
     ['RelatedRequestRequest', RelatedRequestRequest],
     ['RequestStatus', RequestStatus],
     ['RequestPriority', RequestPriority],
+    ['RequestComment', RequestComment],
+    ['RequestCommentListResponse', RequestCommentListResponse],
+    ['AddCommentRequest', AddCommentRequest],
+    ['ActivityEvent', ActivityEvent],
+    ['ActivityEventListResponse', ActivityEventListResponse],
+    ['FeedQuery', FeedQuery],
     ['RequestPathParams', RequestPathParams],
   ] as const;
 

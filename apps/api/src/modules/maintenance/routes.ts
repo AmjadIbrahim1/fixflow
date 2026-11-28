@@ -1,6 +1,8 @@
 import {
+  addCommentRequestSchema,
   cancelRequestRequestSchema,
   createRequestRequestSchema,
+  feedQuerySchema,
   reopenRequestRequestSchema,
   relatedRequestRequestSchema,
   requestListQuerySchema,
@@ -17,6 +19,8 @@ import { requireTenant } from '../../middleware/require-tenant.js';
 
 import type { SessionCookie } from '../auth/session-cookie.js';
 import type { MembershipService } from '../memberships/service.js';
+import type { ActivityService } from './activity.js';
+import type { CommentService } from './comments.js';
 import type { MaintenanceService } from './service.js';
 
 const uuidParam = z.string().uuid();
@@ -42,6 +46,8 @@ export interface MaintenanceRouterOptions {
  */
 export function createMaintenanceRouter(
   service: MaintenanceService,
+  comments: CommentService,
+  activity: ActivityService,
   options: MaintenanceRouterOptions,
 ): Router {
   const router = Router({ mergeParams: true });
@@ -117,6 +123,39 @@ export function createMaintenanceRouter(
       const requestId = parseParam(uuidParam, req.params['requestId']);
       const input = parseBody(relatedRequestRequestSchema, req.body);
       res.status(200).json(await service.addRelated(getTenantScope(req), requestId, input));
+    }),
+  );
+
+  // --- Comments and the timeline (P5-T5) -------------------------------------
+
+  router.get(
+    '/maintenance-requests/:requestId/comments',
+    tenantGuard,
+    asyncHandler(async (req, res) => {
+      const requestId = parseParam(uuidParam, req.params['requestId']);
+      const query = parseQuery(feedQuerySchema, req.query);
+      res.status(200).json(await comments.list(getTenantScope(req), requestId, query));
+    }),
+  );
+
+  router.post(
+    '/maintenance-requests/:requestId/comments',
+    tenantGuard,
+    requirePermission('request.create'),
+    asyncHandler(async (req, res) => {
+      const requestId = parseParam(uuidParam, req.params['requestId']);
+      const input = parseBody(addCommentRequestSchema, req.body);
+      res.status(201).json(await comments.add(getTenantScope(req), requestId, input));
+    }),
+  );
+
+  router.get(
+    '/maintenance-requests/:requestId/activity',
+    tenantGuard,
+    asyncHandler(async (req, res) => {
+      const requestId = parseParam(uuidParam, req.params['requestId']);
+      const query = parseQuery(feedQuerySchema, req.query);
+      res.status(200).json(await activity.list(getTenantScope(req), requestId, query));
     }),
   );
 

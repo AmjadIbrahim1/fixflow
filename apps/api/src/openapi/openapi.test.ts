@@ -168,6 +168,9 @@ describe('OpenAPI document', () => {
     ['/api/v1/organizations/{organizationId}/maintenance-requests/{requestId}/cancel', 'post'],
     ['/api/v1/organizations/{organizationId}/maintenance-requests/{requestId}/reopen', 'post'],
     ['/api/v1/organizations/{organizationId}/maintenance-requests/{requestId}/related', 'post'],
+    ['/api/v1/organizations/{organizationId}/maintenance-requests/{requestId}/comments', 'get'],
+    ['/api/v1/organizations/{organizationId}/maintenance-requests/{requestId}/comments', 'post'],
+    ['/api/v1/organizations/{organizationId}/maintenance-requests/{requestId}/activity', 'get'],
   ];
 
   const attachmentOperations: [string, 'get' | 'post' | 'patch' | 'delete'][] = [

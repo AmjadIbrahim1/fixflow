@@ -16,6 +16,8 @@ import { MembershipService } from '../memberships/service.js';
 import { OrganizationService } from '../organizations/service.js';
 import { PropertyService } from '../properties/service.js';
 
+import { ActivityService } from './activity.js';
+import { CommentService } from './comments.js';
 import { MaintenanceService } from './service.js';
 
 /**
@@ -63,6 +65,8 @@ describe('maintenance requests', () => {
         memberships,
         properties: new PropertyService({ db: tdb.db }),
         categories: new CategoryService({ db: tdb.db }),
+        comments: new CommentService({ db: tdb.db }),
+        activity: new ActivityService({ db: tdb.db }),
         maintenance: new MaintenanceService({
           db: tdb.db,
           createLimiter: new RateLimiter(limiterRedis, {

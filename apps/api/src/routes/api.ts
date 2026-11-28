@@ -22,6 +22,8 @@ import type { AttachmentService } from '../modules/attachments/service.js';
 import type { AuthService } from '../modules/auth/service.js';
 import type { SessionCookie } from '../modules/auth/session-cookie.js';
 import type { CategoryService } from '../modules/categories/service.js';
+import type { ActivityService } from '../modules/maintenance/activity.js';
+import type { CommentService } from '../modules/maintenance/comments.js';
 import type { MaintenanceService } from '../modules/maintenance/service.js';
 import type { MembershipService } from '../modules/memberships/service.js';
 import type { OrganizationService } from '../modules/organizations/service.js';
@@ -48,6 +50,8 @@ export interface ApiDependencies {
   attachments?: AttachmentService;
   categories?: CategoryService;
   maintenance?: MaintenanceService;
+  comments?: CommentService;
+  activity?: ActivityService;
   /** Required alongside the modules: their routes set and clear the session cookie. */
   sessionCookie?: SessionCookie;
 }
@@ -92,6 +96,8 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
     attachments,
     categories,
     maintenance,
+    comments,
+    activity,
     sessionCookie,
   } = dependencies;
 
@@ -168,10 +174,19 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
     );
   }
 
-  if (maintenance !== undefined && memberships !== undefined && sessionCookie !== undefined) {
+  if (
+    maintenance !== undefined &&
+    comments !== undefined &&
+    activity !== undefined &&
+    memberships !== undefined &&
+    sessionCookie !== undefined
+  ) {
     router.use(
       '/organizations/:organizationId',
-      createMaintenanceRouter(maintenance, { cookie: sessionCookie, members: memberships }),
+      createMaintenanceRouter(maintenance, comments, activity, {
+        cookie: sessionCookie,
+        members: memberships,
+      }),
     );
   }
 

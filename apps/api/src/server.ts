@@ -13,6 +13,8 @@ import { AuthService } from './modules/auth/service.js';
 import { SessionCookie } from './modules/auth/session-cookie.js';
 import { SessionStore } from './modules/auth/session-store.js';
 import { CategoryService } from './modules/categories/service.js';
+import { ActivityService } from './modules/maintenance/activity.js';
+import { CommentService } from './modules/maintenance/comments.js';
 import { MaintenanceService } from './modules/maintenance/service.js';
 import { MembershipService } from './modules/memberships/service.js';
 import { OrganizationService } from './modules/organizations/service.js';
@@ -129,6 +131,8 @@ function buildInfrastructure(
         }),
       }),
       categories: new CategoryService({ db }),
+      comments: new CommentService({ db }),
+      activity: new ActivityService({ db }),
       maintenance: new MaintenanceService({
         db,
         createLimiter: new RateLimiter(redis, {

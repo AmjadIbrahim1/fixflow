@@ -142,3 +142,77 @@ export type UpdateRequestRequest = z.infer<typeof updateRequestRequestSchema>;
 export type CancelRequestRequest = z.infer<typeof cancelRequestRequestSchema>;
 export type ReopenRequestRequest = z.infer<typeof reopenRequestRequestSchema>;
 export type RelatedRequestRequest = z.infer<typeof relatedRequestRequestSchema>;
+
+/**
+ * Comments and the timeline (P5-T5).
+ *
+ * A comment's `visibility` is stored, not inferred from the author's role: the same
+ * manager writes both kinds, and a rule like "managers' comments are internal" would
+ * make every manager's reply invisible to the person who filed the request
+ * (edgeCases Q24).
+ */
+export const commentVisibilitySchema = z.enum(['public', 'internal']);
+
+export const requestCommentSchema = z.object({
+  id: z.string().uuid(),
+  requestId: z.string().uuid(),
+  authorMemberId: z.string().uuid(),
+  authorName: z.string(),
+  body: z.string(),
+  visibility: commentVisibilitySchema,
+  createdAt: z.string().datetime(),
+});
+
+export const requestCommentListResponseSchema = z.object({
+  data: z.array(requestCommentSchema),
+  nextCursor: z.string().nullable(),
+});
+
+export const addCommentRequestSchema = z
+  .object({
+    body: z.string().trim().min(1).max(4000),
+    /**
+     * Omitted means `public`: a comment is visible unless somebody deliberately
+     * hides it, which is the safer default for a resident reading their own thread.
+     */
+    visibility: commentVisibilitySchema.optional(),
+  })
+  .strict();
+
+/**
+ * One timeline entry.
+ *
+ * The payload is deliberately opaque-ish: `data` holds whatever the event type
+ * needs (before/after values, a reason, a related id) and the interface renders it
+ * per type. What is **not** here is internal note content — an internal comment's
+ * event carries its id and visibility, never its text.
+ */
+export const activityEventSchema = z.object({
+  id: z.string().uuid(),
+  requestId: z.string().uuid(),
+  type: z.string(),
+  actorMemberId: z.string().uuid().nullable(),
+  actorName: z.string().nullable(),
+  data: z.record(z.unknown()),
+  createdAt: z.string().datetime(),
+});
+
+export const activityEventListResponseSchema = z.object({
+  data: z.array(activityEventSchema),
+  nextCursor: z.string().nullable(),
+});
+
+export const feedQuerySchema = z
+  .object({
+    limit: z.coerce.number().int().min(1).max(100).default(25),
+    cursor: z.string().max(200).optional(),
+  })
+  .strict();
+
+export type CommentVisibility = z.infer<typeof commentVisibilitySchema>;
+export type RequestComment = z.infer<typeof requestCommentSchema>;
+export type RequestCommentListResponse = z.infer<typeof requestCommentListResponseSchema>;
+export type AddCommentRequest = z.infer<typeof addCommentRequestSchema>;
+export type ActivityEvent = z.infer<typeof activityEventSchema>;
+export type ActivityEventListResponse = z.infer<typeof activityEventListResponseSchema>;
+export type FeedQuery = z.infer<typeof feedQuerySchema>;
