@@ -10,3 +10,12 @@ export {
   type Database,
   type Transaction,
 } from './tenant.js';
+export {
+  runSlaScan,
+  scanTenant,
+  tenantsWithDueClocks,
+  type EscalationReason,
+  type ScanOutcome,
+  type ScanReport,
+  type SlaScanOptions,
+} from './sla-scan.js';

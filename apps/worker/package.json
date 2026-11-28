@@ -14,7 +14,8 @@
   },
   "dependencies": {
     "@fixflow/db": "workspace:*",
-    "@fixflow/shared": "workspace:*"
+    "@fixflow/shared": "workspace:*",
+    "zod": "^3.24.1"
   },
   "devDependencies": {
     "@fixflow/config": "workspace:*",
