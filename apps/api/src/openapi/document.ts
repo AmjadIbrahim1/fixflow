@@ -37,6 +37,7 @@ export function generateOpenApiDocument(baseUrl: string): OpenAPIObject {
         name: 'Properties',
         description: 'Properties, buildings, units, and the people linked to them.',
       },
+      { name: 'Assets', description: 'Maintained equipment attached to a property or a unit.' },
     ],
   });
 }

@@ -1,11 +1,11 @@
 import { assets, unitMembers } from '@fixflow/db';
 import { eq } from 'drizzle-orm';
-import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { createTestApp } from '../../../test/helpers/app.js';
 import { startTestDatabase, type TestDatabase } from '../../../test/helpers/database.js';
 import { FakeRedis } from '../../../test/helpers/fake-redis.js';
+import { createTenantFlow } from '../../../test/helpers/tenant-flow.js';
 import { InMemoryEmailQueue } from '../../lib/email-queue.js';
 import { AuthService } from '../auth/service.js';
 import { SessionCookie } from '../auth/session-cookie.js';
@@ -34,13 +34,13 @@ import { PropertyService } from './service.js';
  *    "vacant" is derived from them.
  */
 const APP_ORIGIN = 'https://app.fixflow.test';
-const PASSWORD = 'correct horse battery';
 
 describe('properties, buildings, and units', () => {
   let tdb: TestDatabase;
   let properties: PropertyService;
   let emailQueue: InMemoryEmailQueue;
   let app: ReturnType<typeof createTestApp>;
+  let flow: ReturnType<typeof createTenantFlow>;
 
   beforeAll(async () => {
     tdb = await startTestDatabase();
@@ -79,39 +79,12 @@ describe('properties, buildings, and units', () => {
       },
       enableDocs: false,
     });
+    flow = createTenantFlow(app, emailQueue);
   });
 
-  async function signIn(email: string) {
-    await request(app)
-      .post('/api/v1/auth/register')
-      .send({ name: `User ${email}`, email, password: PASSWORD, locale: 'en' });
-    // Only the token's hash is stored, so the link is read from the queue the
-    // service actually wrote to — the same way a person reads their inbox.
-    const [message] = emailQueue.ofTemplate('verify-email').slice(-1);
-    const token = new URL(message?.data['verifyUrl'] ?? '').searchParams.get('token') ?? '';
-    await request(app).post('/api/v1/auth/verify-email').send({ token });
-
-    const agent = request.agent(app);
-    const login = await agent.post('/api/v1/auth/login').send({ email, password: PASSWORD });
-    expect(login.status).toBe(200);
-    return agent;
-  }
-
-  /** A tenant whose creator is its `org_admin`, i.e. a caller with every permission. */
-  async function createTenant(agent: Awaited<ReturnType<typeof signIn>>, slug: string) {
-    const created = await agent.post('/api/v1/organizations').send({ name: `Org ${slug}`, slug });
-    expect(created.status).toBe(201);
-    return created.body.organization.id as string;
-  }
-
-  async function getMembershipId(agent: Awaited<ReturnType<typeof signIn>>): Promise<string> {
-    const me = await agent.get('/api/v1/memberships/me');
-    return me.body.data.membershipId as string;
-  }
-
   it('lets an org_admin build property → building → unit and returns it nested', async () => {
-    const admin = await signIn('admin@example.test');
-    const organizationId = await createTenant(admin, 'nile');
+    const admin = await flow.signIn('admin@example.test');
+    const organizationId = await flow.createTenant(admin, 'nile');
 
     const property = await admin
       .post(`/api/v1/organizations/${organizationId}/properties`)
@@ -140,17 +113,14 @@ describe('properties, buildings, and units', () => {
   });
 
   it('refuses property creation to a resident', async () => {
-    const admin = await signIn('admin2@example.test');
-    const organizationId = await createTenant(admin, 'nile-two');
+    const admin = await flow.signIn('admin2@example.test');
+    const organizationId = await flow.createTenant(admin, 'nile-two');
 
-    const resident = await signIn('resident2@example.test');
-    await resident.post('/api/v1/memberships/join').send({ organizationId });
-    const pending = await resident.get('/api/v1/memberships/me');
-    await admin
-      .post(
-        `/api/v1/organizations/${organizationId}/members/${pending.body.data.membershipId}/approve`,
-      )
-      .send({});
+    const { agent: resident } = await flow.addResident(
+      admin,
+      organizationId,
+      'resident2@example.test',
+    );
 
     const refused = await resident
       .post(`/api/v1/organizations/${organizationId}/properties`)
@@ -164,17 +134,14 @@ describe('properties, buildings, and units', () => {
   });
 
   it('refuses the deleted view to a resident', async () => {
-    const admin = await signIn('admin3@example.test');
-    const organizationId = await createTenant(admin, 'nile-three');
+    const admin = await flow.signIn('admin3@example.test');
+    const organizationId = await flow.createTenant(admin, 'nile-three');
 
-    const resident = await signIn('resident3@example.test');
-    await resident.post('/api/v1/memberships/join').send({ organizationId });
-    const pending = await resident.get('/api/v1/memberships/me');
-    await admin
-      .post(
-        `/api/v1/organizations/${organizationId}/members/${pending.body.data.membershipId}/approve`,
-      )
-      .send({});
+    const { agent: resident } = await flow.addResident(
+      admin,
+      organizationId,
+      'resident3@example.test',
+    );
 
     const refused = await resident.get(
       `/api/v1/organizations/${organizationId}/properties?includeDeleted=true`,
@@ -184,8 +151,8 @@ describe('properties, buildings, and units', () => {
   });
 
   it('rejects a duplicate code with a stable conflict code', async () => {
-    const admin = await signIn('admin4@example.test');
-    const organizationId = await createTenant(admin, 'nile-four');
+    const admin = await flow.signIn('admin4@example.test');
+    const organizationId = await flow.createTenant(admin, 'nile-four');
 
     await admin
       .post(`/api/v1/organizations/${organizationId}/properties`)
@@ -199,8 +166,8 @@ describe('properties, buildings, and units', () => {
   });
 
   it('pages with a cursor that does not shift when a row is inserted', async () => {
-    const admin = await signIn('admin5@example.test');
-    const organizationId = await createTenant(admin, 'nile-five');
+    const admin = await flow.signIn('admin5@example.test');
+    const organizationId = await flow.createTenant(admin, 'nile-five');
 
     for (const code of ['C-1', 'C-2', 'C-3']) {
       const created = await admin
@@ -233,8 +200,8 @@ describe('properties, buildings, and units', () => {
   });
 
   it('hides a soft-deleted property from the list until asked for it', async () => {
-    const admin = await signIn('admin6@example.test');
-    const organizationId = await createTenant(admin, 'nile-six');
+    const admin = await flow.signIn('admin6@example.test');
+    const organizationId = await flow.createTenant(admin, 'nile-six');
 
     const created = await admin
       .post(`/api/v1/organizations/${organizationId}/properties`)
@@ -255,8 +222,8 @@ describe('properties, buildings, and units', () => {
   });
 
   it('refuses to restore a property whose code was taken meanwhile', async () => {
-    const admin = await signIn('admin7@example.test');
-    const organizationId = await createTenant(admin, 'nile-seven');
+    const admin = await flow.signIn('admin7@example.test');
+    const organizationId = await flow.createTenant(admin, 'nile-seven');
 
     const first = await admin
       .post(`/api/v1/organizations/${organizationId}/properties`)
@@ -278,8 +245,8 @@ describe('properties, buildings, and units', () => {
   });
 
   it('restores a property when nothing conflicts', async () => {
-    const admin = await signIn('admin8@example.test');
-    const organizationId = await createTenant(admin, 'nile-eight');
+    const admin = await flow.signIn('admin8@example.test');
+    const organizationId = await flow.createTenant(admin, 'nile-eight');
 
     const created = await admin
       .post(`/api/v1/organizations/${organizationId}/properties`)
@@ -294,14 +261,14 @@ describe('properties, buildings, and units', () => {
   });
 
   it("answers 404 for another tenant's property", async () => {
-    const adminA = await signIn('adminA@example.test');
-    const organizationA = await createTenant(adminA, 'tenant-a');
+    const adminA = await flow.signIn('adminA@example.test');
+    const organizationA = await flow.createTenant(adminA, 'tenant-a');
     const property = await adminA
       .post(`/api/v1/organizations/${organizationA}/properties`)
       .send({ name: 'Private', code: 'PRIV-1' });
 
-    const adminB = await signIn('adminB@example.test');
-    const organizationB = await createTenant(adminB, 'tenant-b');
+    const adminB = await flow.signIn('adminB@example.test');
+    const organizationB = await flow.createTenant(adminB, 'tenant-b');
 
     const peek = await adminB.get(
       `/api/v1/organizations/${organizationB}/properties/${property.body.id}`,
@@ -311,9 +278,9 @@ describe('properties, buildings, and units', () => {
   });
 
   it('returns a unit with its people and its assets', async () => {
-    const admin = await signIn('admin9@example.test');
-    const organizationId = await createTenant(admin, 'nile-nine');
-    const membershipId = await getMembershipId(admin);
+    const admin = await flow.signIn('admin9@example.test');
+    const organizationId = await flow.createTenant(admin, 'nile-nine');
+    const membershipId = await flow.getMembershipId(admin);
 
     const propertyRow = await admin
       .post(`/api/v1/organizations/${organizationId}/properties`)
@@ -351,17 +318,15 @@ describe('properties, buildings, and units', () => {
   });
 
   it('keeps exactly one primary member per unit', async () => {
-    const admin = await signIn('admin10@example.test');
-    const organizationId = await createTenant(admin, 'nile-ten');
-    const firstMember = await getMembershipId(admin);
+    const admin = await flow.signIn('admin10@example.test');
+    const organizationId = await flow.createTenant(admin, 'nile-ten');
+    const firstMember = await flow.getMembershipId(admin);
 
-    const resident = await signIn('resident10@example.test');
-    await resident.post('/api/v1/memberships/join').send({ organizationId });
-    const pending = await resident.get('/api/v1/memberships/me');
-    const secondMember = pending.body.data.membershipId as string;
-    await admin
-      .post(`/api/v1/organizations/${organizationId}/members/${secondMember}/approve`)
-      .send({});
+    const { membershipId: secondMember } = await flow.addResident(
+      admin,
+      organizationId,
+      'resident10@example.test',
+    );
 
     const propertyRow = await admin
       .post(`/api/v1/organizations/${organizationId}/properties`)
@@ -389,9 +354,9 @@ describe('properties, buildings, and units', () => {
   });
 
   it('returns a unit to vacant when its last member is unlinked', async () => {
-    const admin = await signIn('admin11@example.test');
-    const organizationId = await createTenant(admin, 'nile-eleven');
-    const membershipId = await getMembershipId(admin);
+    const admin = await flow.signIn('admin11@example.test');
+    const organizationId = await flow.createTenant(admin, 'nile-eleven');
+    const membershipId = await flow.getMembershipId(admin);
 
     const propertyRow = await admin
       .post(`/api/v1/organizations/${organizationId}/properties`)
@@ -424,8 +389,8 @@ describe('properties, buildings, and units', () => {
   });
 
   it('moves a unit to another building without changing its id', async () => {
-    const admin = await signIn('admin12@example.test');
-    const organizationId = await createTenant(admin, 'nile-twelve');
+    const admin = await flow.signIn('admin12@example.test');
+    const organizationId = await flow.createTenant(admin, 'nile-twelve');
 
     const propertyRow = await admin
       .post(`/api/v1/organizations/${organizationId}/properties`)
@@ -450,8 +415,8 @@ describe('properties, buildings, and units', () => {
   });
 
   it('refuses to link a member of another organization', async () => {
-    const adminA = await signIn('adminA2@example.test');
-    const organizationA = await createTenant(adminA, 'tenant-c');
+    const adminA = await flow.signIn('adminA2@example.test');
+    const organizationA = await flow.createTenant(adminA, 'tenant-c');
     const propertyRow = await adminA
       .post(`/api/v1/organizations/${organizationA}/properties`)
       .send({ name: 'Tower', code: 'TW-5' });
@@ -462,9 +427,9 @@ describe('properties, buildings, and units', () => {
       .post(`/api/v1/organizations/${organizationA}/buildings/${buildingRow.body.id}/units`)
       .send({ label: 'A-1' });
 
-    const adminB = await signIn('adminB2@example.test');
-    await createTenant(adminB, 'tenant-d');
-    const foreignMembershipId = await getMembershipId(adminB);
+    const adminB = await flow.signIn('adminB2@example.test');
+    await flow.createTenant(adminB, 'tenant-d');
+    const foreignMembershipId = await flow.getMembershipId(adminB);
 
     const refused = await adminA
       .post(`/api/v1/organizations/${organizationA}/units/${unitRow.body.id}/members`)

@@ -5,6 +5,7 @@ import './extend-zod.js';
 import { OpenAPIRegistry } from '@asteasolutions/zod-to-openapi';
 import { z } from 'zod';
 
+import { registerAssetPaths } from './paths/assets.js';
 import { registerAuthPaths } from './paths/auth.js';
 import { registerOrganizationPaths } from './paths/organizations.js';
 import { registerPropertyPaths } from './paths/properties.js';
@@ -144,3 +145,4 @@ registry.registerPath({
 registerAuthPaths();
 registerOrganizationPaths();
 registerPropertyPaths();
+registerAssetPaths();

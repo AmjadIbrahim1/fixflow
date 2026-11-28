@@ -1,6 +1,7 @@
 import { AppError } from '@fixflow/shared';
 import { Router, type RequestHandler } from 'express';
 
+import { createAssetsRouter } from '../modules/assets/routes.js';
 import { createAuthRouter } from '../modules/auth/routes.js';
 import {
   createMembershipsRouter,
@@ -9,6 +10,7 @@ import {
 import { createOrganizationsRouter } from '../modules/organizations/routes.js';
 import { createPropertiesRouter } from '../modules/properties/routes.js';
 
+import type { AssetService } from '../modules/assets/service.js';
 import type { AuthService } from '../modules/auth/service.js';
 import type { SessionCookie } from '../modules/auth/session-cookie.js';
 import type { MembershipService } from '../modules/memberships/service.js';
@@ -32,6 +34,7 @@ export interface ApiDependencies {
   organizations?: OrganizationService;
   memberships?: MembershipService;
   properties?: PropertyService;
+  assets?: AssetService;
   /** Required alongside the modules: their routes set and clear the session cookie. */
   sessionCookie?: SessionCookie;
 }
@@ -63,7 +66,7 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
     res.status(200).json({ received: req.body ?? null });
   });
 
-  const { auth, organizations, memberships, properties, sessionCookie } = dependencies;
+  const { auth, organizations, memberships, properties, assets, sessionCookie } = dependencies;
 
   router.use(
     '/auth',
@@ -109,6 +112,19 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
       ? createPropertiesRouter(properties, { cookie: sessionCookie, members: memberships })
       : unconfiguredModule('properties'),
   );
+
+  /**
+   * Assets share the organization prefix with the property router above, so this
+   * one is mounted **only when configured**. An "unconfigured" handler here would
+   * sit in front of every unmatched organization path — including the 404 a typo
+   * deserves — and answer it with a 500 instead.
+   */
+  if (assets !== undefined && memberships !== undefined && sessionCookie !== undefined) {
+    router.use(
+      '/organizations/:organizationId',
+      createAssetsRouter(assets, { cookie: sessionCookie, members: memberships }),
+    );
+  }
 
   return router;
 }

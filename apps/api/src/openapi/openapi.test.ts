@@ -145,6 +145,15 @@ describe('OpenAPI document', () => {
     }
   });
 
+  const assetOperations: [string, 'get' | 'post' | 'patch' | 'delete'][] = [
+    ['/api/v1/organizations/{organizationId}/assets', 'get'],
+    ['/api/v1/organizations/{organizationId}/assets', 'post'],
+    ['/api/v1/organizations/{organizationId}/assets/{assetId}', 'get'],
+    ['/api/v1/organizations/{organizationId}/assets/{assetId}', 'patch'],
+    ['/api/v1/organizations/{organizationId}/assets/{assetId}', 'delete'],
+    ['/api/v1/organizations/{organizationId}/assets/{assetId}/retire', 'post'],
+  ];
+
   it('documents every property route under the Properties tag', () => {
     for (const [path, method] of propertyOperations) {
       const operation = document.paths?.[path]?.[method];
@@ -185,6 +194,32 @@ describe('OpenAPI document', () => {
     // by anyone in Swagger UI, and the first thing a reviewer tries is that button.
     const create = document.paths?.['/api/v1/organizations/{organizationId}/properties']?.post;
     expect(create?.security).toEqual([{ sessionCookie: [] }]);
+  });
+
+  it('documents every asset route under the Assets tag', () => {
+    for (const [path, method] of assetOperations) {
+      const operation = document.paths?.[path]?.[method];
+      expect(
+        operation,
+        `${method.toUpperCase()} ${path} is missing from the document`,
+      ).toBeDefined();
+      expect(operation?.tags).toContain('Assets');
+    }
+  });
+
+  it('declares the asset models as components', () => {
+    const schemas = document.components?.schemas ?? {};
+
+    for (const name of [
+      'AssetSummary',
+      'AssetListResponse',
+      'CreateAssetRequest',
+      'UpdateAssetRequest',
+      'AssetHistoryEntry',
+      'AssetDetailResponse',
+    ]) {
+      expect(schemas, `${name} is missing from components`).toHaveProperty([name]);
+    }
   });
 
   it('declares the session cookie scheme the client will rely on', () => {
