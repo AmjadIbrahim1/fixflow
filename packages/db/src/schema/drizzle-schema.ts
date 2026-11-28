@@ -8,3 +8,6 @@ export * from './permissions.js';
 export * from './roles.js';
 export * from './auth-tokens.js';
 export * from './organization-directory.js';
+export * from './properties.js';
+export * from './unit-members.js';
+export * from './assets.js';

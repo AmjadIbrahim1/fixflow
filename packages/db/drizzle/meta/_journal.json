@@ -50,6 +50,20 @@
       "when": 1795786600000,
       "tag": "0006_self_membership_read",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795841964774,
+      "tag": "0007_fantastic_dark_phoenix",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795842100000,
+      "tag": "0008_property_isolation",
+      "breakpoints": true
     }
   ]
 }

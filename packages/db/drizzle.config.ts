@@ -1,4 +1,17 @@
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { config as loadDotenv } from 'dotenv';
 import { defineConfig } from 'drizzle-kit';
+
+// drizzle-kit runs with this package as its cwd, so the workspace `.env` two
+// levels up is not on its search path. Without this, `pnpm generate` only worked
+// in a shell where DATABASE_URL had been exported by hand — a footgun that reads
+// as "the schema is broken" rather than "the variable is missing".
+loadDotenv({
+  path: join(dirname(fileURLToPath(import.meta.url)), '..', '..', '.env'),
+  quiet: true,
+});
 
 const databaseUrl = process.env['DATABASE_URL'];
 

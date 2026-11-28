@@ -1,15 +1,25 @@
 import {
+  assets,
+  buildings,
   memberRoles,
   organizationMembers,
   organizations,
+  properties,
   rolePermissions,
   roles,
+  unitMembers,
+  units,
   users,
+  type Asset,
+  type Building,
   type MemberRole,
   type Organization,
   type OrganizationMember,
+  type Property,
   type Role,
   type RolePermission,
+  type Unit,
+  type UnitMember,
   type User,
 } from '../src/schema/index.js';
 
@@ -106,9 +116,69 @@ export async function assignRole(
   return row;
 }
 
+export async function createProperty(
+  db: Database,
+  values: Pick<Property, 'tenantId'> & Partial<Property>,
+): Promise<Property> {
+  const n = nextSequence();
+  const [row] = await db
+    .insert(properties)
+    .values({ name: `Property ${n}`, code: `P-${n}`, ...values })
+    .returning();
+  if (!row) throw new Error('createProperty: insert returned no row');
+  return row;
+}
+
+export async function createBuilding(
+  db: Database,
+  values: Pick<Building, 'tenantId' | 'propertyId'> & Partial<Building>,
+): Promise<Building> {
+  const n = nextSequence();
+  const [row] = await db
+    .insert(buildings)
+    .values({ name: `Building ${n}`, ...values })
+    .returning();
+  if (!row) throw new Error('createBuilding: insert returned no row');
+  return row;
+}
+
+export async function createUnit(
+  db: Database,
+  values: Pick<Unit, 'tenantId' | 'buildingId'> & Partial<Unit>,
+): Promise<Unit> {
+  const n = nextSequence();
+  const [row] = await db
+    .insert(units)
+    .values({ label: `Unit ${n}`, ...values })
+    .returning();
+  if (!row) throw new Error('createUnit: insert returned no row');
+  return row;
+}
+
+export async function createUnitMember(
+  db: Database,
+  values: Pick<UnitMember, 'tenantId' | 'unitId' | 'memberId'> & Partial<UnitMember>,
+): Promise<UnitMember> {
+  const [row] = await db.insert(unitMembers).values(values).returning();
+  if (!row) throw new Error('createUnitMember: insert returned no row');
+  return row;
+}
+
+export async function createAsset(
+  db: Database,
+  values: Pick<Asset, 'tenantId' | 'propertyId'> & Partial<Asset>,
+): Promise<Asset> {
+  const n = nextSequence();
+  const [row] = await db
+    .insert(assets)
+    .values({ category: 'HVAC', name: `Asset ${n}`, ...values })
+    .returning();
+  if (!row) throw new Error('createAsset: insert returned no row');
+  return row;
+}
+
 /**
- * Asserts that a database operation fails with a specific PostgreSQL error code
- * (`23505` unique violation, `23503` FK violation, `23514` check violation,
+ * Asserts that a database operation fails with a specific PostgreSQL error code * (`23505` unique violation, `23503` FK violation, `23514` check violation,
  * `42501` insufficient privilege).
  *
  * Drizzle may wrap driver errors, so the whole `cause` chain is searched rather
