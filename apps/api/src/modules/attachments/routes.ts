@@ -76,6 +76,15 @@ export function createAttachmentsRouter(
     }),
   );
 
+  router.get(
+    '/maintenance-requests/:requestId/attachments',
+    tenantGuard,
+    asyncHandler(async (req, res) => {
+      const requestId = parseParam(uuidParam, req.params['requestId']);
+      res.status(200).json({ data: await service.listForRequest(getTenantScope(req), requestId) });
+    }),
+  );
+
   router.post(
     '/maintenance-requests/:requestId/attachments',
     tenantGuard,

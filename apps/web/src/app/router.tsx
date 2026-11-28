@@ -24,6 +24,7 @@ const PendingPage = lazy(() => import('@/features/auth/pending-page'));
 const JoinPage = lazy(() => import('@/features/auth/join-page'));
 const DashboardPage = lazy(() => import('@/features/dashboard/dashboard-page'));
 const RequestsPage = lazy(() => import('@/features/requests/requests-page'));
+const RequestDetailPage = lazy(() => import('@/features/requests/request-detail-page'));
 const WorkOrdersPage = lazy(() => import('@/features/work-orders/work-orders-page'));
 const PropertiesPage = lazy(() => import('@/features/properties/properties-page'));
 const PropertyDetailPage = lazy(() => import('@/features/properties/property-detail-page'));
@@ -100,6 +101,7 @@ export const routes: RouteObject[] = [
       { index: true, element: <Navigate to="/app/dashboard" replace /> },
       { path: 'dashboard', element: withSuspense(<DashboardPage />) },
       { path: 'requests', element: withSuspense(<RequestsPage />) },
+      { path: 'requests/:requestId', element: withSuspense(<RequestDetailPage />) },
       { path: 'work-orders', element: withSuspense(<WorkOrdersPage />) },
       { path: 'properties', element: withSuspense(<PropertiesPage />) },
       { path: 'properties/:propertyId', element: withSuspense(<PropertyDetailPage />) },

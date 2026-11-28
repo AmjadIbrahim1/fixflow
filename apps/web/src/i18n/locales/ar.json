@@ -259,5 +259,74 @@
       "active": "قيد الخدمة",
       "retired": "خارج الخدمة"
     }
+  },
+  "requests": {
+    "description": "كل طلبات الصيانة: الحالة والأولوية ومقدّم الطلب.",
+    "new": "طلب جديد",
+    "searchPlaceholder": "ابحث بالكود أو العنوان أو الوصف",
+    "empty": "لا توجد طلبات مطابقة",
+    "emptyHint": "جرّب تغيير الفلاتر، أو أنشئ طلبًا جديدًا.",
+    "notFound": "الطلب غير موجود",
+    "backToList": "العودة إلى الطلبات",
+    "attachments": "الصور المرفقة",
+    "comments": "التعليقات",
+    "addComment": "أضف تعليقًا",
+    "send": "إرسال",
+    "timeline": "سجل الأحداث",
+    "actions": "إجراءات",
+    "cancelReason": "سبب الإلغاء",
+    "chooseReason": "اختر السبب",
+    "cancel": "إلغاء الطلب",
+    "emergencyBadge": "طارئ",
+    "reopenedTimes": "أُعيد فتحه {{count}} مرة",
+    "reasonLabel": "السبب",
+    "commentTab": {
+      "public": "مرئية للمقيم",
+      "internal": "ملاحظات داخلية"
+    },
+    "column": {
+      "code": "الكود",
+      "requester": "مقدّم الطلب"
+    },
+    "filter": {
+      "status": "الحالة",
+      "priority": "الأولوية",
+      "any": "الكل",
+      "mine": "طلباتي فقط"
+    },
+    "form": {
+      "title": "العنوان",
+      "description": "وصف المشكلة",
+      "property": "العقار",
+      "category": "التصنيف",
+      "categoryHint": "التصنيف يحدد الأولوية المبدئية للطلب.",
+      "chooseProperty": "اختر العقار",
+      "chooseCategory": "اختر التصنيف",
+      "photos": "صور (حتى {{max}})",
+      "hint": "اشرح المشكلة وأضف صورًا إن أمكن. تُحفظ المسودة تلقائيًا."
+    },
+    "errors": {
+      "titleRequired": "العنوان مطلوب.",
+      "descriptionRequired": "الوصف مطلوب.",
+      "propertyRequired": "اختر العقار.",
+      "categoryRequired": "اختر التصنيف.",
+      "tooManyImages": "الحد الأقصى {{max}} صور.",
+      "imageTooLarge": "الصورة {{name}} أكبر من ٥ ميجابايت.",
+      "imageType": "نوع الصورة {{name}} غير مدعوم."
+    },
+    "cancelWhy": {
+      "duplicate": "طلب مكرر",
+      "no_longer_needed": "لم يعد مطلوبًا",
+      "resolved_informally": "تم حله بطريقة غير رسمية",
+      "wrong_unit": "الوحدة غير صحيحة",
+      "other": "سبب آخر"
+    },
+    "event": {
+      "created": "أُنشئ الطلب",
+      "updated": "تم تعديل الطلب",
+      "status_changed": "تغيّرت الحالة",
+      "comment": "تعليق جديد",
+      "related": "رُبط بطلب آخر"
+    }
   }
 }

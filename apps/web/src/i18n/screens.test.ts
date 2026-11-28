@@ -33,6 +33,7 @@ const KEY_PREFIXES = [
   'buildings.',
   'units.',
   'assets.',
+  'requests.',
 ];
 
 function lookup(locale: unknown, key: string): unknown {

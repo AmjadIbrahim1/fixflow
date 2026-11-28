@@ -259,5 +259,74 @@
       "active": "In service",
       "retired": "Retired"
     }
+  },
+  "requests": {
+    "description": "Every maintenance request: status, priority, and who raised it.",
+    "new": "New request",
+    "searchPlaceholder": "Search by code, title, or description",
+    "empty": "No requests match",
+    "emptyHint": "Try clearing the filters, or raise a new request.",
+    "notFound": "Request not found",
+    "backToList": "Back to requests",
+    "attachments": "Attached photos",
+    "comments": "Comments",
+    "addComment": "Add a comment",
+    "send": "Send",
+    "timeline": "Timeline",
+    "actions": "Actions",
+    "cancelReason": "Cancellation reason",
+    "chooseReason": "Choose a reason",
+    "cancel": "Cancel request",
+    "emergencyBadge": "Emergency",
+    "reopenedTimes": "Reopened {{count}} time(s)",
+    "reasonLabel": "Reason",
+    "commentTab": {
+      "public": "Visible to the resident",
+      "internal": "Internal notes"
+    },
+    "column": {
+      "code": "Code",
+      "requester": "Raised by"
+    },
+    "filter": {
+      "status": "Status",
+      "priority": "Priority",
+      "any": "Any",
+      "mine": "Mine only"
+    },
+    "form": {
+      "title": "Title",
+      "description": "What is wrong",
+      "property": "Property",
+      "category": "Category",
+      "categoryHint": "The category sets the starting priority.",
+      "chooseProperty": "Choose a property",
+      "chooseCategory": "Choose a category",
+      "photos": "Photos (up to {{max}})",
+      "hint": "Describe the problem and attach photos if you can. Your draft is saved as you type."
+    },
+    "errors": {
+      "titleRequired": "A title is required.",
+      "descriptionRequired": "A description is required.",
+      "propertyRequired": "Choose a property.",
+      "categoryRequired": "Choose a category.",
+      "tooManyImages": "At most {{max}} photos.",
+      "imageTooLarge": "{{name}} is larger than 5 MB.",
+      "imageType": "{{name}} is not a supported image."
+    },
+    "cancelWhy": {
+      "duplicate": "Duplicate request",
+      "no_longer_needed": "No longer needed",
+      "resolved_informally": "Resolved informally",
+      "wrong_unit": "Wrong unit",
+      "other": "Another reason"
+    },
+    "event": {
+      "created": "Request raised",
+      "updated": "Request edited",
+      "status_changed": "Status changed",
+      "comment": "New comment",
+      "related": "Linked to another request"
+    }
   }
 }

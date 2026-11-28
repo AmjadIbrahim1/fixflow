@@ -273,6 +273,62 @@ export class AttachmentService {
     return { rows, objects };
   }
 
+  /**
+   * The images attached to a request.
+   *
+   * Returns a **fresh five-minute URL per image** rather than a stored one: a URL
+   * that lives in a row is a URL that outlives its permission. The caller must be
+   * able to see the request, which is the only authorisation that matters here.
+   */
+  async listForRequest(
+    scope: TenantScope,
+    requestId: string,
+  ): Promise<
+    Array<{
+      id: string;
+      originalName: string;
+      contentType: string;
+      byteSize: number;
+      url: string;
+      expiresAt: string;
+    }>
+  > {
+    const rows = await withTenant(this.db, scope.tenantId, async (tx) => {
+      await requireVisibleRequest(tx, scope, requestId);
+
+      return tx
+        .select({
+          id: requestAttachments.id,
+          originalName: requestAttachments.originalName,
+          contentType: requestAttachments.contentType,
+          byteSize: requestAttachments.byteSize,
+          storageKey: requestAttachments.storageKey,
+        })
+        .from(requestAttachments)
+        .where(
+          and(
+            eq(requestAttachments.tenantId, scope.tenantId),
+            eq(requestAttachments.requestId, requestId),
+            eq(requestAttachments.status, 'attached'),
+            isNull(requestAttachments.deletedAt),
+          ),
+        )
+        .orderBy(requestAttachments.createdAt);
+    });
+
+    return rows.map((row) => {
+      const signed = this.storage.signedUrl(row.storageKey, URL_TTL_SECONDS);
+      return {
+        id: row.id,
+        originalName: row.originalName,
+        contentType: row.contentType,
+        byteSize: row.byteSize,
+        url: signed.url,
+        expiresAt: signed.expiresAt.toISOString(),
+      };
+    });
+  }
+
   /** Redeems a signed link. Returns `null` for a bad signature or an expired one. */
   async resolveSigned(
     storageKey: string,

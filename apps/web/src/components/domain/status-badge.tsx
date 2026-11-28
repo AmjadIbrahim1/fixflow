@@ -1,4 +1,13 @@
-import { CircleDot, Clock, Loader, PauseCircle, CheckCircle2, Lock, XCircle } from 'lucide-react';
+import {
+  Ban,
+  CircleDot,
+  Clock,
+  Loader,
+  PauseCircle,
+  CheckCircle2,
+  Lock,
+  XCircle,
+} from 'lucide-react';
 
 import type { ReactNode } from 'react';
 
@@ -12,7 +21,14 @@ import { Badge, type BadgeProps } from '@/components/ui/badge';
  * rendering as an untranslated string.
  */
 export type RequestStatus =
-  'pending' | 'assigned' | 'in_progress' | 'waiting_parts' | 'resolved' | 'closed' | 'rejected';
+  | 'pending'
+  | 'assigned'
+  | 'in_progress'
+  | 'waiting_parts'
+  | 'resolved'
+  | 'closed'
+  | 'rejected'
+  | 'cancelled';
 
 export type Priority = 'low' | 'medium' | 'high' | 'critical';
 
@@ -21,6 +37,25 @@ interface StatusPresentation {
   icon: ReactNode;
   en: string;
   ar: string;
+}
+
+/**
+ * The label a badge shows, for places that cannot render the badge itself.
+ *
+ * A `<select>` option holds text, not a component, so the queue's filter needs the
+ * same words the badge uses. Exporting this keeps **one** vocabulary: adding a
+ * status still fails to compile here first, and a filter can never disagree with the
+ * badge beside it.
+ */
+export function statusLabel(status: RequestStatus, language: 'ar' | 'en'): string {
+  const presentation = STATUS_PRESENTATION[status];
+  return language === 'ar' ? presentation.ar : presentation.en;
+}
+
+/** The same, for priorities. */
+export function priorityLabel(priority: Priority, language: 'ar' | 'en'): string {
+  const presentation = PRIORITY_PRESENTATION[priority];
+  return language === 'ar' ? presentation.ar : presentation.en;
 }
 
 /**
@@ -77,6 +112,19 @@ const STATUS_PRESENTATION: Record<RequestStatus, StatusPresentation> = {
     icon: <XCircle aria-hidden="true" />,
     en: 'Rejected',
     ar: 'مرفوض',
+  },
+  /**
+   * Withdrawn by the requester (or a manager) with a reason from the fixed list.
+   *
+   * Distinct from `rejected` on purpose: one says "we will not do this", the other
+   * says "you took it back". They share a colour because both are dead ends, but the
+   * word and the icon differ — which is the part that carries the meaning.
+   */
+  cancelled: {
+    tone: 'danger',
+    icon: <Ban aria-hidden="true" />,
+    en: 'Cancelled',
+    ar: 'ملغي',
   },
 };
 
