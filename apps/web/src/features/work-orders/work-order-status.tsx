@@ -58,12 +58,6 @@ const PRESENTATION: Record<WorkOrderStatus, Presentation> = {
   },
 };
 
-/** The label alone, for a `<select>` or a heading that cannot hold a component. */
-export function workOrderStatusLabel(status: WorkOrderStatus, language: Language): string {
-  const presentation = PRESENTATION[status];
-  return language === 'ar' ? presentation.ar : presentation.en;
-}
-
 export function WorkOrderStatusBadge({
   status,
   language,

@@ -46,14 +46,9 @@ function lookup(locale: unknown, key: string): unknown {
 
 describe('screen copy comes from the catalogue', () => {
   it('defines the placeholder copy for every placeholder screen', () => {
-    for (const screen of [
-      'dashboard',
-      'requests',
-      'workOrders',
-      'properties',
-      'assets',
-      'settings',
-    ]) {
+    // Only the screens that still are placeholders. The others are real screens
+    // now, and their placeholder copy was removed along with the placeholder.
+    for (const screen of ['dashboard', 'settings']) {
       for (const field of ['description', 'body']) {
         const key = `placeholder.${screen}.${field}`;
         expect(lookup(ar, key), `ar:${key}`).toEqual(expect.any(String));

@@ -82,10 +82,14 @@ export const updateAssetRequestSchema = z
 /**
  * One row of an asset's maintenance history.
  *
- * The shape is fixed now and filled in P5: the request module owns the rows, and
- * returning an ad-hoc object from a stub would mean changing the contract when
- * requests land. Until then `GET /assets/:id` answers an empty array, which is
- * true — nothing has been linked to an asset yet.
+ * A deliberately thin row: enough to say "this lift was looked at in March and the
+ * job was closed", not enough to be the request itself. Anyone who needs the request
+ * follows `requestId`; duplicating its fields here would give two copies of a status
+ * that can disagree.
+ *
+ * `status` stays a free string rather than the request status enum so an old row
+ * still parses after the lifecycle gains a status (P6 already added one path); the
+ * client renders what the server stored.
  */
 export const assetHistoryEntrySchema = z.object({
   requestId: z.string().uuid(),

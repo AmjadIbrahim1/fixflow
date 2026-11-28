@@ -1,0 +1,1 @@
+CREATE INDEX "maintenance_requests_tenant_asset_created_idx" ON "maintenance_requests" USING btree ("tenant_id","asset_id","created_at");

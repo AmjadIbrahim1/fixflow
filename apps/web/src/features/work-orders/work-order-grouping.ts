@@ -23,7 +23,7 @@ export type WorkOrderGroup = Record<WorkOrderGroupKey, WorkOrderSummary[]>;
 
 const OPEN_STATUSES: readonly WorkOrderStatus[] = ['assigned', 'in_progress', 'waiting_parts'];
 
-export function isOpen(status: WorkOrderStatus): boolean {
+function isOpen(status: WorkOrderStatus): boolean {
   return OPEN_STATUSES.includes(status);
 }
 

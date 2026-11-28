@@ -1,4 +1,12 @@
-import { assets, buildings, units, withTenant, type Database, type Transaction } from '@fixflow/db';
+import {
+  assets,
+  buildings,
+  maintenanceRequests,
+  units,
+  withTenant,
+  type Database,
+  type Transaction,
+} from '@fixflow/db';
 import { AppError, can } from '@fixflow/shared';
 import { and, desc, eq, ilike, isNull, or, sql } from 'drizzle-orm';
 
@@ -33,6 +41,9 @@ import type { SQL } from 'drizzle-orm';
 export interface AssetServiceOptions {
   db: Database;
 }
+
+/** How many past requests an asset page shows before sending the reader to the request list. */
+const HISTORY_LIMIT = 20;
 
 export class AssetService {
   private readonly db: Database;
@@ -117,15 +128,45 @@ export class AssetService {
   /**
    * One asset and its maintenance history.
    *
-   * `history` is empty today because `maintenance_requests` arrives in P5. The
-   * field is in the contract now so the client can render "no history yet" rather
-   * than the field appearing later and breaking every consumer.
+   * The history is the newest `HISTORY_LIMIT` requests filed against this asset,
+   * all statuses included: a cancelled request is still part of what happened to the
+   * lift, and hiding it would make the record agree with the queue rather than with
+   * reality (edgeCases E37). The avatar of this list is "why does this keep breaking",
+   * so it is deliberately bounded — the full record is the request list filtered by
+   * `assetId`, which pages.
    */
   async getAsset(scope: TenantScope, assetId: string): Promise<AssetDetailResponse> {
-    const asset = await withTenant(this.db, scope.tenantId, (tx) =>
-      requireAsset(tx, scope.tenantId, assetId),
-    );
-    return { asset: mapAsset(asset), history: [] };
+    const rows = await withTenant(this.db, scope.tenantId, async (tx) => {
+      const asset = await requireAsset(tx, scope.tenantId, assetId);
+      const history = await tx
+        .select({
+          requestId: maintenanceRequests.id,
+          title: maintenanceRequests.title,
+          status: maintenanceRequests.status,
+          createdAt: maintenanceRequests.createdAt,
+        })
+        .from(maintenanceRequests)
+        .where(
+          and(
+            eq(maintenanceRequests.tenantId, scope.tenantId),
+            eq(maintenanceRequests.assetId, assetId),
+          ),
+        )
+        .orderBy(desc(maintenanceRequests.createdAt), desc(maintenanceRequests.id))
+        .limit(HISTORY_LIMIT);
+
+      return { asset: mapAsset(asset), history };
+    });
+
+    return {
+      asset: rows.asset,
+      history: rows.history.map((entry) => ({
+        requestId: entry.requestId,
+        title: entry.title,
+        status: entry.status,
+        createdAt: entry.createdAt.toISOString(),
+      })),
+    };
   }
 
   async updateAsset(

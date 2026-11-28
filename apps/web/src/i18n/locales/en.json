@@ -51,22 +51,6 @@
       "description": "Open requests by status, overdue SLA count, critical work, and per-technician workload.",
       "body": "Open requests by status, overdue SLA count, critical work, and per-technician workload will appear here."
     },
-    "requests": {
-      "description": "Search, filters, status and priority, plus a table and a Kanban board over the same query.",
-      "body": "Search, filters, status and priority, plus a table and a Kanban board built on one query."
-    },
-    "workOrders": {
-      "description": "Assignment to a lead and helpers, a task checklist, work logs with time and evidence, and status transitions.",
-      "body": "Assignment to a lead and helpers, a task checklist, work logs with time and evidence, and status transitions."
-    },
-    "properties": {
-      "description": "Properties, buildings, and units, with the residents linked to each unit.",
-      "body": "A property → building → unit hierarchy, unit members, and soft delete with restore."
-    },
-    "assets": {
-      "description": "Equipment tied to a unit or property, with its maintenance history.",
-      "body": "Asset records, retirement that keeps history but hides the asset from new requests, and linked request history."
-    },
     "settings": {
       "description": "Organization details, members, roles, and SLA policies.",
       "body": "Membership approvals, a role editor with explicit deny, and SLA policy versions."
@@ -254,9 +238,34 @@
     }
   },
   "assets": {
+    "description": "Equipment tied to a property or unit, with the maintenance history filed against it.",
+    "new": "New asset",
+    "empty": "No assets yet",
+    "emptyHint": "Add the equipment you maintain so requests can point at it.",
+    "loadMore": "Load more",
+    "actions": "Actions",
+    "searchPlaceholder": "Search by name, serial, or category",
+    "anyStatus": "Any status",
+    "retireLabel": "Retire {{name}}",
+    "retired": "Retired {{name}}",
+    "created": "Created {{name}}",
     "status": {
+      "label": "Status",
       "active": "In service",
       "retired": "Retired"
+    },
+    "form": {
+      "name": "Name",
+      "category": "Category",
+      "categoryHint": "A short type such as HVAC, Elevator, or Plumbing.",
+      "property": "Property",
+      "propertyPlaceholder": "Choose a property",
+      "serial": "Serial number",
+      "serialHint": "Must be unique inside the organization when given.",
+      "createHint": "Name, category, and property are required. The asset starts in service.",
+      "nameRequired": "A name is required.",
+      "categoryRequired": "A category is required.",
+      "propertyRequired": "Choose the property this asset belongs to."
     }
   },
   "workOrders": {
@@ -305,9 +314,6 @@
       "waiting_parts": "Waiting for parts",
       "completed": "Complete",
       "noPermission": "Your role cannot change a work order."
-    },
-    "sla": {
-      "pending": "SLA deadline tracking arrives with the SLA engine (P7)."
     }
   },
   "requests": {

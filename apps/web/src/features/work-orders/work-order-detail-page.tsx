@@ -346,12 +346,6 @@ export default function WorkOrderDetailPage() {
               {t('workOrders.actions.noPermission')}
             </p>
           ) : null}
-
-          {/* P7 owns the SLA instance; the slot is here so the screen does not move
-              when it arrives, and it says so instead of showing a plausible lie. */}
-          <p className="rounded-md bg-[var(--color-surface-raised)] px-3 py-2 text-xs text-[var(--color-ink-subtle)]">
-            {t('workOrders.sla.pending')}
-          </p>
         </CardContent>
       </Card>
     </Page>

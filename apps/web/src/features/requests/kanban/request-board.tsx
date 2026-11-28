@@ -38,7 +38,7 @@ import { formatDate } from '@/lib/format';
  * `cancelled` are dead ends, so they are not columns anybody drags into. They stay
  * visible in the table and on every detail page.
  */
-export const BOARD_COLUMNS: readonly RequestStatus[] = [
+const BOARD_COLUMNS: readonly RequestStatus[] = [
   'pending',
   'assigned',
   'in_progress',

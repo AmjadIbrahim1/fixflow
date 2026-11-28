@@ -169,6 +169,16 @@ export const maintenanceRequests = pgTable(
       table.createdAt,
     ),
     index('maintenance_requests_tenant_requester_idx').on(table.tenantId, table.requesterMemberId),
+    /**
+     * The asset history (P4-T3's `GET /assets/:id`) reads the newest requests for
+     * one asset. Without this the query is a sequential scan of the tenant's whole
+     * request table every time someone opens an asset.
+     */
+    index('maintenance_requests_tenant_asset_created_idx').on(
+      table.tenantId,
+      table.assetId,
+      table.createdAt,
+    ),
   ],
 );
 

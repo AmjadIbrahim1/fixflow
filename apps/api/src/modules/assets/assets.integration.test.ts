@@ -10,6 +10,9 @@ import { InMemoryEmailQueue } from '../../lib/email-queue.js';
 import { AuthService } from '../auth/service.js';
 import { SessionCookie } from '../auth/session-cookie.js';
 import { SessionStore } from '../auth/session-store.js';
+import { ActivityService } from '../maintenance/activity.js';
+import { CommentService } from '../maintenance/comments.js';
+import { MaintenanceService } from '../maintenance/service.js';
 import { MembershipService } from '../memberships/service.js';
 import { OrganizationService } from '../organizations/service.js';
 import { PropertyService } from '../properties/service.js';
@@ -28,9 +31,9 @@ import { AssetService } from './service.js';
  *  - **Retiring is not deleting.** A retired asset must vanish from the picker
  *    used to open new work and stay visible on everything it is attached to
  *    (edgeCases E37).
- *  - **The history is a documented stub.** P5 owns requests, so the field exists
- *    and is empty — an absence that says so is better than a field that appears
- *    later and breaks every client.
+ *  - **The history is the asset's own requests, and only its own.** A lift's page
+ *    must show every job filed against the lift — cancelled ones included — and
+ *    must not borrow a job that was filed against the pump beside it.
  */
 const APP_ORIGIN = 'https://app.fixflow.test';
 
@@ -68,6 +71,11 @@ describe('assets', () => {
         memberships,
         properties: new PropertyService({ db: tdb.db }),
         assets: new AssetService({ db: tdb.db }),
+        // The history is built from rows the request module writes, so this suite
+        // mounts that module and files real requests rather than inserting rows.
+        maintenance: new MaintenanceService({ db: tdb.db }),
+        comments: new CommentService({ db: tdb.db }),
+        activity: new ActivityService({ db: tdb.db }),
         sessionCookie: new SessionCookie({
           name: 'ff_session',
           secret: 'test-session-secret-at-least-32-characters',
@@ -220,18 +228,57 @@ describe('assets', () => {
     expect(second.body.error.code).toBe('ILLEGAL_TRANSITION');
   });
 
-  it('returns an empty, documented history until requests exist', async () => {
+  it("lists the requests filed against the asset, newest first, and nobody else's", async () => {
     const f = await fixture();
-    const created = await f.admin
+    const lift = await f.admin
+      .post(`/api/v1/organizations/${f.organizationId}/assets`)
+      .send({ propertyId: f.propertyId, category: 'Elevator', name: 'Lift 1' });
+    const pump = await f.admin
       .post(`/api/v1/organizations/${f.organizationId}/assets`)
       .send({ propertyId: f.propertyId, unitId: f.unitId, category: 'Plumbing', name: 'Pump' });
 
-    const detail = await f.admin.get(
-      `/api/v1/organizations/${f.organizationId}/assets/${created.body.id}`,
+    // Filed by a resident, through the real create route: the history is built from
+    // rows the request module wrote, not from rows this test inserted by hand.
+    const { agent: resident } = await flow.addResident(
+      f.admin,
+      f.organizationId,
+      'assets-resident@example.test',
     );
+    const file = (assetId: string, title: string, description: string) =>
+      resident
+        .post(`/api/v1/organizations/${f.organizationId}/maintenance-requests`)
+        .send({ propertyId: f.propertyId, unitId: f.unitId, assetId, title, description });
+
+    const older = await file(
+      lift.body.id,
+      'Lift stuck between floors',
+      'Stopped on the third floor with two people inside.',
+    );
+    expect(older.status).toBe(201);
+
+    const newer = await file(lift.body.id, 'Lift door squeaks', 'Loud squeal on the way up.');
+    expect(newer.status).toBe(201);
+
+    // A job on the pump shares the property, the tenant, the unit, and the
+    // requester. Only the asset id separates them, which is the filter under test.
+    expect((await file(pump.body.id, 'Pump leaking', 'Water under the pump housing.')).status).toBe(
+      201,
+    );
+
+    const detail = await f.admin.get(
+      `/api/v1/organizations/${f.organizationId}/assets/${lift.body.id}`,
+    );
+
     expect(detail.status).toBe(200);
-    expect(detail.body.asset.id).toBe(created.body.id);
-    expect(detail.body.history).toEqual([]);
+    expect(detail.body.asset.id).toBe(lift.body.id);
+    expect(detail.body.history.map((entry: { title: string }) => entry.title)).toEqual([
+      'Lift door squeaks',
+      'Lift stuck between floors',
+    ]);
+    expect(detail.body.history[0]).toMatchObject({
+      requestId: newer.body.request.id,
+      status: 'pending',
+    });
   });
 
   it('rejects a duplicate serial with the field named', async () => {
