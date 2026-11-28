@@ -7,6 +7,7 @@ import {
   relatedRequestRequestSchema,
   requestListQuerySchema,
   updateRequestRequestSchema,
+  updateRequestStatusRequestSchema,
 } from '@fixflow/contracts';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -91,6 +92,25 @@ export function createMaintenanceRouter(
       const requestId = parseParam(uuidParam, req.params['requestId']);
       const input = parseBody(updateRequestRequestSchema, req.body);
       res.status(200).json(await service.update(getTenantScope(req), requestId, input));
+    }),
+  );
+
+  /**
+   * The generic status door (P6-T6).
+   *
+   * Guarded by `request.assign` because this is the dispatcher's move: a board
+   * drag says "this work is now assigned / in progress / resolved". A resident's
+   * own moves stay on `cancel` and `reopen`, which is also why the contract omits
+   * `cancelled` here.
+   */
+  router.post(
+    '/maintenance-requests/:requestId/status',
+    tenantGuard,
+    requirePermission('request.assign'),
+    asyncHandler(async (req, res) => {
+      const requestId = parseParam(uuidParam, req.params['requestId']);
+      const input = parseBody(updateRequestStatusRequestSchema, req.body);
+      res.status(200).json(await service.setStatus(getTenantScope(req), requestId, input));
     }),
   );
 

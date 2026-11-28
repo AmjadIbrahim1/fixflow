@@ -366,4 +366,58 @@ describe('maintenance requests', () => {
     );
     expect(peek.status).toBe(404);
   });
+
+  it('moves a request along the status table, and refuses the moves the table lacks', async () => {
+    const f = await tenantWithUnit();
+    const created = await f.resident
+      .post(`/api/v1/organizations/${f.organizationId}/maintenance-requests`)
+      .send(createRequestBody(f));
+    const requestId = created.body.request.id as string;
+    const statusUrl = `/api/v1/organizations/${f.organizationId}/maintenance-requests/${requestId}/status`;
+
+    // A dispatcher triages: pending → assigned is an edge in the machine.
+    const assigned = await f.admin.post(statusUrl).send({ status: 'assigned', version: 1 });
+    expect(assigned.status).toBe(200);
+    expect(assigned.body.request.status).toBe('assigned');
+    expect(assigned.body.request.version).toBe(2);
+
+    // pending → resolved is not an edge: the work has not happened, so the jump is
+    // refused rather than silently producing a "resolved" request.
+    const jump = await f.admin.post(statusUrl).send({ status: 'resolved', version: 2 });
+    expect(jump.status).toBe(409);
+    expect(jump.body.error.code).toBe('ILLEGAL_TRANSITION');
+
+    // Two dispatchers, one row: the stale version loses and names the current one.
+    const stale = await f.admin.post(statusUrl).send({ status: 'in_progress', version: 1 });
+    expect(stale.status).toBe(409);
+    expect(stale.body.error.code).toBe('STALE_VERSION');
+
+    // The move is on the timeline, not only in the row.
+    const activity = await f.admin.get(
+      `/api/v1/organizations/${f.organizationId}/maintenance-requests/${requestId}/activity`,
+    );
+    expect(activity.status).toBe(200);
+    expect(
+      activity.body.data.some(
+        (event: { type: string; data: { to?: string } }) =>
+          event.type === 'status_changed' && event.data.to === 'assigned',
+      ),
+    ).toBe(true);
+  });
+
+  it('refuses a status move from a caller without dispatch authority', async () => {
+    const f = await tenantWithUnit();
+    const created = await f.resident
+      .post(`/api/v1/organizations/${f.organizationId}/maintenance-requests`)
+      .send(createRequestBody(f));
+    const requestId = created.body.request.id as string;
+
+    // A resident files requests; deciding that work is assigned is dispatch.
+    const refused = await f.resident
+      .post(`/api/v1/organizations/${f.organizationId}/maintenance-requests/${requestId}/status`)
+      .send({ status: 'assigned', version: 1 });
+
+    expect(refused.status).toBe(403);
+    expect(refused.body.error.code).toBe('FORBIDDEN');
+  });
 });

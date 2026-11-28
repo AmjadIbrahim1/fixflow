@@ -133,6 +133,44 @@ export const relatedRequestRequestSchema = z
   })
   .strict();
 
+/**
+ * The statuses a client may ask for by name (P6-T6).
+ *
+ * Two omissions, each for its own reason:
+ *
+ *  - **`cancelled`** has a fixed vocabulary of reasons and its own route
+ *    (`POST /:id/cancel`); accepting it here would let a caller bypass the list
+ *    that makes cancellations countable (Q24).
+ *  - **leaving `closed`** is `reopen`, which owns the seven-day window. Allowing it
+ *    through this route would be a second door to the same decision, and the
+ *    window would be the thing that gets skipped.
+ */
+export const requestStatusTargetSchema = z.enum([
+  'pending',
+  'assigned',
+  'in_progress',
+  'waiting_parts',
+  'resolved',
+  'closed',
+  'rejected',
+]);
+
+/**
+ * One move along the status table.
+ *
+ * The machine still decides whether the move exists for this actor, and whether it
+ * needs a reason (`REOPEN`-style edges do). `version` is required because this is a
+ * write from a board that may have been rendered minutes ago: the second dispatcher
+ * to drag a card loses with `409 STALE_VERSION` instead of overwriting the first.
+ */
+export const updateRequestStatusRequestSchema = z
+  .object({
+    status: requestStatusTargetSchema,
+    reason: z.string().trim().min(1).max(500).optional(),
+    version: z.number().int().min(1),
+  })
+  .strict();
+
 export type RequestSummary = z.infer<typeof requestSummarySchema>;
 export type RequestDetailResponse = z.infer<typeof requestDetailResponseSchema>;
 export type RequestListQuery = z.infer<typeof requestListQuerySchema>;
@@ -141,6 +179,8 @@ export type CreateRequestRequest = z.infer<typeof createRequestRequestSchema>;
 export type UpdateRequestRequest = z.infer<typeof updateRequestRequestSchema>;
 export type CancelRequestRequest = z.infer<typeof cancelRequestRequestSchema>;
 export type ReopenRequestRequest = z.infer<typeof reopenRequestRequestSchema>;
+export type RequestStatusTarget = z.infer<typeof requestStatusTargetSchema>;
+export type UpdateRequestStatusRequest = z.infer<typeof updateRequestStatusRequestSchema>;
 export type RelatedRequestRequest = z.infer<typeof relatedRequestRequestSchema>;
 
 /**

@@ -330,6 +330,21 @@
     "emergencyBadge": "Emergency",
     "reopenedTimes": "Reopened {{count}} time(s)",
     "reasonLabel": "Reason",
+    "view": {
+      "label": "View",
+      "table": "Table",
+      "board": "Board"
+    },
+    "board": {
+      "empty": "Nothing in this queue",
+      "columnEmpty": "Nothing here",
+      "count": "{{count}} requests",
+      "move": "Move {{code}} to another status",
+      "dragHandle": "Drag {{code}}",
+      "capped": "Showing the newest {{count}} requests.",
+      "errorIllegal": "That move is not allowed from this status.",
+      "errorStale": "Somebody else changed this request. The board has been refreshed."
+    },
     "commentTab": {
       "public": "Visible to the resident",
       "internal": "Internal notes"

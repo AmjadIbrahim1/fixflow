@@ -165,6 +165,7 @@ describe('OpenAPI document', () => {
     ['/api/v1/organizations/{organizationId}/maintenance-requests', 'post'],
     ['/api/v1/organizations/{organizationId}/maintenance-requests/{requestId}', 'get'],
     ['/api/v1/organizations/{organizationId}/maintenance-requests/{requestId}', 'patch'],
+    ['/api/v1/organizations/{organizationId}/maintenance-requests/{requestId}/status', 'post'],
     ['/api/v1/organizations/{organizationId}/maintenance-requests/{requestId}/cancel', 'post'],
     ['/api/v1/organizations/{organizationId}/maintenance-requests/{requestId}/reopen', 'post'],
     ['/api/v1/organizations/{organizationId}/maintenance-requests/{requestId}/related', 'post'],

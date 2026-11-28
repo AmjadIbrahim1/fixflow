@@ -38,6 +38,7 @@ import type {
   RequestListResponse,
   RequestSummary,
   UpdateRequestRequest,
+  UpdateRequestStatusRequest,
 } from '@fixflow/contracts';
 import type { SQL } from 'drizzle-orm';
 
@@ -321,6 +322,69 @@ export class MaintenanceService {
         .where(eq(maintenanceRequests.id, requestId));
 
       await recordEvent(tx, scope, requestId, 'updated', { changes });
+      return loadDetail(tx, scope, requestId);
+    });
+  }
+
+  /**
+   * Applies one legal move from the status table (P6-T6).
+   *
+   * The Kanban board needs a door for "put this request in the state I dragged it
+   * to". Until now only `cancel` and `reopen` could change a status, and both are
+   * decisions with their own rules; this route is the generic one, and it adds
+   * nothing the machine does not already allow:
+   *
+   *  - the edge must exist **for this actor** (`assertTransition`),
+   *  - a reason is required where the table says so,
+   *  - a stale `version` loses with `409 STALE_VERSION`,
+   *  - **a closed request is out of scope**: coming back from `closed` is `reopen`,
+   *    which owns the seven-day window. A second door would be how the window gets
+   *    bypassed.
+   */
+  async setStatus(
+    scope: TenantScope,
+    requestId: string,
+    input: UpdateRequestStatusRequest,
+  ): Promise<RequestDetailResponse> {
+    return withTenant(this.db, scope.tenantId, async (tx) => {
+      const existing = await loadVisibleRequest(tx, scope, requestId);
+
+      if (existing.status === 'closed') {
+        throw new AppError('ILLEGAL_TRANSITION', 409, 'الطلب مغلق: استخدم إعادة الفتح.', [
+          {
+            path: 'status',
+            message: 'reopening a closed request goes through the reopen operation',
+          },
+        ]);
+      }
+
+      if (input.version !== existing.version) {
+        throw new AppError('STALE_VERSION', 409, 'تم تعديل الطلب من مستخدم آخر. أعد التحميل.', [
+          { path: 'version', message: `expected ${existing.version}, received ${input.version}` },
+        ]);
+      }
+
+      const options = input.reason !== undefined ? { reason: input.reason } : {};
+      assertTransition(existing.status as RequestStatus, input.status, actorOf(scope), options);
+
+      const now = new Date();
+      await tx
+        .update(maintenanceRequests)
+        .set({
+          status: input.status,
+          ...(input.status === 'resolved' ? { resolvedAt: now } : {}),
+          ...(input.status === 'closed' ? { closedAt: now } : {}),
+          version: existing.version + 1,
+          updatedAt: now,
+        })
+        .where(eq(maintenanceRequests.id, requestId));
+
+      await recordEvent(tx, scope, requestId, 'status_changed', {
+        from: existing.status,
+        to: input.status,
+        ...(input.reason !== undefined ? { reason: input.reason } : {}),
+      });
+
       return loadDetail(tx, scope, requestId);
     });
   }

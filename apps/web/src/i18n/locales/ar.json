@@ -330,6 +330,21 @@
     "emergencyBadge": "طارئ",
     "reopenedTimes": "أُعيد فتحه {{count}} مرة",
     "reasonLabel": "السبب",
+    "view": {
+      "label": "طريقة العرض",
+      "table": "جدول",
+      "board": "لوحة"
+    },
+    "board": {
+      "empty": "لا يوجد شيء في هذا الطابور",
+      "columnEmpty": "لا توجد عناصر",
+      "count": "{{count}} طلب",
+      "move": "نقل {{code}} إلى حالة أخرى",
+      "dragHandle": "اسحب {{code}}",
+      "capped": "يتم عرض أحدث {{count}} طلب.",
+      "errorIllegal": "هذا النقل غير مسموح من الحالة الحالية.",
+      "errorStale": "قام شخص آخر بتعديل الطلب، وتم تحديث اللوحة."
+    },
     "commentTab": {
       "public": "مرئية للمقيم",
       "internal": "ملاحظات داخلية"

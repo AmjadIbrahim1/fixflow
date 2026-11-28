@@ -1,6 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { requestsApi, type RequestListQuery } from './requests-api';
+import {
+  requestsApi,
+  type RequestListQuery,
+  type RequestListResponse,
+  type RequestStatusTarget,
+} from './requests-api';
 
 /**
  * Query keys and hooks for requests.
@@ -63,6 +68,55 @@ export function useRequestMutations(organizationId: string | undefined) {
   const org = organizationId as string;
   const invalidate = () => queryClient.invalidateQueries({ queryKey: requestKeys.all });
 
+  /**
+   * The board's move (P6-T6).
+   *
+   * Applied to the cache **before** the server answers, because a card that waits
+   * for a round trip before moving feels broken under the hand. A refusal rolls
+   * every list back to the snapshot taken here — a half-reverted board would be
+   * worse than one that never moved — and the caller reports why.
+   */
+  const moveRequest = useMutation({
+    mutationFn: (variables: { requestId: string; status: RequestStatusTarget; version: number }) =>
+      requestsApi.setStatus(org, variables.requestId, {
+        status: variables.status,
+        version: variables.version,
+      }),
+    onMutate: async (variables) => {
+      await queryClient.cancelQueries({ queryKey: requestKeys.all });
+
+      const previous = queryClient.getQueriesData<RequestListResponse>({
+        queryKey: ['requests', org, 'list'],
+      });
+
+      queryClient.setQueriesData<RequestListResponse>(
+        { queryKey: ['requests', org, 'list'] },
+        (data) =>
+          data === undefined
+            ? data
+            : {
+                ...data,
+                data: data.data.map((row) =>
+                  row.id === variables.requestId ? { ...row, status: variables.status } : row,
+                ),
+              },
+      );
+
+      return { previous };
+    },
+    onError: (_error, _variables, context) => {
+      for (const [key, data] of context?.previous ?? []) {
+        queryClient.setQueryData(key, data);
+      }
+    },
+    // Deliberately not `onSettled: invalidate`. Returning the invalidation promise
+    // makes the mutation wait for a refetch before its caller's `onError` runs, so a
+    // slow network would delay the message explaining why the card moved back.
+    onSettled: () => {
+      void invalidate();
+    },
+  });
+
   const createRequest = useMutation({
     mutationFn: (input: Parameters<typeof requestsApi.create>[1]) => requestsApi.create(org, input),
     onSuccess: invalidate,
@@ -106,5 +160,5 @@ export function useRequestMutations(organizationId: string | undefined) {
     onSuccess: invalidate,
   });
 
-  return { createRequest, addComment, cancelRequest, reopenRequest, attachImage };
+  return { createRequest, addComment, cancelRequest, reopenRequest, attachImage, moveRequest };
 }

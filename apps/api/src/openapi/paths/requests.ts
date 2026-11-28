@@ -16,6 +16,7 @@ import {
   requestStatusSchema,
   requestSummarySchema,
   updateRequestRequestSchema,
+  updateRequestStatusRequestSchema,
 } from '@fixflow/contracts';
 import { z } from 'zod';
 
@@ -33,6 +34,9 @@ const UpdateRequestRequest = updateRequestRequestSchema.openapi('UpdateRequestRe
 const CancelRequestRequest = cancelRequestRequestSchema.openapi('CancelRequestRequest');
 const ReopenRequestRequest = reopenRequestRequestSchema.openapi('ReopenRequestRequest');
 const RelatedRequestRequest = relatedRequestRequestSchema.openapi('RelatedRequestRequest');
+const UpdateRequestStatusRequest = updateRequestStatusRequestSchema.openapi(
+  'UpdateRequestStatusRequest',
+);
 const RequestStatus = requestStatusSchema.openapi('RequestStatus');
 const RequestPriority = requestPrioritySchema.openapi('RequestPriority');
 const RequestComment = requestCommentSchema.openapi('RequestComment');
@@ -204,6 +208,33 @@ export function registerRequestPaths(): void {
       403: GuardError,
       404: NotFound,
       409: errorResponse('`ILLEGAL_TRANSITION` (not closed) or `REOPEN_WINDOW_EXPIRED`.'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/organizations/{organizationId}/maintenance-requests/{requestId}/status',
+    tags: ['Requests'],
+    summary: 'Move a request along the status table',
+    description:
+      'Requires `request.assign`: deciding that work is dispatch. The **status machine** decides whether the move exists for this actor, so `pending → resolved` answers `409 ILLEGAL_TRANSITION` while `pending → assigned` succeeds. `version` is required — the second dispatcher to drag a card loses with `409 STALE_VERSION` instead of overwriting the first. Two moves are deliberately not accepted here: `cancelled` (its own route validates the fixed reason vocabulary) and anything leaving `closed` (that is `reopen`, which owns the seven-day window).',
+    security: [{ sessionCookie: [] }],
+    request: {
+      params: RequestPathParams,
+      body: { content: { 'application/json': { schema: UpdateRequestStatusRequest } } },
+    },
+    responses: {
+      200: {
+        description: 'The request, in its new state.',
+        content: { 'application/json': { schema: RequestDetailResponse } },
+      },
+      400: ValidationError,
+      401: NoSession,
+      403: GuardError,
+      404: NotFound,
+      409: errorResponse(
+        '`ILLEGAL_TRANSITION` (the move does not exist for this actor, or the request is closed) or `STALE_VERSION`.',
+      ),
     },
   });
 

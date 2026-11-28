@@ -21,6 +21,14 @@ export type RequestStatus =
 
 export type RequestPriority = 'low' | 'medium' | 'high' | 'critical';
 
+/**
+ * The statuses a client may ask for by name (P6-T6).
+ *
+ * `cancelled` is absent: cancellation has a fixed vocabulary of reasons and its
+ * own route, so the board cannot be the way around it.
+ */
+export type RequestStatusTarget = Exclude<RequestStatus, 'cancelled'>;
+
 export interface RequestSummary {
   id: string;
   code: string;
@@ -159,6 +167,22 @@ export const requestsApi = {
   ) =>
     api.patch<RequestDetailResponse>(
       `/organizations/${organizationId}/maintenance-requests/${requestId}`,
+      { body: input },
+    ),
+
+  /**
+   * One move along the status table.
+   *
+   * `version` travels with it: the board may have been rendered minutes ago, and
+   * the second dispatcher to drag a card must lose rather than overwrite.
+   */
+  setStatus: (
+    organizationId: string,
+    requestId: string,
+    input: { status: RequestStatusTarget; version: number; reason?: string },
+  ) =>
+    api.post<RequestDetailResponse>(
+      `/organizations/${organizationId}/maintenance-requests/${requestId}/status`,
       { body: input },
     ),
 
