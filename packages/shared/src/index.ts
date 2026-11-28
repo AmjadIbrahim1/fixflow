@@ -18,6 +18,8 @@ export type {
   RequestPriority,
   RequestStatus,
 } from './request-status.js';
+export { WORK_ORDER_STATUSES, aggregateRequestStatus } from './work-order-aggregation.js';
+export type { WorkOrderStatus, WorkOrderStatusRow } from './work-order-aggregation.js';
 export type { Locale } from './locale.js';
 export { PERMISSIONS, SYSTEM_ROLES, can, evaluatePermissions } from './permissions.js';
 export type {

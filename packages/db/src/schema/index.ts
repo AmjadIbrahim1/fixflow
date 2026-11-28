@@ -10,3 +10,4 @@ export * from './unit-members.js';
 export * from './assets.js';
 export * from './categories.js';
 export * from './requests.js';
+export * from './work-orders.js';

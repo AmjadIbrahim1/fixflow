@@ -4,6 +4,10 @@ import {
   maintenanceCategories,
   maintenanceRequests,
   memberRoles,
+  workOrderAssignments,
+  workOrderTasks,
+  workLogs,
+  workOrders,
   organizationMembers,
   organizations,
   properties,
@@ -16,6 +20,10 @@ import {
   type Building,
   type MaintenanceCategory,
   type MaintenanceRequest,
+  type WorkLog,
+  type WorkOrder,
+  type WorkOrderAssignment,
+  type WorkOrderTask,
   type MemberRole,
   type Organization,
   type OrganizationMember,
@@ -210,6 +218,51 @@ export async function createRequest(
     })
     .returning();
   if (!row) throw new Error('createRequest: insert returned no row');
+  return row;
+}
+
+export async function createWorkOrder(
+  db: Database,
+  values: Pick<WorkOrder, 'tenantId' | 'requestId'> & Partial<WorkOrder>,
+): Promise<WorkOrder> {
+  const n = nextSequence();
+  const [row] = await db
+    .insert(workOrders)
+    .values({ title: `Work order ${n}`, ...values })
+    .returning();
+  if (!row) throw new Error('createWorkOrder: insert returned no row');
+  return row;
+}
+
+export async function createWorkOrderAssignment(
+  db: Database,
+  values: Pick<WorkOrderAssignment, 'tenantId' | 'workOrderId' | 'memberId'> &
+    Partial<WorkOrderAssignment>,
+): Promise<WorkOrderAssignment> {
+  const [row] = await db.insert(workOrderAssignments).values(values).returning();
+  if (!row) throw new Error('createWorkOrderAssignment: insert returned no row');
+  return row;
+}
+
+export async function createWorkOrderTask(
+  db: Database,
+  values: Pick<WorkOrderTask, 'tenantId' | 'workOrderId' | 'position'> & Partial<WorkOrderTask>,
+): Promise<WorkOrderTask> {
+  const n = nextSequence();
+  const [row] = await db
+    .insert(workOrderTasks)
+    .values({ label: `Task ${n}`, ...values })
+    .returning();
+  if (!row) throw new Error('createWorkOrderTask: insert returned no row');
+  return row;
+}
+
+export async function createWorkLog(
+  db: Database,
+  values: Pick<WorkLog, 'tenantId' | 'workOrderId' | 'authorMemberId' | 'minutes'>,
+): Promise<WorkLog> {
+  const [row] = await db.insert(workLogs).values(values).returning();
+  if (!row) throw new Error('createWorkLog: insert returned no row');
   return row;
 }
 
