@@ -1,8 +1,11 @@
 import {
   activityEvents,
   maintenanceRequests,
+  memberRoles,
   organizationMembers,
   organizations,
+  rolePermissions,
+  roles,
   users,
   withTenant,
   workLogs,
@@ -15,13 +18,18 @@ import {
 import {
   AppError,
   aggregateRequestStatus,
+  evaluatePermissions,
+  type PermissionGrant,
   type PermissionKey,
+  type RoleGrants,
   type WorkOrderStatus,
 } from '@fixflow/shared';
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 
 import { DEFAULT_PAGE_SIZE, decodeCursor, paginate } from '../../lib/cursor.js';
 import { notFound } from '../../lib/tenant-rows.js';
+
+import { pickAutoAssignee, type AutoAssignCandidate } from './auto-assign.js';
 
 import type { TenantScope } from '../../lib/tenant-scope.js';
 import type {
@@ -196,6 +204,12 @@ export class WorkOrderService {
         title: input.title,
         taskCount: input.tasks?.length ?? 0,
       });
+
+      // An org may ask new orders to be staffed immediately (P6-T4). Best-effort:
+      // no candidate is a valid outcome that leaves the order in the queue.
+      if (await autoAssignEnabled(tx, scope.tenantId)) {
+        await autoAssignInTx(tx, scope, order.id, requestId);
+      }
 
       return loadDetail(tx, scope, order.id);
     });
@@ -420,6 +434,34 @@ export class WorkOrderService {
       });
 
       return loadDetail(tx, scope, workOrderId);
+    });
+  }
+
+  /**
+   * Staffs the order with the best eligible technician (P6-T4).
+   *
+   * `assignedTo: null` is a successful answer: it means nobody was eligible, the
+   * order stays in the unassigned queue, and an event records the attempt so P8's
+   * notifications can tell a dispatcher rather than leaving the order silent.
+   */
+  async autoAssign(
+    scope: TenantScope,
+    workOrderId: string,
+  ): Promise<{ workOrder: WorkOrderDetail; assignedTo: string | null }> {
+    requireDispatcher(scope);
+
+    return withTenant(this.db, scope.tenantId, async (tx) => {
+      const existing = await loadVisibleOrder(tx, scope, workOrderId);
+
+      if (existing.status === 'completed' || existing.status === 'cancelled') {
+        throw new AppError('ILLEGAL_TRANSITION', 409, 'لا يمكن إسناد أمر عمل منته.', [
+          { path: 'status', message: `a ${existing.status} work order cannot be assigned` },
+        ]);
+      }
+
+      const assignedTo = await autoAssignInTx(tx, scope, workOrderId, existing.requestId);
+
+      return { workOrder: (await loadDetail(tx, scope, workOrderId)).workOrder, assignedTo };
     });
   }
 
@@ -907,6 +949,166 @@ async function openWorkOrderCount(
     );
 
   return row?.count ?? 0;
+}
+
+/** Whether new work orders should be staffed automatically (P6-T4). */
+async function autoAssignEnabled(tx: Transaction, tenantId: string): Promise<boolean> {
+  const [row] = await tx
+    .select({ settings: organizations.settings })
+    .from(organizations)
+    .where(eq(organizations.id, tenantId));
+
+  const raw = (row?.settings as { autoAssignWorkOrders?: unknown } | undefined)
+    ?.autoAssignWorkOrders;
+  return raw === true;
+}
+
+/**
+ * Picks and records the best eligible technician for an order, inside the
+ * caller's transaction.
+ *
+ * The candidate set is built from four facts the dispatch board already owns:
+ * active membership, availability, the permission that lets someone execute
+ * work, and current workload (with same-property affinity as a tie-break). No
+ * candidate is a valid outcome: the order stays unassigned and an event records
+ * why, which is what P8 turns into a dispatcher notification (edge Q51).
+ */
+async function autoAssignInTx(
+  tx: Transaction,
+  scope: TenantScope,
+  workOrderId: string,
+  requestId: string,
+): Promise<string | null> {
+  const [request] = await tx
+    .select({ propertyId: maintenanceRequests.propertyId })
+    .from(maintenanceRequests)
+    .where(
+      and(eq(maintenanceRequests.tenantId, scope.tenantId), eq(maintenanceRequests.id, requestId)),
+    );
+  if (!request) return null;
+
+  const members = await tx
+    .select({ id: organizationMembers.id, availability: organizationMembers.availability })
+    .from(organizationMembers)
+    .where(
+      and(
+        eq(organizationMembers.tenantId, scope.tenantId),
+        eq(organizationMembers.status, 'active'),
+      ),
+    );
+
+  if (members.length === 0) {
+    await recordEvent(tx, scope, requestId, 'work_order_auto_assign_failed', {
+      workOrderId,
+      reason: 'NO_ACTIVE_MEMBERS',
+    });
+    return null;
+  }
+
+  const grantRows = await tx
+    .select({
+      memberId: memberRoles.memberId,
+      roleId: roles.id,
+      roleKey: roles.systemKey,
+      disabled: roles.isDisabled,
+      permission: rolePermissions.permissionKey,
+      effect: rolePermissions.effect,
+    })
+    .from(memberRoles)
+    .innerJoin(
+      roles,
+      and(eq(roles.id, memberRoles.roleId), eq(roles.tenantId, memberRoles.tenantId)),
+    )
+    .innerJoin(
+      rolePermissions,
+      and(eq(rolePermissions.roleId, roles.id), eq(rolePermissions.tenantId, roles.tenantId)),
+    )
+    .where(eq(memberRoles.tenantId, scope.tenantId));
+
+  const grantsByMember = new Map<string, RoleGrants[]>();
+  for (const row of grantRows) {
+    const held = grantsByMember.get(row.memberId) ?? [];
+    let role = held.find((entry) => entry.roleKey === row.roleId);
+    if (role === undefined) {
+      role = { roleKey: row.roleId, disabled: row.disabled, grants: [] };
+      held.push(role);
+    }
+    (role.grants as PermissionGrant[]).push({
+      permission: row.permission as PermissionKey,
+      effect: row.effect as PermissionGrant['effect'],
+    });
+    grantsByMember.set(row.memberId, held);
+  }
+
+  const workloadRows = await tx
+    .select({
+      memberId: workOrderAssignments.memberId,
+      openOrders: sql<number>`count(*)::int`,
+      samePropertyOrders: sql<number>`(count(*) filter (
+        where ${maintenanceRequests.propertyId} = ${request.propertyId}
+      ))::int`,
+    })
+    .from(workOrderAssignments)
+    .innerJoin(
+      workOrders,
+      and(
+        eq(workOrders.id, workOrderAssignments.workOrderId),
+        eq(workOrders.tenantId, workOrderAssignments.tenantId),
+      ),
+    )
+    .innerJoin(
+      maintenanceRequests,
+      and(
+        eq(maintenanceRequests.id, workOrders.requestId),
+        eq(maintenanceRequests.tenantId, workOrders.tenantId),
+      ),
+    )
+    .where(
+      and(
+        eq(workOrderAssignments.tenantId, scope.tenantId),
+        isNull(workOrderAssignments.unassignedAt),
+        inArray(workOrders.status, OPEN_STATUSES),
+        isNull(workOrders.deletedAt),
+        sql`${workOrders.id} <> ${workOrderId}::uuid`,
+      ),
+    )
+    .groupBy(workOrderAssignments.memberId);
+
+  const workload = new Map(workloadRows.map((row) => [row.memberId, row]));
+  const candidates: AutoAssignCandidate[] = members.map((member) => ({
+    memberId: member.id,
+    availability: member.availability as AutoAssignCandidate['availability'],
+    permissions: evaluatePermissions(grantsByMember.get(member.id) ?? []),
+    openOrders: workload.get(member.id)?.openOrders ?? 0,
+    samePropertyOrders: workload.get(member.id)?.samePropertyOrders ?? 0,
+  }));
+
+  const cap = await maxOpenWorkOrders(tx, scope.tenantId);
+  const picked = pickAutoAssignee(candidates, cap);
+
+  if (picked === null) {
+    await recordEvent(tx, scope, requestId, 'work_order_auto_assign_failed', {
+      workOrderId,
+      reason: 'NO_ELIGIBLE_TECHNICIAN',
+    });
+    return null;
+  }
+
+  const inserted = await tx
+    .insert(workOrderAssignments)
+    .values({ tenantId: scope.tenantId, workOrderId, memberId: picked, role: 'lead' })
+    .onConflictDoNothing()
+    .returning({ id: workOrderAssignments.id });
+
+  if (inserted.length > 0) {
+    await recordEvent(tx, scope, requestId, 'work_order_auto_assigned', {
+      workOrderId,
+      memberId: picked,
+    });
+    await syncRequestStatus(tx, scope, requestId, workOrderId);
+  }
+
+  return picked;
 }
 
 /**

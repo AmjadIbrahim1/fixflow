@@ -1,5 +1,6 @@
 import {
   assignWorkOrderRequestSchema,
+  autoAssignWorkOrderResponseSchema,
   createWorkLogRequestSchema,
   createWorkOrderRequestSchema,
   createWorkOrderTaskRequestSchema,
@@ -22,6 +23,9 @@ import { ErrorEnvelope, registry } from '../registry.js';
 const WorkOrderSummary = workOrderListResponseSchema.shape.data.element;
 const WorkOrderAssignmentResponse = workOrderAssignmentResponseSchema.openapi(
   'WorkOrderAssignmentResponse',
+);
+const AutoAssignWorkOrderResponse = autoAssignWorkOrderResponseSchema.openapi(
+  'AutoAssignWorkOrderResponse',
 );
 const WorkOrderListQuery = workOrderListQuerySchema.openapi('WorkOrderListQuery');
 const WorkOrderListResponse = workOrderListResponseSchema.openapi('WorkOrderListResponse');
@@ -215,6 +219,27 @@ export function registerWorkOrderPaths(): void {
       401: NoSession,
       403: GuardError,
       404: NotFound,
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/organizations/{organizationId}/work-orders/{workOrderId}/auto-assign',
+    tags: ['Work Orders'],
+    summary: 'Staff the order with the best eligible technician',
+    description:
+      'Requires `request.assign`. Eligibility: available, holds `workorder.update_status`, and under the tenant cap. Ranking: least open orders, then same-property affinity, then the lowest member id, so the same board produces the same answer. **No candidate is a successful answer**: the order stays in the unassigned queue and a `work_order_auto_assign_failed` event records why (the dispatcher notification is P8). An org may set `settings.autoAssignWorkOrders` to apply this on creation.',
+    security: [{ sessionCookie: [] }],
+    request: { params: OrderParams },
+    responses: {
+      200: {
+        description: 'The order and who it went to (`null` when nobody was eligible).',
+        content: { 'application/json': { schema: AutoAssignWorkOrderResponse } },
+      },
+      401: NoSession,
+      403: GuardError,
+      404: NotFound,
+      409: errorResponse('`ILLEGAL_TRANSITION`: the order is settled.'),
     },
   });
 

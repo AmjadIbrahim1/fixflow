@@ -202,6 +202,18 @@ export const workOrderAssignmentResponseSchema = z.object({
   warnings: z.array(z.string()),
 });
 
+/**
+ * The result of asking the platform to staff an order (P6-T4).
+ *
+ * `assignedTo: null` is a successful answer: nobody was eligible, the order stays
+ * in the unassigned queue, and the dispatcher sees it there. Treating "no
+ * candidate" as an error would make an empty pool look like a broken button.
+ */
+export const autoAssignWorkOrderResponseSchema = z.object({
+  workOrder: workOrderDetailSchema,
+  assignedTo: z.string().uuid().nullable(),
+});
+
 export type WorkOrderAssignment = z.infer<typeof workOrderAssignmentSchema>;
 export type WorkOrderTask = z.infer<typeof workOrderTaskSchema>;
 export type WorkLog = z.infer<typeof workLogSchema>;
@@ -219,3 +231,4 @@ export type CreateWorkOrderTaskRequest = z.infer<typeof createWorkOrderTaskReque
 export type UpdateWorkOrderTaskRequest = z.infer<typeof updateWorkOrderTaskRequestSchema>;
 export type CreateWorkLogRequest = z.infer<typeof createWorkLogRequestSchema>;
 export type WorkOrderAssignmentResponse = z.infer<typeof workOrderAssignmentResponseSchema>;
+export type AutoAssignWorkOrderResponse = z.infer<typeof autoAssignWorkOrderResponseSchema>;

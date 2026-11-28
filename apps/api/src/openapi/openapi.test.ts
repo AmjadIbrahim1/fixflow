@@ -187,6 +187,7 @@ describe('OpenAPI document', () => {
     ['/api/v1/organizations/{organizationId}/work-orders/{workOrderId}', 'patch'],
     ['/api/v1/organizations/{organizationId}/work-orders/{workOrderId}/assign', 'post'],
     ['/api/v1/organizations/{organizationId}/work-orders/{workOrderId}/unassign', 'post'],
+    ['/api/v1/organizations/{organizationId}/work-orders/{workOrderId}/auto-assign', 'post'],
     ['/api/v1/organizations/{organizationId}/work-orders/{workOrderId}/status', 'post'],
     ['/api/v1/organizations/{organizationId}/work-orders/{workOrderId}/tasks', 'post'],
     ['/api/v1/organizations/{organizationId}/work-orders/{workOrderId}/tasks/{taskId}', 'patch'],
@@ -386,6 +387,7 @@ describe('OpenAPI document', () => {
       'UpdateWorkOrderTaskRequest',
       'CreateWorkLogRequest',
       'WorkOrderAssignmentResponse',
+      'AutoAssignWorkOrderResponse',
     ]) {
       expect(schemas, `${name} is missing from components`).toHaveProperty([name]);
     }

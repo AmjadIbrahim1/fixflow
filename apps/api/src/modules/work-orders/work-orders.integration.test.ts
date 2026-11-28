@@ -374,6 +374,54 @@ describe('work orders', () => {
     expect(invalid.body.error.code).toBe('VALIDATION_ERROR');
   });
 
+  it('auto-assigns to the least-loaded eligible technician, or leaves it unassigned', async () => {
+    const f = await tenantWithRequest();
+
+    // Remove the admin and the second technician from the pool so the answer is
+    // about eligibility, not about id ordering between three people.
+    await tdb.db
+      .update(organizationMembers)
+      .set({ availability: 'unavailable' })
+      .where(eq(organizationMembers.id, f.otherTechnician.membershipId));
+    const adminMembershipId = await flow.getMembershipId(f.admin);
+    await tdb.db
+      .update(organizationMembers)
+      .set({ availability: 'unavailable' })
+      .where(eq(organizationMembers.id, adminMembershipId));
+
+    const first = await createOrder(f);
+    const firstId = first.body.workOrder.id as string;
+
+    const picked = await f.admin.post(
+      `/api/v1/organizations/${f.organizationId}/work-orders/${firstId}/auto-assign`,
+    );
+    expect(picked.status).toBe(200);
+    expect(picked.body.assignedTo).toBe(f.technician.membershipId);
+    expect(picked.body.workOrder.assignments[0].memberId).toBe(f.technician.membershipId);
+
+    // Cap 1: the technician now holds one open order, so the next one has nobody.
+    await tdb.db
+      .update(organizations)
+      .set({ settings: { maxOpenWorkOrdersPerTechnician: 1 } })
+      .where(eq(organizations.id, f.organizationId));
+
+    const second = await createOrder(f, { title: 'Repaint the ceiling' });
+    const secondId = second.body.workOrder.id as string;
+    const noOne = await f.admin.post(
+      `/api/v1/organizations/${f.organizationId}/work-orders/${secondId}/auto-assign`,
+    );
+
+    expect(noOne.status).toBe(200);
+    expect(noOne.body.assignedTo).toBeNull();
+    expect(noOne.body.workOrder.assignments).toHaveLength(0);
+
+    const unassigned = await f.admin.get(
+      `/api/v1/organizations/${f.organizationId}/work-orders?unassigned=true`,
+    );
+    const ids = (unassigned.body.data as { id: string }[]).map((order) => order.id);
+    expect(ids).toEqual([secondId]);
+  });
+
   it('answers 404 for a work order in another tenant', async () => {
     const f = await tenantWithRequest();
     const created = await createOrder(f);

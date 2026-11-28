@@ -128,6 +128,16 @@ export function createWorkOrderRouter(
   );
 
   router.post(
+    '/work-orders/:workOrderId/auto-assign',
+    tenantGuard,
+    requirePermission('request.assign'),
+    asyncHandler(async (req, res) => {
+      const workOrderId = parseParam(uuidParam, req.params['workOrderId']);
+      res.status(200).json(await service.autoAssign(getTenantScope(req), workOrderId));
+    }),
+  );
+
+  router.post(
     '/work-orders/:workOrderId/status',
     tenantGuard,
     requirePermission('workorder.update_status'),
