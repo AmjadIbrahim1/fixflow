@@ -1,0 +1,1004 @@
+import {
+  activityEvents,
+  maintenanceRequests,
+  organizationMembers,
+  organizations,
+  users,
+  withTenant,
+  workLogs,
+  workOrderAssignments,
+  workOrders,
+  workOrderTasks,
+  type Database,
+  type Transaction,
+} from '@fixflow/db';
+import {
+  AppError,
+  aggregateRequestStatus,
+  type PermissionKey,
+  type WorkOrderStatus,
+} from '@fixflow/shared';
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+
+import { DEFAULT_PAGE_SIZE, decodeCursor, paginate } from '../../lib/cursor.js';
+import { notFound } from '../../lib/tenant-rows.js';
+
+import type { TenantScope } from '../../lib/tenant-scope.js';
+import type {
+  AssignWorkOrderRequest,
+  CreateWorkLogRequest,
+  CreateWorkOrderRequest,
+  CreateWorkOrderTaskRequest,
+  UnassignWorkOrderRequest,
+  UpdateWorkOrderRequest,
+  UpdateWorkOrderTaskRequest,
+  WorkOrderAssignment,
+  WorkLog,
+  WorkOrderDetail,
+  WorkOrderDetailResponse,
+  WorkOrderListQuery,
+  WorkOrderListResponse,
+  WorkOrderStatusRequest,
+  WorkOrderSummary,
+  WorkOrderTask,
+} from '@fixflow/contracts';
+import type { SQL } from 'drizzle-orm';
+
+/** Live orders occupy a technician's capacity; settled ones do not. */
+const OPEN_STATUSES: WorkOrderStatus[] = ['assigned', 'in_progress', 'waiting_parts'];
+
+/** Requests that cannot receive new work orders. */
+const FROZEN_REQUEST_STATUSES: ReadonlySet<string> = new Set([
+  'resolved',
+  'closed',
+  'rejected',
+  'cancelled',
+]);
+
+/** How many open orders one technician takes before the cap refuses more (edge Q52). */
+const DEFAULT_MAX_OPEN_WORK_ORDERS = 10;
+
+/**
+ * The work-order lifecycle, as the four edges the product uses.
+ *
+ * `completed` and `cancelled` are terminal: reopening finished work is a new
+ * order, which keeps the time log and the completion timestamp honest. Moving
+ * *back* from `waiting_parts` is the one loop, because a part arriving is the
+ * normal way a pause ends.
+ */
+const WORK_ORDER_TRANSITIONS: Record<WorkOrderStatus, readonly WorkOrderStatus[]> = {
+  assigned: ['in_progress', 'cancelled'],
+  in_progress: ['waiting_parts', 'completed', 'cancelled'],
+  waiting_parts: ['in_progress', 'completed', 'cancelled'],
+  completed: [],
+  cancelled: [],
+};
+
+const orderSelection = {
+  id: workOrders.id,
+  requestId: workOrders.requestId,
+  requestCode: maintenanceRequests.code,
+  requestTitle: maintenanceRequests.title,
+  requestPriority: maintenanceRequests.priority,
+  title: workOrders.title,
+  status: workOrders.status,
+  scheduledAt: workOrders.scheduledAt,
+  startedAt: workOrders.startedAt,
+  completedAt: workOrders.completedAt,
+  version: workOrders.version,
+  createdAt: workOrders.createdAt,
+  updatedAt: workOrders.updatedAt,
+  assignmentCount: sql<number>`(
+    select count(*)::int from work_order_assignments a
+    where a.tenant_id = ${workOrders.tenantId}
+      and a.work_order_id = ${workOrders.id}
+      and a.unassigned_at is null
+  )`,
+  taskCount: sql<number>`(
+    select count(*)::int from work_order_tasks t
+    where t.tenant_id = ${workOrders.tenantId} and t.work_order_id = ${workOrders.id}
+  )`,
+  tasksDone: sql<number>`(
+    select count(*)::int from work_order_tasks t
+    where t.tenant_id = ${workOrders.tenantId} and t.work_order_id = ${workOrders.id} and t.done
+  )`,
+};
+
+interface OrderRow {
+  id: string;
+  requestId: string;
+  requestCode: string;
+  requestTitle: string;
+  requestPriority: string;
+  title: string;
+  status: string;
+  scheduledAt: Date | null;
+  startedAt: Date | null;
+  completedAt: Date | null;
+  version: number;
+  createdAt: Date;
+  updatedAt: Date;
+  assignmentCount: number;
+  taskCount: number;
+  tasksDone: number;
+}
+
+/**
+ * Work orders (P6-T3): the second half of the vertical slice.
+ *
+ * Four rules shape the module:
+ *
+ *  1. **The request's status is derived, never written by a client.** Every
+ *     mutation ends by re-aggregating the live orders (P6-T2) and writes the
+ *     parent only when the derived value actually changed, so "no change" is
+ *     expressible and the timeline does not grow noise.
+ *  2. **Working an order is not the same as dispatching it.** A caller without
+ *     `request.assign` sees only orders they are assigned to, and an unassigned
+ *     order answers `404` rather than `403` — an id must not become an existence
+ *     oracle (edge Q23).
+ *  3. **The capacity cap is a warning policy with one explicit escape.** Over the
+ *     cap answers `409 CAPACITY_EXCEEDED`; a manager who means it sends
+ *     `overrideCapacity: true`. Availability is a warning, not a block (edge
+ *     Q50), because leave changes faster than a dispatch board does.
+ *  4. **Every write leaves a work-order event and, when the request moves, a
+ *     request event.** The timeline is append-only and readable by the requester.
+ *
+ * SLA response recording (edge Q59) is deliberately absent: the SLA engine is
+ * P7, and a timestamp without an instance to attach it to would be a column
+ * pretending to be a feature.
+ */
+export interface WorkOrderServiceOptions {
+  db: Database;
+}
+
+export class WorkOrderService {
+  private readonly db: Database;
+
+  constructor(options: WorkOrderServiceOptions) {
+    this.db = options.db;
+  }
+
+  async create(
+    scope: TenantScope,
+    requestId: string,
+    input: CreateWorkOrderRequest,
+  ): Promise<WorkOrderDetailResponse> {
+    requireDispatcher(scope);
+
+    return withTenant(this.db, scope.tenantId, async (tx) => {
+      const request = await requireOpenRequest(tx, scope.tenantId, requestId);
+
+      const [order] = await tx
+        .insert(workOrders)
+        .values({
+          tenantId: scope.tenantId,
+          requestId,
+          title: input.title,
+          ...(input.scheduledAt !== undefined ? { scheduledAt: new Date(input.scheduledAt) } : {}),
+        })
+        .returning({ id: workOrders.id });
+
+      if (!order) throw new Error('createWorkOrder: insert returned no row');
+
+      if (input.tasks !== undefined && input.tasks.length > 0) {
+        await tx.insert(workOrderTasks).values(
+          input.tasks.map((label, position) => ({
+            tenantId: scope.tenantId,
+            workOrderId: order.id,
+            position,
+            label,
+          })),
+        );
+      }
+
+      await recordEvent(tx, scope, request.id, 'work_order_created', {
+        workOrderId: order.id,
+        title: input.title,
+        taskCount: input.tasks?.length ?? 0,
+      });
+
+      return loadDetail(tx, scope, order.id);
+    });
+  }
+
+  async list(scope: TenantScope, query: WorkOrderListQuery): Promise<WorkOrderListResponse> {
+    const limit = query.limit ?? DEFAULT_PAGE_SIZE;
+    const cursor = query.cursor === undefined ? null : decodeCursor(query.cursor);
+    const dispatcher = canDispatch(scope.permissions);
+
+    if (query.unassigned === true && !dispatcher) {
+      throw new AppError('FORBIDDEN', 403, 'لا تملك الصلاحية اللازمة لهذا الإجراء.');
+    }
+
+    const filters: SQL[] = [isNull(workOrders.deletedAt)];
+
+    if (query.status !== undefined) filters.push(eq(workOrders.status, query.status));
+    if (query.requestId !== undefined) filters.push(eq(workOrders.requestId, query.requestId));
+
+    // The dispatcher sees the board; everybody else sees their own queue. `mine`
+    // only ever narrows, so a technician cannot widen their view with a flag.
+    if (query.mine === true || !dispatcher) {
+      filters.push(
+        sql`exists (
+          select 1 from work_order_assignments a
+          where a.tenant_id = ${workOrders.tenantId}
+            and a.work_order_id = ${workOrders.id}
+            and a.member_id = ${scope.membershipId}
+            and a.unassigned_at is null
+        )`,
+      );
+    }
+    if (query.unassigned === true) {
+      filters.push(
+        sql`not exists (
+          select 1 from work_order_assignments a
+          where a.tenant_id = ${workOrders.tenantId}
+            and a.work_order_id = ${workOrders.id}
+            and a.unassigned_at is null
+        )`,
+      );
+    }
+    if (cursor !== null) {
+      filters.push(
+        sql`(${workOrders.createdAt}, ${workOrders.id}) < (${new Date(cursor.t)}, ${cursor.i}::uuid)`,
+      );
+    }
+
+    const rows = await withTenant(this.db, scope.tenantId, (tx) =>
+      tx
+        .select(orderSelection)
+        .from(workOrders)
+        .innerJoin(
+          maintenanceRequests,
+          and(
+            eq(maintenanceRequests.id, workOrders.requestId),
+            eq(maintenanceRequests.tenantId, workOrders.tenantId),
+          ),
+        )
+        .where(and(eq(workOrders.tenantId, scope.tenantId), ...filters))
+        .orderBy(desc(workOrders.createdAt), desc(workOrders.id))
+        .limit(limit + 1),
+    );
+
+    return paginate(rows, limit, mapOrder);
+  }
+
+  /** The caller's own queue — the screen a technician opens first. */
+  async listMine(
+    scope: TenantScope,
+    query: Omit<WorkOrderListQuery, 'mine'>,
+  ): Promise<WorkOrderListResponse> {
+    return this.list(scope, { ...query, mine: true });
+  }
+
+  async get(scope: TenantScope, workOrderId: string): Promise<WorkOrderDetailResponse> {
+    return withTenant(this.db, scope.tenantId, (tx) => loadDetail(tx, scope, workOrderId));
+  }
+
+  async update(
+    scope: TenantScope,
+    workOrderId: string,
+    input: UpdateWorkOrderRequest,
+  ): Promise<WorkOrderDetailResponse> {
+    requireDispatcher(scope);
+
+    return withTenant(this.db, scope.tenantId, async (tx) => {
+      const existing = await loadVisibleOrder(tx, scope, workOrderId);
+
+      if (input.version !== existing.version) {
+        throw new AppError('STALE_VERSION', 409, 'تم تعديل أمر العمل من مستخدم آخر. أعد التحميل.', [
+          {
+            path: 'version',
+            message: `expected ${existing.version}, received ${input.version}`,
+          },
+        ]);
+      }
+      if (existing.status === 'completed' || existing.status === 'cancelled') {
+        throw new AppError('ILLEGAL_TRANSITION', 409, 'لا يمكن تعديل أمر عمل منته.', [
+          { path: 'status', message: `a ${existing.status} work order cannot be edited` },
+        ]);
+      }
+
+      await tx
+        .update(workOrders)
+        .set({
+          ...(input.title !== undefined ? { title: input.title } : {}),
+          ...(input.scheduledAt !== undefined
+            ? { scheduledAt: input.scheduledAt === null ? null : new Date(input.scheduledAt) }
+            : {}),
+          version: existing.version + 1,
+          updatedAt: new Date(),
+        })
+        .where(eq(workOrders.id, workOrderId));
+
+      await recordEvent(tx, scope, existing.requestId, 'work_order_updated', {
+        workOrderId,
+        changes: {
+          ...(input.title !== undefined ? { title: input.title } : {}),
+          ...(input.scheduledAt !== undefined ? { scheduledAt: input.scheduledAt } : {}),
+        },
+      });
+
+      return loadDetail(tx, scope, workOrderId);
+    });
+  }
+
+  async assign(
+    scope: TenantScope,
+    workOrderId: string,
+    input: AssignWorkOrderRequest,
+  ): Promise<{ workOrder: WorkOrderDetail; warnings: string[] }> {
+    requireDispatcher(scope);
+
+    return withTenant(this.db, scope.tenantId, async (tx) => {
+      const existing = await loadVisibleOrder(tx, scope, workOrderId);
+
+      if (existing.status === 'completed' || existing.status === 'cancelled') {
+        throw new AppError('ILLEGAL_TRANSITION', 409, 'لا يمكن إسناد أمر عمل منته.', [
+          { path: 'status', message: `a ${existing.status} work order cannot be assigned` },
+        ]);
+      }
+
+      const member = await requireAssignableMember(tx, scope.tenantId, input.memberId);
+      const warnings: string[] = [];
+      if (member.availability === 'unavailable') {
+        warnings.push('TECHNICIAN_UNAVAILABLE');
+      }
+
+      if (input.overrideCapacity !== true) {
+        const cap = await maxOpenWorkOrders(tx, scope.tenantId);
+        const open = await openWorkOrderCount(tx, scope.tenantId, input.memberId, workOrderId);
+        if (open >= cap) {
+          throw new AppError(
+            'CAPACITY_EXCEEDED',
+            409,
+            'تجاوز الفني الحد الأقصى لأوامر العمل المفتوحة.',
+            [
+              {
+                path: 'memberId',
+                message: `member already has ${open} open work orders (cap ${cap})`,
+              },
+            ],
+          );
+        }
+      }
+
+      const inserted = await tx
+        .insert(workOrderAssignments)
+        .values({
+          tenantId: scope.tenantId,
+          workOrderId,
+          memberId: input.memberId,
+          role: input.role,
+        })
+        .onConflictDoNothing()
+        .returning({ id: workOrderAssignments.id });
+
+      if (inserted.length > 0) {
+        await recordEvent(tx, scope, existing.requestId, 'work_order_assigned', {
+          workOrderId,
+          memberId: input.memberId,
+          role: input.role,
+        });
+      }
+
+      // A first assignment moves the request from triage to `assigned` (P6-T2).
+      await syncRequestStatus(tx, scope, existing.requestId, workOrderId);
+
+      return { workOrder: (await loadDetail(tx, scope, workOrderId)).workOrder, warnings };
+    });
+  }
+
+  async unassign(
+    scope: TenantScope,
+    workOrderId: string,
+    input: UnassignWorkOrderRequest,
+  ): Promise<WorkOrderDetailResponse> {
+    requireDispatcher(scope);
+
+    return withTenant(this.db, scope.tenantId, async (tx) => {
+      const existing = await loadVisibleOrder(tx, scope, workOrderId);
+
+      const removed = await tx
+        .update(workOrderAssignments)
+        .set({ unassignedAt: new Date() })
+        .where(
+          and(
+            eq(workOrderAssignments.tenantId, scope.tenantId),
+            eq(workOrderAssignments.workOrderId, workOrderId),
+            eq(workOrderAssignments.memberId, input.memberId),
+            isNull(workOrderAssignments.unassignedAt),
+          ),
+        )
+        .returning({ id: workOrderAssignments.id });
+
+      if (removed.length === 0) throw notFound('الإسناد غير موجود.');
+
+      await recordEvent(tx, scope, existing.requestId, 'work_order_unassigned', {
+        workOrderId,
+        memberId: input.memberId,
+      });
+
+      return loadDetail(tx, scope, workOrderId);
+    });
+  }
+
+  async setStatus(
+    scope: TenantScope,
+    workOrderId: string,
+    input: WorkOrderStatusRequest,
+  ): Promise<WorkOrderDetailResponse> {
+    return withTenant(this.db, scope.tenantId, async (tx) => {
+      const existing = await loadVisibleOrder(tx, scope, workOrderId);
+      const from = existing.status as WorkOrderStatus;
+      const to = input.status;
+      const dispatcher = canDispatch(scope.permissions);
+
+      const allowed = WORK_ORDER_TRANSITIONS[from];
+      if (!allowed.includes(to)) {
+        throw new AppError(
+          'ILLEGAL_TRANSITION',
+          409,
+          'لا يمكن تغيير حالة أمر العمل بهذه الطريقة.',
+          [{ path: 'status', message: `transition ${from} → ${to} does not exist` }],
+        );
+      }
+
+      if (to === 'cancelled' && !dispatcher) {
+        throw new AppError('ILLEGAL_TRANSITION', 409, 'إلغاء أمر العمل من صلاحية المدير.', [
+          { path: 'status', message: 'only a dispatcher may cancel a work order' },
+        ]);
+      }
+
+      // A technician must be one of the live assignees; a dispatcher need not be.
+      if (!dispatcher && existing.assignmentCount === 0) {
+        throw notFound('أمر العمل غير موجود.');
+      }
+
+      const now = new Date();
+      const startedAt =
+        to === 'in_progress' && existing.startedAt === null ? now : existing.startedAt;
+
+      await tx
+        .update(workOrders)
+        .set({
+          status: to,
+          ...(startedAt !== null ? { startedAt } : {}),
+          ...(to === 'completed' ? { completedAt: now } : { completedAt: null }),
+          version: existing.version + 1,
+          updatedAt: now,
+        })
+        .where(eq(workOrders.id, workOrderId));
+
+      // Starting the job is a response; assignment alone is not (edge Q59).
+      if (to === 'in_progress') {
+        await tx
+          .update(workOrderAssignments)
+          .set({ respondedAt: now })
+          .where(
+            and(
+              eq(workOrderAssignments.tenantId, scope.tenantId),
+              eq(workOrderAssignments.workOrderId, workOrderId),
+              eq(workOrderAssignments.memberId, scope.membershipId),
+              isNull(workOrderAssignments.unassignedAt),
+            ),
+          );
+      }
+
+      await recordEvent(tx, scope, existing.requestId, 'work_order_status_changed', {
+        workOrderId,
+        from,
+        to,
+        ...(input.note !== undefined ? { note: input.note } : {}),
+      });
+
+      await syncRequestStatus(tx, scope, existing.requestId, workOrderId);
+
+      return loadDetail(tx, scope, workOrderId);
+    });
+  }
+
+  async addTask(
+    scope: TenantScope,
+    workOrderId: string,
+    input: CreateWorkOrderTaskRequest,
+  ): Promise<WorkOrderDetailResponse> {
+    return withTenant(this.db, scope.tenantId, async (tx) => {
+      const existing = await loadVisibleOrder(tx, scope, workOrderId);
+
+      let position = input.position;
+      if (position === undefined) {
+        const [last] = await tx
+          .select({ max: sql<number | null>`max(${workOrderTasks.position})` })
+          .from(workOrderTasks)
+          .where(
+            and(
+              eq(workOrderTasks.tenantId, scope.tenantId),
+              eq(workOrderTasks.workOrderId, workOrderId),
+            ),
+          );
+        position = (last?.max ?? -1) + 1;
+      }
+
+      await tx.insert(workOrderTasks).values({
+        tenantId: scope.tenantId,
+        workOrderId,
+        position,
+        label: input.label,
+      });
+
+      await recordEvent(tx, scope, existing.requestId, 'work_order_task_added', {
+        workOrderId,
+        label: input.label,
+      });
+
+      return loadDetail(tx, scope, workOrderId);
+    });
+  }
+
+  async updateTask(
+    scope: TenantScope,
+    workOrderId: string,
+    taskId: string,
+    input: UpdateWorkOrderTaskRequest,
+  ): Promise<WorkOrderDetailResponse> {
+    return withTenant(this.db, scope.tenantId, async (tx) => {
+      const existing = await loadVisibleOrder(tx, scope, workOrderId);
+
+      const [task] = await tx
+        .select({ id: workOrderTasks.id })
+        .from(workOrderTasks)
+        .where(
+          and(
+            eq(workOrderTasks.tenantId, scope.tenantId),
+            eq(workOrderTasks.workOrderId, workOrderId),
+            eq(workOrderTasks.id, taskId),
+          ),
+        );
+      if (!task) throw notFound('بند القائمة غير موجود.');
+
+      await tx
+        .update(workOrderTasks)
+        .set({
+          ...(input.label !== undefined ? { label: input.label } : {}),
+          ...(input.done !== undefined
+            ? input.done
+              ? { done: true, doneByMemberId: scope.membershipId, doneAt: new Date() }
+              : { done: false, doneByMemberId: null, doneAt: null }
+            : {}),
+        })
+        .where(eq(workOrderTasks.id, taskId));
+
+      await recordEvent(tx, scope, existing.requestId, 'work_order_task_updated', {
+        workOrderId,
+        taskId,
+        ...(input.done !== undefined ? { done: input.done } : {}),
+      });
+
+      return loadDetail(tx, scope, workOrderId);
+    });
+  }
+
+  async addLog(
+    scope: TenantScope,
+    workOrderId: string,
+    input: CreateWorkLogRequest,
+  ): Promise<WorkOrderDetailResponse> {
+    if (!scope.permissions.has('workorder.log')) {
+      throw new AppError('FORBIDDEN', 403, 'لا تملك الصلاحية اللازمة لهذا الإجراء.');
+    }
+
+    return withTenant(this.db, scope.tenantId, async (tx) => {
+      const existing = await loadVisibleOrder(tx, scope, workOrderId);
+
+      await tx.insert(workLogs).values({
+        tenantId: scope.tenantId,
+        workOrderId,
+        authorMemberId: scope.membershipId,
+        minutes: input.minutes,
+        ...(input.note !== undefined ? { note: input.note } : {}),
+      });
+
+      await recordEvent(tx, scope, existing.requestId, 'work_order_log_added', {
+        workOrderId,
+        minutes: input.minutes,
+      });
+
+      return loadDetail(tx, scope, workOrderId);
+    });
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Row loading
+// -----------------------------------------------------------------------------
+
+/**
+ * A live order this caller may see, plus its request context.
+ *
+ * A dispatcher sees every order; anybody else must hold a live assignment. Both
+ * refusals are `404`: a technician who guesses an id learns only that nothing is
+ * there for them (edge Q23).
+ */
+async function loadVisibleOrder(
+  tx: Transaction,
+  scope: TenantScope,
+  workOrderId: string,
+): Promise<OrderRow> {
+  const dispatcher = canDispatch(scope.permissions);
+
+  const [row] = await tx
+    .select(orderSelection)
+    .from(workOrders)
+    .innerJoin(
+      maintenanceRequests,
+      and(
+        eq(maintenanceRequests.id, workOrders.requestId),
+        eq(maintenanceRequests.tenantId, workOrders.tenantId),
+      ),
+    )
+    .where(
+      and(
+        eq(workOrders.tenantId, scope.tenantId),
+        eq(workOrders.id, workOrderId),
+        isNull(workOrders.deletedAt),
+        ...(dispatcher
+          ? []
+          : [
+              sql`exists (
+                select 1 from work_order_assignments a
+                where a.tenant_id = ${workOrders.tenantId}
+                  and a.work_order_id = ${workOrders.id}
+                  and a.member_id = ${scope.membershipId}
+                  and a.unassigned_at is null
+              )`,
+            ]),
+      ),
+    );
+
+  if (!row) throw notFound('أمر العمل غير موجود.');
+  return row;
+}
+
+async function loadDetail(
+  tx: Transaction,
+  scope: TenantScope,
+  workOrderId: string,
+): Promise<WorkOrderDetailResponse> {
+  const row = await loadVisibleOrder(tx, scope, workOrderId);
+
+  const [request] = await tx
+    .select({
+      id: maintenanceRequests.id,
+      code: maintenanceRequests.code,
+      title: maintenanceRequests.title,
+      description: maintenanceRequests.description,
+      status: maintenanceRequests.status,
+      priority: maintenanceRequests.priority,
+      propertyId: maintenanceRequests.propertyId,
+      unitId: maintenanceRequests.unitId,
+      version: maintenanceRequests.version,
+      requesterName: users.name,
+    })
+    .from(maintenanceRequests)
+    .innerJoin(
+      organizationMembers,
+      and(
+        eq(organizationMembers.id, maintenanceRequests.requesterMemberId),
+        eq(organizationMembers.tenantId, maintenanceRequests.tenantId),
+      ),
+    )
+    .innerJoin(users, eq(users.id, organizationMembers.userId))
+    .where(
+      and(
+        eq(maintenanceRequests.tenantId, scope.tenantId),
+        eq(maintenanceRequests.id, row.requestId),
+      ),
+    );
+
+  if (!request) throw notFound('الطلب غير موجود.');
+
+  const assignmentRows = await tx
+    .select({
+      id: workOrderAssignments.id,
+      memberId: workOrderAssignments.memberId,
+      memberName: users.name,
+      role: workOrderAssignments.role,
+      assignedAt: workOrderAssignments.assignedAt,
+      respondedAt: workOrderAssignments.respondedAt,
+      unassignedAt: workOrderAssignments.unassignedAt,
+    })
+    .from(workOrderAssignments)
+    .innerJoin(
+      organizationMembers,
+      and(
+        eq(organizationMembers.id, workOrderAssignments.memberId),
+        eq(organizationMembers.tenantId, workOrderAssignments.tenantId),
+      ),
+    )
+    .innerJoin(users, eq(users.id, organizationMembers.userId))
+    .where(
+      and(
+        eq(workOrderAssignments.tenantId, scope.tenantId),
+        eq(workOrderAssignments.workOrderId, workOrderId),
+        isNull(workOrderAssignments.unassignedAt),
+      ),
+    )
+    .orderBy(asc(workOrderAssignments.assignedAt));
+
+  const taskRows = await tx
+    .select({
+      id: workOrderTasks.id,
+      position: workOrderTasks.position,
+      label: workOrderTasks.label,
+      done: workOrderTasks.done,
+      doneByMemberId: workOrderTasks.doneByMemberId,
+      doneAt: workOrderTasks.doneAt,
+    })
+    .from(workOrderTasks)
+    .where(
+      and(eq(workOrderTasks.tenantId, scope.tenantId), eq(workOrderTasks.workOrderId, workOrderId)),
+    )
+    .orderBy(asc(workOrderTasks.position));
+
+  const logRows = await tx
+    .select({
+      id: workLogs.id,
+      authorMemberId: workLogs.authorMemberId,
+      authorName: users.name,
+      minutes: workLogs.minutes,
+      note: workLogs.note,
+      createdAt: workLogs.createdAt,
+    })
+    .from(workLogs)
+    .innerJoin(
+      organizationMembers,
+      and(
+        eq(organizationMembers.id, workLogs.authorMemberId),
+        eq(organizationMembers.tenantId, workLogs.tenantId),
+      ),
+    )
+    .innerJoin(users, eq(users.id, organizationMembers.userId))
+    .where(and(eq(workLogs.tenantId, scope.tenantId), eq(workLogs.workOrderId, workOrderId)))
+    .orderBy(desc(workLogs.createdAt));
+
+  return {
+    workOrder: {
+      ...mapOrder(row),
+      assignments: assignmentRows.map((assignment): WorkOrderAssignment => ({
+        id: assignment.id,
+        memberId: assignment.memberId,
+        memberName: assignment.memberName,
+        role: assignment.role as WorkOrderAssignment['role'],
+        assignedAt: assignment.assignedAt.toISOString(),
+        respondedAt: assignment.respondedAt?.toISOString() ?? null,
+        unassignedAt: assignment.unassignedAt?.toISOString() ?? null,
+      })),
+      tasks: taskRows.map((task): WorkOrderTask => ({
+        id: task.id,
+        position: task.position,
+        label: task.label,
+        done: task.done,
+        doneByMemberId: task.doneByMemberId,
+        doneAt: task.doneAt?.toISOString() ?? null,
+      })),
+      logs: logRows.map((log): WorkLog => ({
+        id: log.id,
+        authorMemberId: log.authorMemberId,
+        authorName: log.authorName,
+        minutes: log.minutes,
+        note: log.note,
+        createdAt: log.createdAt.toISOString(),
+      })),
+    },
+    request: {
+      id: request.id,
+      code: request.code,
+      title: request.title,
+      description: request.description,
+      status: request.status as WorkOrderDetailResponse['request']['status'],
+      priority: request.priority as WorkOrderDetailResponse['request']['priority'],
+      propertyId: request.propertyId,
+      unitId: request.unitId,
+      requesterName: request.requesterName,
+    },
+  };
+}
+
+// -----------------------------------------------------------------------------
+// Rules and helpers
+// -----------------------------------------------------------------------------
+
+function canDispatch(permissions: ReadonlySet<PermissionKey>): boolean {
+  return permissions.has('request.assign') || permissions.has('request.view_all');
+}
+
+function requireDispatcher(scope: TenantScope): void {
+  if (!canDispatch(scope.permissions)) {
+    throw new AppError('FORBIDDEN', 403, 'لا تملك الصلاحية اللازمة لهذا الإجراء.');
+  }
+}
+
+async function requireOpenRequest(tx: Transaction, tenantId: string, requestId: string) {
+  const [row] = await tx
+    .select({
+      id: maintenanceRequests.id,
+      status: maintenanceRequests.status,
+    })
+    .from(maintenanceRequests)
+    .where(
+      and(
+        eq(maintenanceRequests.tenantId, tenantId),
+        eq(maintenanceRequests.id, requestId),
+        isNull(maintenanceRequests.deletedAt),
+      ),
+    );
+
+  if (!row) throw notFound('الطلب غير موجود.');
+  if (FROZEN_REQUEST_STATUSES.has(row.status)) {
+    throw new AppError('ILLEGAL_TRANSITION', 409, 'لا يمكن إضافة عمل لطلب منته.', [
+      { path: 'status', message: `a ${row.status} request cannot receive work orders` },
+    ]);
+  }
+  return row;
+}
+
+async function requireAssignableMember(tx: Transaction, tenantId: string, memberId: string) {
+  const [row] = await tx
+    .select({
+      id: organizationMembers.id,
+      availability: organizationMembers.availability,
+      status: organizationMembers.status,
+    })
+    .from(organizationMembers)
+    .where(
+      and(
+        eq(organizationMembers.tenantId, tenantId),
+        eq(organizationMembers.id, memberId),
+        eq(organizationMembers.status, 'active'),
+      ),
+    );
+
+  if (!row) throw notFound('العضو غير موجود.');
+  return row;
+}
+
+/** The tenant's cap, read from `organizations.settings` with a documented default. */
+async function maxOpenWorkOrders(tx: Transaction, tenantId: string): Promise<number> {
+  const [row] = await tx
+    .select({ settings: organizations.settings })
+    .from(organizations)
+    .where(eq(organizations.id, tenantId));
+
+  const raw = (row?.settings as { maxOpenWorkOrdersPerTechnician?: unknown } | undefined)
+    ?.maxOpenWorkOrdersPerTechnician;
+
+  return typeof raw === 'number' && Number.isInteger(raw) && raw > 0
+    ? raw
+    : DEFAULT_MAX_OPEN_WORK_ORDERS;
+}
+
+/** Live open orders assigned to this member, excluding the order being assigned. */
+async function openWorkOrderCount(
+  tx: Transaction,
+  tenantId: string,
+  memberId: string,
+  exceptWorkOrderId: string,
+): Promise<number> {
+  const [row] = await tx
+    .select({ count: sql<number>`count(*)::int` })
+    .from(workOrderAssignments)
+    .innerJoin(
+      workOrders,
+      and(
+        eq(workOrders.id, workOrderAssignments.workOrderId),
+        eq(workOrders.tenantId, workOrderAssignments.tenantId),
+      ),
+    )
+    .where(
+      and(
+        eq(workOrderAssignments.tenantId, tenantId),
+        eq(workOrderAssignments.memberId, memberId),
+        isNull(workOrderAssignments.unassignedAt),
+        inArray(workOrders.status, OPEN_STATUSES),
+        isNull(workOrders.deletedAt),
+        sql`${workOrders.id} <> ${exceptWorkOrderId}::uuid`,
+      ),
+    );
+
+  return row?.count ?? 0;
+}
+
+/**
+ * Re-derives the request status from its live orders and writes only a change.
+ *
+ * `aggregateRequestStatus` returns `null` when the input implies nothing (no
+ * orders, or all cancelled), which is the signal to leave the parent alone: a
+ * request with no jobs is still whatever a person triaged it to.
+ */
+async function syncRequestStatus(
+  tx: Transaction,
+  scope: TenantScope,
+  requestId: string,
+  workOrderId: string,
+): Promise<void> {
+  const [request] = await tx
+    .select({ status: maintenanceRequests.status, version: maintenanceRequests.version })
+    .from(maintenanceRequests)
+    .where(
+      and(eq(maintenanceRequests.tenantId, scope.tenantId), eq(maintenanceRequests.id, requestId)),
+    );
+  if (!request) return;
+
+  const rows = await tx
+    .select({ status: workOrders.status })
+    .from(workOrders)
+    .where(
+      and(
+        eq(workOrders.tenantId, scope.tenantId),
+        eq(workOrders.requestId, requestId),
+        isNull(workOrders.deletedAt),
+      ),
+    );
+
+  const derived = aggregateRequestStatus(
+    rows.map((row) => ({ status: row.status as WorkOrderStatus })),
+  );
+  if (derived === null || derived === request.status) return;
+
+  const now = new Date();
+  await tx
+    .update(maintenanceRequests)
+    .set({
+      status: derived,
+      resolvedAt: derived === 'resolved' ? now : null,
+      version: request.version + 1,
+      updatedAt: now,
+    })
+    .where(eq(maintenanceRequests.id, requestId));
+
+  await tx.insert(activityEvents).values({
+    tenantId: scope.tenantId,
+    requestId,
+    type: 'status_changed',
+    actorMemberId: scope.membershipId,
+    data: { from: request.status, to: derived, derivedFromWorkOrders: true, workOrderId },
+  });
+}
+
+async function recordEvent(
+  tx: Transaction,
+  scope: TenantScope,
+  requestId: string,
+  type: string,
+  data: Record<string, unknown>,
+): Promise<void> {
+  await tx.insert(activityEvents).values({
+    tenantId: scope.tenantId,
+    requestId,
+    type,
+    actorMemberId: scope.membershipId,
+    data,
+  });
+}
+
+function mapOrder(row: OrderRow): WorkOrderSummary {
+  return {
+    id: row.id,
+    requestId: row.requestId,
+    requestCode: row.requestCode,
+    requestTitle: row.requestTitle,
+    requestPriority: row.requestPriority as WorkOrderSummary['requestPriority'],
+    title: row.title,
+    status: row.status as WorkOrderSummary['status'],
+    scheduledAt: row.scheduledAt?.toISOString() ?? null,
+    startedAt: row.startedAt?.toISOString() ?? null,
+    completedAt: row.completedAt?.toISOString() ?? null,
+    version: row.version,
+    assignmentCount: row.assignmentCount,
+    taskCount: row.taskCount,
+    tasksDone: row.tasksDone,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}

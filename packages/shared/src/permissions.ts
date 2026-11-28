@@ -131,6 +131,38 @@ const REQUESTER_GRANTS: readonly PermissionGrant[] = [
   { permission: 'request.cancel', effect: 'allow' },
 ];
 
+/**
+ * What an operations manager needs to run the queue (P6-T3).
+ *
+ * The work-order module is where "assign, start, finish" first exists, so this is
+ * the phase where the manager role stops being empty. Deliberately not every
+ * grant: `member.manage`, `role.manage`, and the administrative permissions stay
+ * with `org_admin`, because a manager who can rewrite the permission model is an
+ * administrator with a different title.
+ */
+const MANAGER_GRANTS: readonly PermissionGrant[] = [
+  { permission: 'request.view_all', effect: 'allow' },
+  { permission: 'request.assign', effect: 'allow' },
+  { permission: 'request.close', effect: 'allow' },
+  { permission: 'workorder.update_status', effect: 'allow' },
+  { permission: 'workorder.log', effect: 'allow' },
+  { permission: 'report.view', effect: 'allow' },
+];
+
+/**
+ * What a technician needs to execute a work order (P6-T3).
+ *
+ * Only the two work-order capabilities: starting, pausing, completing, ticking a
+ * checklist line, and recording time. Assigning work and triaging requests are
+ * someone else's decisions, and a technician who can reassign their own queue is
+ * a dispatcher.
+ */
+const TECHNICIAN_GRANTS: readonly PermissionGrant[] = [
+  { permission: 'workorder.update_status', effect: 'allow' },
+  { permission: 'workorder.log', effect: 'allow' },
+  { permission: 'request.view_own', effect: 'allow' },
+];
+
 export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
   {
     key: 'org_admin',
@@ -142,13 +174,13 @@ export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
     key: 'manager',
     name: 'مدير',
     description: 'يدير الطلبات والتخصيص والتقارير.',
-    grants: [],
+    grants: MANAGER_GRANTS,
   },
   {
     key: 'technician',
     name: 'فني',
     description: 'ينفّذ أوامر العمل ويحدّث حالتها.',
-    grants: [],
+    grants: TECHNICIAN_GRANTS,
   },
   {
     key: 'employee',

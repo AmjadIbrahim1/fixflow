@@ -1,0 +1,2 @@
+ALTER TABLE "organization_members" ADD COLUMN "availability" text DEFAULT 'available' NOT NULL;--> statement-breakpoint
+ALTER TABLE "organization_members" ADD CONSTRAINT "organization_members_availability_check" CHECK ("organization_members"."availability" in ('available', 'unavailable'));

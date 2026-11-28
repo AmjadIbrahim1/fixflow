@@ -12,6 +12,7 @@ import { registerCategoryPaths } from './paths/categories.js';
 import { registerOrganizationPaths } from './paths/organizations.js';
 import { registerPropertyPaths } from './paths/properties.js';
 import { registerRequestPaths } from './paths/requests.js';
+import { registerWorkOrderPaths } from './paths/work-orders.js';
 
 /**
  * The OpenAPI registry.
@@ -151,4 +152,5 @@ registerPropertyPaths();
 registerAssetPaths();
 registerCategoryPaths();
 registerRequestPaths();
+registerWorkOrderPaths();
 registerAttachmentPaths();

@@ -15,21 +15,21 @@ finished, this README says so instead of showing a screenshot of it.
 
 Built and tested today:
 
-| Area           | What exists                                                                                                                                                                                                    |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Accounts**   | Register → verify by email → sign in, password reset, email change confirmed from both sides, sessions stored in Redis with immediate revocation                                                               |
-| **Tenancy**    | Self-serve organization creation, public directory search, join request + approval, one active membership per user, roles with **deny-wins** permissions, per-request permission checks                        |
-| **Isolation**  | `tenant_id` on every tenant table, `ENABLE` + `FORCE` row-level security, composite foreign keys, a runtime role that cannot bypass RLS, and a test suite that proves all of it on real PostgreSQL             |
-| **Properties** | Properties → buildings → units, unit members (owner/tenant/occupant, one primary), soft delete with restore, keyset pagination                                                                                 |
-| **Assets**     | Per-property or per-unit equipment, retire vs delete, serial uniqueness per tenant, maintenance-history slot (filled in P5)                                                                                    |
-| **UI**         | Arabic-first (RTL) and English, light/dark, responsive shell, properties table, property tree, unit detail, auth screens                                                                                       |
-| **UI**         | Arabic-first (RTL) and English, light/dark, responsive shell, properties tree, unit detail, request queue + detail, auth screens                                                                               |
-| **Requests**   | Raise a request with photos, code per tenant, category-suggested priority, filters in the URL, public/internal comments, activity timeline, edit before it settles, cancel with a reason, reopen inside 7 days |
-| **API**        | REST under `/api/v1`, Zod-validated, OpenAPI 3.1 + Swagger UI generated from the same contracts                                                                                                                |
+| Area            | What exists                                                                                                                                                                                                         |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Accounts**    | Register → verify by email → sign in, password reset, email change confirmed from both sides, sessions stored in Redis with immediate revocation                                                                    |
+| **Tenancy**     | Self-serve organization creation, public directory search, join request + approval, one active membership per user, roles with **deny-wins** permissions, per-request permission checks                             |
+| **Isolation**   | `tenant_id` on every tenant table, `ENABLE` + `FORCE` row-level security, composite foreign keys, a runtime role that cannot bypass RLS, and a test suite that proves all of it on real PostgreSQL                  |
+| **Properties**  | Properties → buildings → units, unit members (owner/tenant/occupant, one primary), soft delete with restore, keyset pagination                                                                                      |
+| **Assets**      | Per-property or per-unit equipment, retire vs delete, serial uniqueness per tenant, maintenance-history slot (filled in P5)                                                                                         |
+| **UI**          | Arabic-first (RTL) and English, light/dark, responsive shell, properties tree, unit detail, request queue + detail, auth screens                                                                                    |
+| **Requests**    | Raise a request with photos, code per tenant, category-suggested priority, filters in the URL, public/internal comments, activity timeline, edit before it settles, cancel with a reason, reopen inside 7 days      |
+| **Work orders** | Several jobs per request, lead/helper assignment with availability warnings and an open-order cap, checklists that record who and when, work logs, optimistic locking, and a request status derived from its orders |
+| **API**         | REST under `/api/v1`, Zod-validated, OpenAPI 3.1 + Swagger UI generated from the same contracts                                                                                                                     |
 
-Not built yet, and not pretended otherwise: work orders and assignment, the technician workspace,
-SLA engine, background jobs, realtime, notifications, dashboard, reports, vendors, preventive
-maintenance, billing. The plan for each is in `../Plan.md`, phase by phase.
+Not built yet, and not pretended otherwise: the technician workspace and Kanban UI, the SLA engine,
+background jobs, realtime, notifications, dashboard, reports, vendors, preventive maintenance, billing.
+The plan for each is in `../Plan.md`, phase by phase.
 
 ---
 
@@ -108,7 +108,7 @@ Every one of these runs in CI and passes on `master`:
 ```bash
 pnpm -r typecheck      # six packages
 pnpm -r lint           # eslint, zero warnings allowed
-pnpm -r test           # 575 tests: 52 shared · 111 db · 303 api · 109 web
+pnpm -r test           # 584 tests: 52 shared · 111 db · 312 api · 109 web
 pnpm -r build          # contracts, db, shared, api, worker, vite build
 pnpm prettier --check "**/*.{ts,tsx,js,mjs,json,md,yml,yaml,css}"
 ```

@@ -46,6 +46,10 @@ export function generateOpenApiDocument(baseUrl: string): OpenAPIObject {
         name: 'Requests',
         description: 'Maintenance requests: raise, triage, edit, cancel, reopen.',
       },
+      {
+        name: 'Work Orders',
+        description: 'Dispatch, assign, and execute the jobs carved out of a request.',
+      },
     ],
   });
 }

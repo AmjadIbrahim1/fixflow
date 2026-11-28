@@ -19,6 +19,7 @@ import { MaintenanceService } from './modules/maintenance/service.js';
 import { MembershipService } from './modules/memberships/service.js';
 import { OrganizationService } from './modules/organizations/service.js';
 import { PropertyService } from './modules/properties/service.js';
+import { WorkOrderService } from './modules/work-orders/service.js';
 
 import type { ApiDependencies } from './routes/api.js';
 import type { Redis } from 'ioredis';
@@ -131,6 +132,7 @@ function buildInfrastructure(
         }),
       }),
       categories: new CategoryService({ db }),
+      workOrders: new WorkOrderService({ db }),
       comments: new CommentService({ db }),
       activity: new ActivityService({ db }),
       maintenance: new MaintenanceService({

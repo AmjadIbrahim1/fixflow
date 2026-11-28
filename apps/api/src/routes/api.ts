@@ -16,6 +16,7 @@ import {
 } from '../modules/memberships/routes.js';
 import { createOrganizationsRouter } from '../modules/organizations/routes.js';
 import { createPropertiesRouter } from '../modules/properties/routes.js';
+import { createWorkOrderRouter } from '../modules/work-orders/routes.js';
 
 import type { AssetService } from '../modules/assets/service.js';
 import type { AttachmentService } from '../modules/attachments/service.js';
@@ -28,6 +29,7 @@ import type { MaintenanceService } from '../modules/maintenance/service.js';
 import type { MembershipService } from '../modules/memberships/service.js';
 import type { OrganizationService } from '../modules/organizations/service.js';
 import type { PropertyService } from '../modules/properties/service.js';
+import type { WorkOrderService } from '../modules/work-orders/service.js';
 
 /**
  * Services the API needs, injected at the composition root.
@@ -52,6 +54,7 @@ export interface ApiDependencies {
   maintenance?: MaintenanceService;
   comments?: CommentService;
   activity?: ActivityService;
+  workOrders?: WorkOrderService;
   /** Required alongside the modules: their routes set and clear the session cookie. */
   sessionCookie?: SessionCookie;
 }
@@ -98,6 +101,7 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
     maintenance,
     comments,
     activity,
+    workOrders,
     sessionCookie,
   } = dependencies;
 
@@ -194,6 +198,13 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
     router.use(
       '/organizations/:organizationId',
       createCategoriesRouter(categories, { cookie: sessionCookie, members: memberships }),
+    );
+  }
+
+  if (workOrders !== undefined && memberships !== undefined && sessionCookie !== undefined) {
+    router.use(
+      '/organizations/:organizationId',
+      createWorkOrderRouter(workOrders, { cookie: sessionCookie, members: memberships }),
     );
   }
 

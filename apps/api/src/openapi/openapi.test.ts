@@ -179,6 +179,20 @@ describe('OpenAPI document', () => {
     ['/api/v1/organizations/{organizationId}/attachments/{attachmentId}/url', 'get'],
   ];
 
+  const workOrderOperations: [string, 'get' | 'post' | 'patch' | 'delete'][] = [
+    ['/api/v1/organizations/{organizationId}/work-orders', 'get'],
+    ['/api/v1/organizations/{organizationId}/me/work-orders', 'get'],
+    ['/api/v1/organizations/{organizationId}/maintenance-requests/{requestId}/work-orders', 'post'],
+    ['/api/v1/organizations/{organizationId}/work-orders/{workOrderId}', 'get'],
+    ['/api/v1/organizations/{organizationId}/work-orders/{workOrderId}', 'patch'],
+    ['/api/v1/organizations/{organizationId}/work-orders/{workOrderId}/assign', 'post'],
+    ['/api/v1/organizations/{organizationId}/work-orders/{workOrderId}/unassign', 'post'],
+    ['/api/v1/organizations/{organizationId}/work-orders/{workOrderId}/status', 'post'],
+    ['/api/v1/organizations/{organizationId}/work-orders/{workOrderId}/tasks', 'post'],
+    ['/api/v1/organizations/{organizationId}/work-orders/{workOrderId}/tasks/{taskId}', 'patch'],
+    ['/api/v1/organizations/{organizationId}/work-orders/{workOrderId}/logs', 'post'],
+  ];
+
   it('documents every property route under the Properties tag', () => {
     for (const [path, method] of propertyOperations) {
       const operation = document.paths?.[path]?.[method];
@@ -265,6 +279,7 @@ describe('OpenAPI document', () => {
       ...categoryOperations.map(([path]) => path),
       ...requestOperations.map(([path]) => path),
       ...attachmentOperations.map(([path]) => path),
+      ...workOrderOperations.map(([path]) => path),
     ]);
 
     expect(documented.filter((path) => !implemented.has(path))).toEqual([]);
@@ -343,13 +358,45 @@ describe('OpenAPI document', () => {
     expect(document.paths).not.toHaveProperty(['/api/v1/uploads/raw/{key}']);
   });
 
+  it('documents every work-order route under the Work Orders tag', () => {
+    for (const [path, method] of workOrderOperations) {
+      const operation = document.paths?.[path]?.[method];
+      expect(
+        operation,
+        `${method.toUpperCase()} ${path} is missing from the document`,
+      ).toBeDefined();
+      expect(operation?.tags).toContain('Work Orders');
+    }
+  });
+
+  it('declares the work-order models as components', () => {
+    const schemas = document.components?.schemas ?? {};
+
+    for (const name of [
+      'WorkOrderSummary',
+      'WorkOrderDetailResponse',
+      'WorkOrderListQuery',
+      'WorkOrderListResponse',
+      'CreateWorkOrderRequest',
+      'UpdateWorkOrderRequest',
+      'AssignWorkOrderRequest',
+      'UnassignWorkOrderRequest',
+      'WorkOrderStatusRequest',
+      'CreateWorkOrderTaskRequest',
+      'UpdateWorkOrderTaskRequest',
+      'CreateWorkLogRequest',
+      'WorkOrderAssignmentResponse',
+    ]) {
+      expect(schemas, `${name} is missing from components`).toHaveProperty([name]);
+    }
+  });
+
   it('declares the session cookie scheme the client will rely on', () => {
     const scheme = document.components?.securitySchemes?.['sessionCookie'] as
       { type?: string; in?: string; name?: string } | undefined;
 
     expect(scheme).toMatchObject({ type: 'apiKey', in: 'cookie', name: 'ff_session' });
   });
-
   it('declares the API identity', () => {
     expect(document.info.title).toBe('FixFlow API');
     expect(document.info.version).toBe('1.0.0');

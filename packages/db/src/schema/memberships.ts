@@ -37,6 +37,14 @@ export const organizationMembers = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     status: text('status').notNull().default('active'),
+    /**
+     * Whether this person can take new work right now (edgeCases Q50).
+     *
+     * Deliberately a column rather than a role: a technician on leave is still a
+     * technician, and auto-assignment (P6-T4) must exclude them without changing
+     * what they are allowed to do the day they return.
+     */
+    availability: text('availability').notNull().default('available'),
     joinedAt: timestamp('joined_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -45,6 +53,10 @@ export const organizationMembers = pgTable(
     check(
       'organization_members_status_check',
       sql`${table.status} in ('pending', 'active', 'suspended')`,
+    ),
+    check(
+      'organization_members_availability_check',
+      sql`${table.availability} in ('available', 'unavailable')`,
     ),
     unique('organization_members_tenant_user_unique').on(table.tenantId, table.userId),
     unique('organization_members_tenant_id_unique').on(table.tenantId, table.id),

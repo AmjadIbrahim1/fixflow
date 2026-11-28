@@ -92,10 +92,26 @@ describe('SYSTEM_ROLES', () => {
       ]);
     }
 
-    // The rest ship empty: their capabilities arrive with the modules that define
-    // them (work orders, vendors), and guessing now would be unreviewed escalation.
-    for (const emptyRole of ['manager', 'technician', 'vendor']) {
-      expect(permissionsOf(emptyRole).size).toBe(0);
-    }
+    // The operating roles ship the capabilities of the workflow they own. A
+    // manager dispatches, a technician executes; either can start from a fresh
+    // tenant without an admin editing the role editor first (P6-T3).
+    expect([...permissionsOf('manager')].sort()).toEqual([
+      'report.view',
+      'request.assign',
+      'request.close',
+      'request.view_all',
+      'workorder.log',
+      'workorder.update_status',
+    ]);
+    expect([...permissionsOf('technician')].sort()).toEqual([
+      'request.view_own',
+      'workorder.log',
+      'workorder.update_status',
+    ]);
+
+    // The vendor role still ships empty: vendor work orders and quotes arrive in
+    // P10, and guessing what an outside contractor may see is exactly the mistake
+    // the internal-note rule exists to prevent.
+    expect(permissionsOf('vendor').size).toBe(0);
   });
 });

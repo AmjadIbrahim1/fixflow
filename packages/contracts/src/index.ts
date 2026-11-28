@@ -7,3 +7,4 @@ export * from './assets.js';
 export * from './categories.js';
 export * from './requests.js';
 export * from './attachments.js';
+export * from './work-orders.js';
