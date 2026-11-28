@@ -188,5 +188,76 @@
       "forbidden": "You do not have permission for this action.",
       "rateLimited": "Too many attempts. Wait a moment and try again."
     }
+  },
+  "properties": {
+    "description": "Properties, buildings, and units, with the residents linked to each unit.",
+    "new": "New property",
+    "createdAt": "Added",
+    "actions": "Actions",
+    "deleteLabel": "Delete {{name}}",
+    "deleted": "Deleted {{name}}",
+    "created": "Created {{name}}",
+    "undo": "Undo",
+    "restoreFailed": "Could not restore: the code is already in use.",
+    "empty": "No properties yet",
+    "emptyHint": "Add your first property to start building the hierarchy.",
+    "loadMore": "Load more",
+    "searchPlaceholder": "Search by name or code",
+    "cityPlaceholder": "City",
+    "notFound": "Property not found",
+    "backToList": "Back to properties",
+    "form": {
+      "name": "Name",
+      "code": "Code",
+      "codeHint": "Letters, digits, hyphen or underscore; must start with a letter or digit.",
+      "city": "City",
+      "address": "Address",
+      "nameRequired": "A name is required.",
+      "codeRequired": "A code is required.",
+      "codeFormat": "The code must start with a letter or digit and contain only letters, digits, hyphen or underscore.",
+      "createHint": "Name and code are required. The code is unique inside the organization.",
+      "labelRequired": "A label is required."
+    }
+  },
+  "buildings": {
+    "new": "New building",
+    "name": "Building name",
+    "floors": "Floors",
+    "empty": "No buildings yet",
+    "emptyHint": "Add a building to put units in.",
+    "unitCount": "Units: {{count}}",
+    "showUnits": "Show units"
+  },
+  "units": {
+    "new": "New unit",
+    "label": "Unit label",
+    "floor": "Floor",
+    "bedrooms": "Bedrooms",
+    "bedroomsCount": "Bedrooms: {{count}}",
+    "members": "Residents",
+    "noMembers": "No residents are linked to this unit.",
+    "noAssets": "No assets are recorded in this unit.",
+    "assets": "Assets",
+    "primary": "Primary",
+    "notFound": "Unit not found",
+    "title": "Unit {{label}}",
+    "backToProperty": "Back to the property",
+    "empty": "This building has no units yet.",
+    "removeMemberLabel": "Remove {{name}}",
+    "relation": {
+      "owner": "Owner",
+      "tenant": "Tenant",
+      "occupant": "Occupant"
+    },
+    "status": {
+      "vacant": "Vacant",
+      "occupied": "Occupied"
+    }
+  },
+  "assets": {
+    "status": {
+      "active": "In service",
+      "retired": "Retired"
+    }
   }
 }

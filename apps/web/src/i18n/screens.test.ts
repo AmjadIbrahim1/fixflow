@@ -27,6 +27,12 @@ const KEY_PREFIXES = [
   'auth.',
   'theme.',
   'language.',
+  // P4-T4: the property hierarchy screens. Each group is a screen or a
+  // resource's vocabulary, not a bucket for leftovers.
+  'properties.',
+  'buildings.',
+  'units.',
+  'assets.',
 ];
 
 function lookup(locale: unknown, key: string): unknown {
