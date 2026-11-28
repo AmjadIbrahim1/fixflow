@@ -26,6 +26,7 @@ const DashboardPage = lazy(() => import('@/features/dashboard/dashboard-page'));
 const RequestsPage = lazy(() => import('@/features/requests/requests-page'));
 const RequestDetailPage = lazy(() => import('@/features/requests/request-detail-page'));
 const WorkOrdersPage = lazy(() => import('@/features/work-orders/work-orders-page'));
+const WorkOrderDetailPage = lazy(() => import('@/features/work-orders/work-order-detail-page'));
 const PropertiesPage = lazy(() => import('@/features/properties/properties-page'));
 const PropertyDetailPage = lazy(() => import('@/features/properties/property-detail-page'));
 const UnitDetailPage = lazy(() => import('@/features/properties/unit-detail-page'));
@@ -103,6 +104,10 @@ export const routes: RouteObject[] = [
       { path: 'requests', element: withSuspense(<RequestsPage />) },
       { path: 'requests/:requestId', element: withSuspense(<RequestDetailPage />) },
       { path: 'work-orders', element: withSuspense(<WorkOrdersPage />) },
+      {
+        path: 'work-orders/:workOrderId',
+        element: withSuspense(<WorkOrderDetailPage />),
+      },
       { path: 'properties', element: withSuspense(<PropertiesPage />) },
       { path: 'properties/:propertyId', element: withSuspense(<PropertyDetailPage />) },
       { path: 'units/:unitId', element: withSuspense(<UnitDetailPage />) },

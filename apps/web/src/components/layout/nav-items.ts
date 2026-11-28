@@ -21,7 +21,7 @@ export interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   { to: '/app/dashboard', labelKey: 'nav.dashboard', icon: LayoutDashboard },
   { to: '/app/requests', labelKey: 'nav.requests', icon: ClipboardList },
-  { to: '/app/work-orders', labelKey: 'nav.workOrders', icon: Wrench },
+  { to: '/app/work-orders', labelKey: 'nav.myWork', icon: Wrench },
   { to: '/app/properties', labelKey: 'nav.properties', icon: Building2 },
   { to: '/app/assets', labelKey: 'nav.assets', icon: Package },
   { to: '/app/settings', labelKey: 'nav.settings', icon: Settings },

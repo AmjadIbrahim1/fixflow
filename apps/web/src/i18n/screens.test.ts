@@ -34,6 +34,8 @@ const KEY_PREFIXES = [
   'units.',
   'assets.',
   'requests.',
+  // P6-T5: the technician workspace.
+  'workOrders.',
 ];
 
 function lookup(locale: unknown, key: string): unknown {

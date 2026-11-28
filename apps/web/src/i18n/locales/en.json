@@ -10,7 +10,6 @@
   "nav": {
     "dashboard": "Dashboard",
     "requests": "Requests",
-    "workOrders": "Work orders",
     "properties": "Properties",
     "assets": "Assets",
     "settings": "Settings",
@@ -258,6 +257,57 @@
     "status": {
       "active": "In service",
       "retired": "Retired"
+    }
+  },
+  "workOrders": {
+    "description": "The work assigned to you, ordered by what needs attention first.",
+    "empty": "No work is assigned to you",
+    "emptyHint": "A dispatcher assigns work orders; when one is yours it appears here.",
+    "notFound": "Work order not found",
+    "backToList": "Back to my work",
+    "requestLink": "Open the report",
+    "tasksProgress": "{{done}} of {{total}} steps",
+    "group": {
+      "overdue": "Overdue",
+      "inProgress": "In progress",
+      "scheduled": "Scheduled",
+      "done": "Finished"
+    },
+    "detail": {
+      "request": "The report",
+      "requester": "Raised by"
+    },
+    "checklist": {
+      "title": "Checklist",
+      "empty": "This job has no checklist.",
+      "toggle": "Mark {{label}} done",
+      "newLabel": "New step",
+      "add": "Add step"
+    },
+    "workLog": {
+      "title": "Work log",
+      "minutes": "Minutes",
+      "note": "What was done",
+      "add": "Add entry",
+      "entry": "{{minutes}} min",
+      "invalidMinutes": "Enter at least one minute.",
+      "empty": "No time has been logged yet."
+    },
+    "photos": {
+      "title": "Photo evidence",
+      "add": "Add a photo",
+      "uploading": "Uploading…",
+      "failed": "The photo could not be uploaded."
+    },
+    "actions": {
+      "title": "Update the job",
+      "in_progress": "Start work",
+      "waiting_parts": "Waiting for parts",
+      "completed": "Complete",
+      "noPermission": "Your role cannot change a work order."
+    },
+    "sla": {
+      "pending": "SLA deadline tracking arrives with the SLA engine (P7)."
     }
   },
   "requests": {
