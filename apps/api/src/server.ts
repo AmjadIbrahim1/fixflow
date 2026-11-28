@@ -6,6 +6,7 @@ import { createLogger } from './lib/logger.js';
 import { RateLimiter } from './lib/rate-limiter.js';
 import { createRedisClient } from './lib/redis.js';
 import { SmtpEmailQueue } from './lib/smtp-email-queue.js';
+import { AssetService } from './modules/assets/service.js';
 import { AuthService } from './modules/auth/service.js';
 import { SessionCookie } from './modules/auth/session-cookie.js';
 import { SessionStore } from './modules/auth/session-store.js';
@@ -101,6 +102,7 @@ function buildInfrastructure(
         webBaseUrl: env.WEB_PUBLIC_URL,
       }),
       properties: new PropertyService({ db }),
+      assets: new AssetService({ db }),
       auth: new AuthService({
         db,
         emailQueue,
