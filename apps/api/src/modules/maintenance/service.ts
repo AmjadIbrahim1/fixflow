@@ -149,9 +149,15 @@ export class MaintenanceService {
       if (input.unitId !== undefined) {
         await requireUnitOfProperty(tx, scope.tenantId, input.unitId, input.propertyId);
       }
-      if (input.categoryId !== undefined) {
-        await requireCategory(tx, scope.tenantId, input.categoryId);
-      }
+
+      // R4: the category *suggests* the priority, so a resident picking "Gas leak"
+      // does not also have to judge severity. It is a starting value — the manager
+      // can change it, and the SLA is computed from whatever is stored at the time.
+      const category =
+        input.categoryId === undefined
+          ? undefined
+          : await requireCategory(tx, scope.tenantId, input.categoryId);
+
       if (input.assetId !== undefined) {
         await requireAssetOfProperty(tx, scope.tenantId, input.assetId, input.propertyId);
       }
@@ -170,6 +176,7 @@ export class MaintenanceService {
           requesterMemberId: scope.membershipId,
           title: input.title,
           description: input.description,
+          ...(category !== undefined ? { priority: category.defaultPriority } : {}),
           // A resident raising their own request is `web`; `staff` is used when
           // somebody files on another person's behalf (`request.create_on_behalf`,
           // P10). Marking it here would be a guess.
@@ -558,9 +565,13 @@ async function requireUnitOfProperty(
   if (!row) throw notFound('الوحدة غير موجودة في هذا العقار.');
 }
 
+/** Loads a live category and returns its default priority (R4). */
 async function requireCategory(tx: Transaction, tenantId: string, categoryId: string) {
   const [row] = await tx
-    .select({ id: maintenanceCategories.id })
+    .select({
+      id: maintenanceCategories.id,
+      defaultPriority: maintenanceCategories.defaultPriority,
+    })
     .from(maintenanceCategories)
     .where(
       and(
@@ -570,6 +581,7 @@ async function requireCategory(tx: Transaction, tenantId: string, categoryId: st
       ),
     );
   if (!row) throw notFound('التصنيف غير موجود.');
+  return row;
 }
 
 async function requireAssetOfProperty(

@@ -165,6 +165,29 @@ describe('maintenance requests', () => {
     expect(peek.body.error.code).toBe('NOT_FOUND');
   });
 
+  it('takes the priority the category suggests', async () => {
+    const f = await tenantWithUnit();
+
+    const category = await f.admin
+      .post(`/api/v1/organizations/${f.organizationId}/categories`)
+      .send({ nameAr: 'غاز', nameEn: 'Gas', defaultPriority: 'critical' });
+
+    const created = await f.resident
+      .post(`/api/v1/organizations/${f.organizationId}/maintenance-requests`)
+      .send(createRequestBody(f, { categoryId: category.body.id }));
+
+    expect(created.status).toBe(201);
+    // R4: the category suggests, the manager decides. A resident should not have
+    // to judge severity to report a gas smell.
+    expect(created.body.request.priority).toBe('critical');
+
+    // Without a category the platform default applies.
+    const plain = await f.resident
+      .post(`/api/v1/organizations/${f.organizationId}/maintenance-requests`)
+      .send(createRequestBody(f, { title: 'Uncategorised' }));
+    expect(plain.body.request.priority).toBe('medium');
+  });
+
   it('shows the whole queue to a caller with request.view_all', async () => {
     const f = await tenantWithUnit();
 
