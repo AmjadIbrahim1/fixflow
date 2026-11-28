@@ -28,6 +28,7 @@ import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 
 import { DEFAULT_PAGE_SIZE, decodeCursor, paginate } from '../../lib/cursor.js';
 import { notFound } from '../../lib/tenant-rows.js';
+import { applyRequestStatus } from '../sla/service.js';
 
 import { pickAutoAssignee, type AutoAssignCandidate } from './auto-assign.js';
 
@@ -1166,6 +1167,12 @@ async function syncRequestStatus(
     actorMemberId: scope.membershipId,
     data: { from: request.status, to: derived, derivedFromWorkOrders: true, workOrderId },
   });
+
+  // A derived status is still a status change, so the clock follows it the same way
+  // it follows a manual one: finishing the last work order resolves the request and
+  // must stop the resolution clock, or every job completed through this path would
+  // breach later for no reason.
+  await applyRequestStatus(tx, scope.tenantId, requestId, derived, now);
 }
 
 async function recordEvent(

@@ -46,6 +46,28 @@ export const requestDetailResponseSchema = z.object({
   request: requestSummarySchema.extend({ description: z.string() }),
   /** Requests explicitly linked as "the same problem" (edgeCases Q38). */
   related: z.array(requestSummarySchema),
+  /**
+   * The SLA badge for this request, or `null` when the tenant has no policy (P7).
+   *
+   * Declared inline rather than imported from `sla.ts` to keep these two contract
+   * modules acyclic: `sla.ts` describes policies and queues, this one describes a
+   * request, and the badge is part of a request's shape.
+   */
+  sla: z
+    .object({
+      state: z.enum(['met', 'completed', 'breached', 'at_risk', 'on_track']),
+      policyVersion: z.number().int(),
+      responseDueAt: z.string().datetime(),
+      responseMetAt: z.string().datetime().nullable(),
+      resolutionDueAt: z.string().datetime(),
+      completedAt: z.string().datetime().nullable(),
+      pausedAt: z.string().datetime().nullable(),
+      pausedTotalSeconds: z.number().int(),
+      breachedAt: z.string().datetime().nullable(),
+      escalationLevel: z.number().int(),
+      responseMissed: z.boolean(),
+    })
+    .nullable(),
 });
 
 export const requestListResponseSchema = z.object({

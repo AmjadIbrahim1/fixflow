@@ -59,6 +59,19 @@ export const ERROR_CODES = {
   RESTORE_CONFLICT: 409,
   EXPORT_TOO_LARGE: 413,
 
+  // SLA
+  /**
+   * Two active policies would cover the same scope. Distinct from `CONFLICT`
+   * because the answer a person needs is "which scope", and the field-level detail
+   * names it.
+   */
+  POLICY_EXISTS: 409,
+  /**
+   * The version being edited has already been superseded. Its instances pinned the
+   * numbers it had; editing it in place would rewrite their history.
+   */
+  POLICY_SUPERSEDED: 409,
+
   // files
   INVALID_FILE_TYPE: 400,
   FILE_TOO_LARGE: 413,

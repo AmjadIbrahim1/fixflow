@@ -12,6 +12,7 @@ import { registerCategoryPaths } from './paths/categories.js';
 import { registerOrganizationPaths } from './paths/organizations.js';
 import { registerPropertyPaths } from './paths/properties.js';
 import { registerRequestPaths } from './paths/requests.js';
+import { registerSlaPaths } from './paths/sla.js';
 import { registerWorkOrderPaths } from './paths/work-orders.js';
 
 /**
@@ -153,4 +154,5 @@ registerAssetPaths();
 registerCategoryPaths();
 registerRequestPaths();
 registerWorkOrderPaths();
+registerSlaPaths();
 registerAttachmentPaths();

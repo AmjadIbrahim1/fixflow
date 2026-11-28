@@ -195,6 +195,14 @@ describe('OpenAPI document', () => {
     ['/api/v1/organizations/{organizationId}/work-orders/{workOrderId}/logs', 'post'],
   ];
 
+  const slaOperations: [string, 'get' | 'post' | 'patch' | 'delete'][] = [
+    ['/api/v1/organizations/{organizationId}/sla/policies', 'get'],
+    ['/api/v1/organizations/{organizationId}/sla/policies', 'post'],
+    ['/api/v1/organizations/{organizationId}/sla/policies/{policyId}', 'get'],
+    ['/api/v1/organizations/{organizationId}/sla/policies/{policyId}/versions', 'post'],
+    ['/api/v1/organizations/{organizationId}/sla/overdue', 'get'],
+  ];
+
   it('documents every property route under the Properties tag', () => {
     for (const [path, method] of propertyOperations) {
       const operation = document.paths?.[path]?.[method];
@@ -282,6 +290,7 @@ describe('OpenAPI document', () => {
       ...requestOperations.map(([path]) => path),
       ...attachmentOperations.map(([path]) => path),
       ...workOrderOperations.map(([path]) => path),
+      ...slaOperations.map(([path]) => path),
     ]);
 
     expect(documented.filter((path) => !implemented.has(path))).toEqual([]);
@@ -368,6 +377,17 @@ describe('OpenAPI document', () => {
         `${method.toUpperCase()} ${path} is missing from the document`,
       ).toBeDefined();
       expect(operation?.tags).toContain('Work Orders');
+    }
+  });
+
+  it('documents every SLA route under the SLA tag', () => {
+    for (const [path, method] of slaOperations) {
+      const operation = document.paths?.[path]?.[method];
+      expect(
+        operation,
+        `${method.toUpperCase()} ${path} is missing from the document`,
+      ).toBeDefined();
+      expect(operation?.tags).toContain('SLA');
     }
   });
 

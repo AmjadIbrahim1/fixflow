@@ -16,6 +16,7 @@ import {
 } from '../modules/memberships/routes.js';
 import { createOrganizationsRouter } from '../modules/organizations/routes.js';
 import { createPropertiesRouter } from '../modules/properties/routes.js';
+import { createSlaRouter } from '../modules/sla/routes.js';
 import { createWorkOrderRouter } from '../modules/work-orders/routes.js';
 
 import type { AssetService } from '../modules/assets/service.js';
@@ -29,6 +30,7 @@ import type { MaintenanceService } from '../modules/maintenance/service.js';
 import type { MembershipService } from '../modules/memberships/service.js';
 import type { OrganizationService } from '../modules/organizations/service.js';
 import type { PropertyService } from '../modules/properties/service.js';
+import type { SlaService } from '../modules/sla/service.js';
 import type { WorkOrderService } from '../modules/work-orders/service.js';
 
 /**
@@ -55,6 +57,7 @@ export interface ApiDependencies {
   comments?: CommentService;
   activity?: ActivityService;
   workOrders?: WorkOrderService;
+  sla?: SlaService;
   /** Required alongside the modules: their routes set and clear the session cookie. */
   sessionCookie?: SessionCookie;
 }
@@ -102,6 +105,7 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
     comments,
     activity,
     workOrders,
+    sla,
     sessionCookie,
   } = dependencies;
 
@@ -205,6 +209,13 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
     router.use(
       '/organizations/:organizationId',
       createWorkOrderRouter(workOrders, { cookie: sessionCookie, members: memberships }),
+    );
+  }
+
+  if (sla !== undefined && memberships !== undefined && sessionCookie !== undefined) {
+    router.use(
+      '/organizations/:organizationId',
+      createSlaRouter(sla, { cookie: sessionCookie, members: memberships }),
     );
   }
 

@@ -19,12 +19,14 @@ import {
   assertTransition,
   type PermissionKey,
   type RequestActor,
+  type RequestPriority,
   type RequestStatus,
 } from '@fixflow/shared';
 import { and, asc, desc, eq, gte, ilike, isNull, lte, or, sql } from 'drizzle-orm';
 
 import { DEFAULT_PAGE_SIZE, decodeCursor, paginate } from '../../lib/cursor.js';
 import { notFound } from '../../lib/tenant-rows.js';
+import { applyRequestStatus, badgeFor, restartClockForReopen, startClock } from '../sla/service.js';
 
 import type { RateLimiter } from '../../lib/rate-limiter.js';
 import type { TenantScope } from '../../lib/tenant-scope.js';
@@ -188,9 +190,25 @@ export class MaintenanceService {
 
       if (!row) throw new Error('createRequest: insert returned no row');
 
+      // The clock starts with the request, using whatever policy covers its
+      // category *now* (P7-T3). A tenant with no policy gets no clock: inventing a
+      // default would attribute a promise the organization never made.
+      const instance = await startClock(tx, scope.tenantId, {
+        requestId: row.id,
+        categoryId: input.categoryId ?? null,
+        priority: (category?.defaultPriority ?? 'medium') as RequestPriority,
+        startedAt: new Date(),
+      });
+
       await recordEvent(tx, scope, row.id, 'created', {
         code,
         isEmergency: input.isEmergency ?? false,
+        ...(instance !== null
+          ? {
+              slaPolicyVersion: instance.policyVersion,
+              slaResolutionDueAt: instance.resolutionDueAt,
+            }
+          : {}),
       });
 
       return loadDetail(tx, scope, row.id);
@@ -385,6 +403,12 @@ export class MaintenanceService {
         ...(input.reason !== undefined ? { reason: input.reason } : {}),
       });
 
+      // The clock follows the status: In Progress answers, a pausing status stops
+      // it, Resolved/Closed freezes it, Rejected/Cancelled leaves it open for the
+      // scanner to stop counting. `now` is passed rather than re-read inside so the
+      // row's `updated_at` and the clock agree to the millisecond.
+      await applyRequestStatus(tx, scope.tenantId, requestId, input.status, now);
+
       return loadDetail(tx, scope, requestId);
     });
   }
@@ -426,6 +450,11 @@ export class MaintenanceService {
         reason: input.reason,
         ...(input.note !== undefined ? { note: input.note } : {}),
       });
+
+      // A cancelled request stops being work. The clock is not completed — nobody
+      // finished it — but a paused one is restarted so the row does not sit in a
+      // pause forever, and the scanner sees a finished instance either way.
+      await applyRequestStatus(tx, scope.tenantId, requestId, 'cancelled', new Date());
 
       return loadDetail(tx, scope, requestId);
     });
@@ -482,6 +511,9 @@ export class MaintenanceService {
         reason: input.reason,
         reopenCount: existing.reopenCount + 1,
       });
+
+      // A new resolution promise, and the settled response result left alone (Q64).
+      await restartClockForReopen(tx, scope.tenantId, requestId, new Date());
 
       return loadDetail(tx, scope, requestId);
     });
@@ -601,6 +633,9 @@ async function loadDetail(
   return {
     request: { ...mapRequest(row), description: row.description },
     related: relatedRows.map(mapRequest),
+    // The badge travels with the detail so opening a request costs one round trip.
+    // `null` means this request has no clock — a tenant with no SLA policy.
+    sla: await badgeFor(tx, scope.tenantId, requestId, new Date()),
   };
 }
 
