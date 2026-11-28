@@ -13,6 +13,8 @@ import {
   properties,
   rolePermissions,
   roles,
+  slaInstances,
+  slaPolicies,
   unitMembers,
   units,
   users,
@@ -30,6 +32,8 @@ import {
   type Property,
   type Role,
   type RolePermission,
+  type SlaInstance,
+  type SlaPolicy,
   type Unit,
   type UnitMember,
   type User,
@@ -263,6 +267,60 @@ export async function createWorkLog(
 ): Promise<WorkLog> {
   const [row] = await db.insert(workLogs).values(values).returning();
   if (!row) throw new Error('createWorkLog: insert returned no row');
+  return row;
+}
+
+/**
+ * A policy with a valid response/resolution pair by default (60 / 240 minutes).
+ *
+ * The version is left to the caller: a version chain is exactly what the SLA suite
+ * is about, so defaulting it would hide the value under test.
+ */
+export async function createSlaPolicy(
+  db: Database,
+  values: Pick<SlaPolicy, 'tenantId'> & Partial<SlaPolicy>,
+): Promise<SlaPolicy> {
+  const n = nextSequence();
+  const [row] = await db
+    .insert(slaPolicies)
+    .values({
+      name: `Policy ${n}`,
+      responseMinutes: 60,
+      resolutionMinutes: 240,
+      ...values,
+    })
+    .returning();
+  if (!row) throw new Error('createSlaPolicy: insert returned no row');
+  return row;
+}
+
+/**
+ * An instance with both targets in the future, so a factory-made row is open.
+ *
+ * `next_check_at` follows `resolution_due_at` unless overridden — the scanner reads
+ * that column, and a factory that left it at `now()` would make every instance look
+ * due.
+ */
+export async function createSlaInstance(
+  db: Database,
+  values: Pick<SlaInstance, 'tenantId' | 'requestId' | 'policyId'> & Partial<SlaInstance>,
+): Promise<SlaInstance> {
+  const startedAt = values.startedAt ?? new Date();
+  const responseDueAt = values.responseDueAt ?? new Date(startedAt.getTime() + 60 * 60_000);
+  const resolutionDueAt = values.resolutionDueAt ?? new Date(startedAt.getTime() + 240 * 60_000);
+
+  const [row] = await db
+    .insert(slaInstances)
+    .values({
+      policyVersion: 1,
+      responseDueAt,
+      resolutionDueAt,
+      nextCheckAt: resolutionDueAt,
+      ...values,
+      startedAt,
+    })
+    .returning();
+  if (!row) throw new Error('createSlaInstance: insert returned no row');
   return row;
 }
 

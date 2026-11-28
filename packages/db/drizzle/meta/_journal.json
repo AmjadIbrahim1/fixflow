@@ -120,6 +120,20 @@
       "when": 1795894750054,
       "tag": "0016_request_asset_index",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1795899633253,
+      "tag": "0017_minor_nuke",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1795899733253,
+      "tag": "0018_sla_isolation",
+      "breakpoints": true
     }
   ]
 }

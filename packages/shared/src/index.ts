@@ -20,6 +20,21 @@ export type {
 } from './request-status.js';
 export { WORK_ORDER_STATUSES, aggregateRequestStatus } from './work-order-aggregation.js';
 export type { WorkOrderStatus, WorkOrderStatusRow } from './work-order-aggregation.js';
+export {
+  AT_RISK_THRESHOLD,
+  completeClock,
+  computeDeadlines,
+  effectiveDueAt,
+  markResponded,
+  pauseClock,
+  pausesClock,
+  priorityMultiplier,
+  restartForReopen,
+  responseMissed,
+  resumeClock,
+  slaState,
+} from './sla.js';
+export type { SlaClock, SlaPolicyTiming, SlaState, SlaStateInput } from './sla.js';
 export type { Locale } from './locale.js';
 export { PERMISSIONS, SYSTEM_ROLES, can, evaluatePermissions } from './permissions.js';
 export type {
