@@ -168,16 +168,26 @@ export class OrganizationService {
         const adminRole = createdRoles.find((role) => role.systemKey === 'org_admin');
         if (!adminRole) throw new Error('createOrganization: org_admin role was not created');
 
-        const adminGrants = SYSTEM_ROLES.find((role) => role.key === 'org_admin')?.grants ?? [];
-        if (adminGrants.length > 0) {
-          await tx.insert(rolePermissions).values(
-            adminGrants.map((grant) => ({
-              tenantId: organization.id,
-              roleId: adminRole.id,
-              permissionKey: grant.permission,
-              effect: grant.effect,
-            })),
-          );
+        /**
+         * Every system role's documented grants, not just the administrator's.
+         *
+         * A resident holding nothing cannot report a leak, so the core workflow
+         * would depend on a tenant admin visiting the role editor first — a step
+         * a demo (and most real trials) never takes. `SYSTEM_ROLES` states exactly
+         * which permissions a role ships with; this writes that statement down.
+         */
+        const grantRows = createdRoles.flatMap((role) => {
+          const definition = SYSTEM_ROLES.find((candidate) => candidate.key === role.systemKey);
+          return (definition?.grants ?? []).map((grant) => ({
+            tenantId: organization.id,
+            roleId: role.id,
+            permissionKey: grant.permission,
+            effect: grant.effect,
+          }));
+        });
+
+        if (grantRows.length > 0) {
+          await tx.insert(rolePermissions).values(grantRows);
         }
 
         const [membership] = await tx

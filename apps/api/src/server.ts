@@ -11,6 +11,7 @@ import { AuthService } from './modules/auth/service.js';
 import { SessionCookie } from './modules/auth/session-cookie.js';
 import { SessionStore } from './modules/auth/session-store.js';
 import { CategoryService } from './modules/categories/service.js';
+import { MaintenanceService } from './modules/maintenance/service.js';
 import { MembershipService } from './modules/memberships/service.js';
 import { OrganizationService } from './modules/organizations/service.js';
 import { PropertyService } from './modules/properties/service.js';
@@ -38,6 +39,17 @@ const LOGIN_WINDOW_MS = 15 * 60 * 1000;
  */
 const RESET_REQUEST_LIMIT = 5;
 const RESET_WINDOW_MS = 15 * 60 * 1000;
+
+/**
+ * Requests a single member may create per minute (edgeCases Q39).
+ *
+ * Five is deliberately low: a person raising six maintenance issues inside sixty
+ * seconds is either clicking a broken button or abusing the endpoint, and both
+ * cases want a 429 rather than six queued emails. The limit is per *membership*,
+ * so a shared office or a family tablet does not lock out a colleague.
+ */
+const REQUEST_CREATE_LIMIT = 5;
+const REQUEST_CREATE_WINDOW_MS = 60 * 1000;
 
 interface Infrastructure {
   dependencies: ApiDependencies;
@@ -105,6 +117,14 @@ function buildInfrastructure(
       properties: new PropertyService({ db }),
       assets: new AssetService({ db }),
       categories: new CategoryService({ db }),
+      maintenance: new MaintenanceService({
+        db,
+        createLimiter: new RateLimiter(redis, {
+          name: 'request.create',
+          limit: REQUEST_CREATE_LIMIT,
+          windowMs: REQUEST_CREATE_WINDOW_MS,
+        }),
+      }),
       auth: new AuthService({
         db,
         emailQueue,

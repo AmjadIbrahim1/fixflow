@@ -1,0 +1,659 @@
+import {
+  activityEvents,
+  assets,
+  buildings,
+  maintenanceCategories,
+  maintenanceRequests,
+  nextRequestCode,
+  organizationMembers,
+  properties,
+  relatedRequests,
+  units,
+  users,
+  withTenant,
+  type Database,
+  type Transaction,
+} from '@fixflow/db';
+import {
+  AppError,
+  assertTransition,
+  type PermissionKey,
+  type RequestActor,
+  type RequestStatus,
+} from '@fixflow/shared';
+import { and, asc, desc, eq, gte, ilike, isNull, lte, or, sql } from 'drizzle-orm';
+
+import { DEFAULT_PAGE_SIZE, decodeCursor, paginate } from '../../lib/cursor.js';
+import { notFound } from '../../lib/tenant-rows.js';
+
+import type { RateLimiter } from '../../lib/rate-limiter.js';
+import type { TenantScope } from '../../lib/tenant-scope.js';
+import type {
+  CancelRequestRequest,
+  CreateRequestRequest,
+  RelatedRequestRequest,
+  ReopenRequestRequest,
+  RequestDetailResponse,
+  RequestListQuery,
+  RequestListResponse,
+  RequestSummary,
+  UpdateRequestRequest,
+} from '@fixflow/contracts';
+import type { SQL } from 'drizzle-orm';
+
+/** How long a closed request may be reopened (edgeCases Q43). */
+const REOPEN_WINDOW_DAYS = 7;
+
+/** Statuses in which editing stops (edgeCases Q41: edits stop at Resolved). */
+const EDITABLE_STATUSES: ReadonlySet<string> = new Set([
+  'pending',
+  'assigned',
+  'in_progress',
+  'waiting_parts',
+]);
+
+/** The columns every request response is built from. */
+const requestSelection = {
+  id: maintenanceRequests.id,
+  code: maintenanceRequests.code,
+  title: maintenanceRequests.title,
+  description: maintenanceRequests.description,
+  status: maintenanceRequests.status,
+  priority: maintenanceRequests.priority,
+  source: maintenanceRequests.source,
+  isEmergency: maintenanceRequests.isEmergency,
+  propertyId: maintenanceRequests.propertyId,
+  unitId: maintenanceRequests.unitId,
+  categoryId: maintenanceRequests.categoryId,
+  assetId: maintenanceRequests.assetId,
+  requesterMemberId: maintenanceRequests.requesterMemberId,
+  requesterName: users.name,
+  version: maintenanceRequests.version,
+  reopenCount: maintenanceRequests.reopenCount,
+  closedAt: maintenanceRequests.closedAt,
+  cancelledReason: maintenanceRequests.cancelledReason,
+  createdAt: maintenanceRequests.createdAt,
+  updatedAt: maintenanceRequests.updatedAt,
+};
+
+interface RequestRow {
+  id: string;
+  code: string;
+  title: string;
+  description: string;
+  status: string;
+  priority: string;
+  source: string;
+  isEmergency: boolean;
+  propertyId: string;
+  unitId: string | null;
+  categoryId: string | null;
+  assetId: string | null;
+  requesterMemberId: string;
+  requesterName: string;
+  version: number;
+  reopenCount: number;
+  closedAt: Date | null;
+  cancelledReason: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/**
+ * Maintenance requests (P5-T3).
+ *
+ * The module that turns the status machine into routes. Four rules shape it, and
+ * each is a decision rather than an implementation detail:
+ *
+ *  1. **Who a request belongs to is a membership, and visibility follows
+ *     permission.** A caller with `request.view_all` sees the tenant's queue; a
+ *     resident sees their own rows and nothing else — including in `get`, where
+ *     somebody else's request answers `404`, not `403`, so an id never becomes an
+ *     existence oracle across residents.
+ *  2. **The status machine is the only door for status changes.** `cancel` and
+ *     `reopen` call `assertTransition` with an actor derived from permissions; no
+ *     route writes `status` from a request body.
+ *  3. **Editing stops when the work is settled.** A resolved, closed, rejected, or
+ *     cancelled request cannot be rewritten; its timeline is the record of what
+ *     was said (E41). The one way back is `reopen`, its own decision with its own
+ *     reason.
+ *  4. **Every write leaves an event.** Created, updated (with before/after for
+ *     the fields that changed), status changed. The timeline is built from these
+ *     rather than reconstructed from columns that have since moved on.
+ */
+export interface MaintenanceServiceOptions {
+  db: Database;
+  /** Per-member ceiling on request creation (edgeCases Q39). */
+  createLimiter?: RateLimiter;
+}
+
+export class MaintenanceService {
+  private readonly db: Database;
+  private readonly createLimiter: RateLimiter | undefined;
+
+  constructor(options: MaintenanceServiceOptions) {
+    this.db = options.db;
+    this.createLimiter = options.createLimiter;
+  }
+
+  async create(scope: TenantScope, input: CreateRequestRequest): Promise<RequestDetailResponse> {
+    if (this.createLimiter !== undefined) {
+      // Keyed on the membership, not the address: a shared office must not lock
+      // out a colleague, and one resident hammering "submit" is the abuse case.
+      await this.createLimiter.consume(`request-create|${scope.membershipId}`);
+    }
+
+    return withTenant(this.db, scope.tenantId, async (tx) => {
+      await requireProperty(tx, scope.tenantId, input.propertyId);
+
+      if (input.unitId !== undefined) {
+        await requireUnitOfProperty(tx, scope.tenantId, input.unitId, input.propertyId);
+      }
+      if (input.categoryId !== undefined) {
+        await requireCategory(tx, scope.tenantId, input.categoryId);
+      }
+      if (input.assetId !== undefined) {
+        await requireAssetOfProperty(tx, scope.tenantId, input.assetId, input.propertyId);
+      }
+
+      const code = await nextRequestCode(tx, scope.tenantId);
+
+      const [row] = await tx
+        .insert(maintenanceRequests)
+        .values({
+          tenantId: scope.tenantId,
+          code,
+          propertyId: input.propertyId,
+          ...(input.unitId !== undefined ? { unitId: input.unitId } : {}),
+          ...(input.categoryId !== undefined ? { categoryId: input.categoryId } : {}),
+          ...(input.assetId !== undefined ? { assetId: input.assetId } : {}),
+          requesterMemberId: scope.membershipId,
+          title: input.title,
+          description: input.description,
+          // A resident raising their own request is `web`; `staff` is used when
+          // somebody files on another person's behalf (`request.create_on_behalf`,
+          // P10). Marking it here would be a guess.
+          source: 'web',
+          ...(input.isEmergency !== undefined ? { isEmergency: input.isEmergency } : {}),
+        })
+        .returning({ id: maintenanceRequests.id });
+
+      if (!row) throw new Error('createRequest: insert returned no row');
+
+      await recordEvent(tx, scope, row.id, 'created', {
+        code,
+        isEmergency: input.isEmergency ?? false,
+      });
+
+      return loadDetail(tx, scope, row.id);
+    });
+  }
+
+  async list(scope: TenantScope, query: RequestListQuery): Promise<RequestListResponse> {
+    const limit = query.limit ?? DEFAULT_PAGE_SIZE;
+    const cursor = query.cursor === undefined ? null : decodeCursor(query.cursor);
+    const seesEverything = canSeeEverything(scope.permissions);
+
+    const filters: SQL[] = [isNull(maintenanceRequests.deletedAt)];
+
+    // The scope, not the query string, decides what is visible. A resident's
+    // `requesterId` filter can therefore only ever narrow their own rows.
+    if (!seesEverything || query.mine === true) {
+      filters.push(eq(maintenanceRequests.requesterMemberId, scope.membershipId));
+    }
+    if (query.requesterId !== undefined && seesEverything) {
+      filters.push(eq(maintenanceRequests.requesterMemberId, query.requesterId));
+    }
+    if (query.status !== undefined) filters.push(eq(maintenanceRequests.status, query.status));
+    if (query.priority !== undefined)
+      filters.push(eq(maintenanceRequests.priority, query.priority));
+    if (query.categoryId !== undefined) {
+      filters.push(eq(maintenanceRequests.categoryId, query.categoryId));
+    }
+    if (query.unitId !== undefined) filters.push(eq(maintenanceRequests.unitId, query.unitId));
+    if (query.propertyId !== undefined) {
+      filters.push(eq(maintenanceRequests.propertyId, query.propertyId));
+    }
+    if (query.from !== undefined) {
+      filters.push(gte(maintenanceRequests.createdAt, new Date(query.from)));
+    }
+    if (query.to !== undefined) {
+      filters.push(lte(maintenanceRequests.createdAt, new Date(query.to)));
+    }
+    if (query.q !== undefined) {
+      const needle = `%${query.q}%`;
+      const search = or(
+        ilike(maintenanceRequests.code, needle),
+        ilike(maintenanceRequests.title, needle),
+        ilike(maintenanceRequests.description, needle),
+      );
+      if (search !== undefined) filters.push(search);
+    }
+    if (cursor !== null) {
+      filters.push(
+        sql`(${maintenanceRequests.createdAt}, ${maintenanceRequests.id}) < (${new Date(cursor.t)}, ${cursor.i}::uuid)`,
+      );
+    }
+
+    const rows = await withTenant(this.db, scope.tenantId, (tx) =>
+      tx
+        .select(requestSelection)
+        .from(maintenanceRequests)
+        .innerJoin(
+          organizationMembers,
+          and(
+            eq(organizationMembers.id, maintenanceRequests.requesterMemberId),
+            eq(organizationMembers.tenantId, maintenanceRequests.tenantId),
+          ),
+        )
+        .innerJoin(users, eq(users.id, organizationMembers.userId))
+        .where(and(eq(maintenanceRequests.tenantId, scope.tenantId), ...filters))
+        .orderBy(desc(maintenanceRequests.createdAt), desc(maintenanceRequests.id))
+        .limit(limit + 1),
+    );
+
+    return paginate(rows, limit, mapRequest);
+  }
+
+  async get(scope: TenantScope, requestId: string): Promise<RequestDetailResponse> {
+    return withTenant(this.db, scope.tenantId, (tx) => loadDetail(tx, scope, requestId));
+  }
+
+  async update(
+    scope: TenantScope,
+    requestId: string,
+    input: UpdateRequestRequest,
+  ): Promise<RequestDetailResponse> {
+    return withTenant(this.db, scope.tenantId, async (tx) => {
+      const existing = await loadVisibleRequest(tx, scope, requestId);
+
+      if (!EDITABLE_STATUSES.has(existing.status)) {
+        throw new AppError('ILLEGAL_TRANSITION', 409, 'لا يمكن تعديل طلب تمت معالجته.', [
+          { path: 'status', message: `a ${existing.status} request cannot be edited` },
+        ]);
+      }
+      if (input.version !== undefined && input.version !== existing.version) {
+        throw new AppError('STALE_VERSION', 409, 'تم تعديل الطلب من مستخدم آخر. أعد التحميل.', [
+          { path: 'version', message: `expected ${existing.version}, received ${input.version}` },
+        ]);
+      }
+      if (input.categoryId !== undefined && input.categoryId !== null) {
+        await requireCategory(tx, scope.tenantId, input.categoryId);
+      }
+
+      const changes: Record<string, { from: unknown; to: unknown }> = {};
+      if (input.title !== undefined && input.title !== existing.title) {
+        changes['title'] = { from: existing.title, to: input.title };
+      }
+      if (input.description !== undefined && input.description !== existing.description) {
+        changes['description'] = { from: existing.description, to: input.description };
+      }
+      if (input.priority !== undefined && input.priority !== existing.priority) {
+        changes['priority'] = { from: existing.priority, to: input.priority };
+      }
+      if (input.categoryId !== undefined && input.categoryId !== existing.categoryId) {
+        changes['categoryId'] = { from: existing.categoryId, to: input.categoryId };
+      }
+
+      if (Object.keys(changes).length === 0) {
+        // Nothing changed: no write, no event. A timeline entry that says "edited"
+        // with no diff is noise in every future investigation.
+        return loadDetail(tx, scope, requestId);
+      }
+
+      await tx
+        .update(maintenanceRequests)
+        .set({
+          ...(input.title !== undefined ? { title: input.title } : {}),
+          ...(input.description !== undefined ? { description: input.description } : {}),
+          ...(input.priority !== undefined ? { priority: input.priority } : {}),
+          ...(input.categoryId !== undefined ? { categoryId: input.categoryId } : {}),
+          version: existing.version + 1,
+          updatedAt: new Date(),
+        })
+        .where(eq(maintenanceRequests.id, requestId));
+
+      await recordEvent(tx, scope, requestId, 'updated', { changes });
+      return loadDetail(tx, scope, requestId);
+    });
+  }
+
+  /**
+   * Cancels a request with a reason from the fixed vocabulary (Q24).
+   *
+   * Cancelling is a *status* change, so it goes through the same machine as every
+   * other one: a technician may not cancel (they are not the organization), a
+   * resident may cancel their own, and a settled request cannot be cancelled at
+   * all.
+   */
+  async cancel(
+    scope: TenantScope,
+    requestId: string,
+    input: CancelRequestRequest,
+  ): Promise<RequestDetailResponse> {
+    return withTenant(this.db, scope.tenantId, async (tx) => {
+      const existing = await loadVisibleRequest(tx, scope, requestId);
+      const actor = actorOf(scope);
+
+      assertTransition(existing.status as RequestStatus, 'cancelled', actor, {
+        reason: input.reason,
+      });
+
+      await tx
+        .update(maintenanceRequests)
+        .set({
+          status: 'cancelled',
+          cancelledReason: input.reason,
+          version: existing.version + 1,
+          updatedAt: new Date(),
+        })
+        .where(eq(maintenanceRequests.id, requestId));
+
+      await recordEvent(tx, scope, requestId, 'status_changed', {
+        from: existing.status,
+        to: 'cancelled',
+        reason: input.reason,
+        ...(input.note !== undefined ? { note: input.note } : {}),
+      });
+
+      return loadDetail(tx, scope, requestId);
+    });
+  }
+
+  /**
+   * Reopens a closed request inside the 7-day window (edgeCases Q43).
+   *
+   * The window is measured from `closed_at`, not from `updated_at`: a reminder
+   * email or a cancelled work order must not silently extend the requester's
+   * chance to reopen, and the outcome depends only on when it was closed.
+   */
+  async reopen(
+    scope: TenantScope,
+    requestId: string,
+    input: ReopenRequestRequest,
+  ): Promise<RequestDetailResponse> {
+    return withTenant(this.db, scope.tenantId, async (tx) => {
+      const existing = await loadVisibleRequest(tx, scope, requestId);
+
+      if (existing.status !== 'closed') {
+        throw new AppError('ILLEGAL_TRANSITION', 409, 'لا يمكن إعادة فتح طلب غير مغلق.', [
+          { path: 'status', message: `a ${existing.status} request cannot be reopened` },
+        ]);
+      }
+
+      const closedAt = existing.closedAt;
+      const deadline =
+        closedAt === null ? null : new Date(closedAt.getTime() + REOPEN_WINDOW_DAYS * 86_400_000);
+
+      if (deadline === null || deadline.getTime() < Date.now()) {
+        throw new AppError('REOPEN_WINDOW_EXPIRED', 409, 'انتهت مهلة إعادة الفتح (٧ أيام).', [
+          { path: 'status', message: `the ${REOPEN_WINDOW_DAYS}-day reopen window has passed` },
+        ]);
+      }
+
+      assertTransition('closed', 'in_progress', actorOf(scope), { reason: input.reason });
+
+      await tx
+        .update(maintenanceRequests)
+        .set({
+          status: 'in_progress',
+          closedAt: null,
+          resolvedAt: null,
+          reopenCount: existing.reopenCount + 1,
+          version: existing.version + 1,
+          updatedAt: new Date(),
+        })
+        .where(eq(maintenanceRequests.id, requestId));
+
+      await recordEvent(tx, scope, requestId, 'status_changed', {
+        from: 'closed',
+        to: 'in_progress',
+        reason: input.reason,
+        reopenCount: existing.reopenCount + 1,
+      });
+
+      return loadDetail(tx, scope, requestId);
+    });
+  }
+
+  /** Links two requests as the same problem (edgeCases Q38). */
+  async addRelated(
+    scope: TenantScope,
+    requestId: string,
+    input: RelatedRequestRequest,
+  ): Promise<RequestDetailResponse> {
+    return withTenant(this.db, scope.tenantId, async (tx) => {
+      await loadVisibleRequest(tx, scope, requestId);
+
+      if (input.relatedRequestId === requestId) {
+        throw new AppError('VALIDATION_ERROR', 400, 'لا يمكن ربط الطلب بنفسه.', [
+          { path: 'relatedRequestId', message: 'a request cannot be related to itself' },
+        ]);
+      }
+      await loadVisibleRequest(tx, scope, input.relatedRequestId);
+
+      await tx
+        .insert(relatedRequests)
+        .values({
+          tenantId: scope.tenantId,
+          requestId,
+          relatedRequestId: input.relatedRequestId,
+        })
+        .onConflictDoNothing();
+
+      await recordEvent(tx, scope, requestId, 'related', {
+        relatedRequestId: input.relatedRequestId,
+      });
+
+      return loadDetail(tx, scope, requestId);
+    });
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Row loading
+// -----------------------------------------------------------------------------
+
+/**
+ * The requester's row, or `404`.
+ *
+ * Also the visibility check: a caller without `request.view_all` may only load
+ * their own requests, and somebody else's id answers `404` — an id must not become
+ * an existence oracle across residents (edge Q23's reasoning, applied to
+ * requests).
+ */
+async function loadVisibleRequest(tx: Transaction, scope: TenantScope, requestId: string) {
+  const [row] = await tx
+    .select(requestSelection)
+    .from(maintenanceRequests)
+    .innerJoin(
+      organizationMembers,
+      and(
+        eq(organizationMembers.id, maintenanceRequests.requesterMemberId),
+        eq(organizationMembers.tenantId, maintenanceRequests.tenantId),
+      ),
+    )
+    .innerJoin(users, eq(users.id, organizationMembers.userId))
+    .where(
+      and(
+        eq(maintenanceRequests.tenantId, scope.tenantId),
+        eq(maintenanceRequests.id, requestId),
+        isNull(maintenanceRequests.deletedAt),
+        ...(canSeeEverything(scope.permissions)
+          ? []
+          : [eq(maintenanceRequests.requesterMemberId, scope.membershipId)]),
+      ),
+    );
+
+  if (!row) throw notFound('الطلب غير موجود.');
+  return row;
+}
+
+async function loadDetail(
+  tx: Transaction,
+  scope: TenantScope,
+  requestId: string,
+): Promise<RequestDetailResponse> {
+  const row = await loadVisibleRequest(tx, scope, requestId);
+
+  // A link is stored once, so both directions are read here: from the request's
+  // side and from the related request's side.
+  const relatedRows = await tx
+    .select(requestSelection)
+    .from(relatedRequests)
+    .innerJoin(
+      maintenanceRequests,
+      and(
+        eq(maintenanceRequests.tenantId, relatedRequests.tenantId),
+        or(
+          and(
+            eq(relatedRequests.requestId, requestId),
+            eq(maintenanceRequests.id, relatedRequests.relatedRequestId),
+          ),
+          and(
+            eq(relatedRequests.relatedRequestId, requestId),
+            eq(maintenanceRequests.id, relatedRequests.requestId),
+          ),
+        ),
+      ),
+    )
+    .innerJoin(
+      organizationMembers,
+      and(
+        eq(organizationMembers.id, maintenanceRequests.requesterMemberId),
+        eq(organizationMembers.tenantId, maintenanceRequests.tenantId),
+      ),
+    )
+    .innerJoin(users, eq(users.id, organizationMembers.userId))
+    .orderBy(asc(maintenanceRequests.createdAt));
+
+  return {
+    request: { ...mapRequest(row), description: row.description },
+    related: relatedRows.map(mapRequest),
+  };
+}
+
+async function requireProperty(tx: Transaction, tenantId: string, propertyId: string) {
+  const [row] = await tx
+    .select({ id: properties.id })
+    .from(properties)
+    .where(and(eq(properties.tenantId, tenantId), eq(properties.id, propertyId)));
+  if (!row) throw notFound('العقار غير موجود.');
+}
+
+async function requireUnitOfProperty(
+  tx: Transaction,
+  tenantId: string,
+  unitId: string,
+  propertyId: string,
+) {
+  const [row] = await tx
+    .select({ id: units.id })
+    .from(units)
+    .innerJoin(buildings, and(eq(buildings.id, units.buildingId), eq(buildings.tenantId, tenantId)))
+    .where(
+      and(eq(units.tenantId, tenantId), eq(units.id, unitId), eq(buildings.propertyId, propertyId)),
+    );
+
+  if (!row) throw notFound('الوحدة غير موجودة في هذا العقار.');
+}
+
+async function requireCategory(tx: Transaction, tenantId: string, categoryId: string) {
+  const [row] = await tx
+    .select({ id: maintenanceCategories.id })
+    .from(maintenanceCategories)
+    .where(
+      and(
+        eq(maintenanceCategories.tenantId, tenantId),
+        eq(maintenanceCategories.id, categoryId),
+        isNull(maintenanceCategories.deletedAt),
+      ),
+    );
+  if (!row) throw notFound('التصنيف غير موجود.');
+}
+
+async function requireAssetOfProperty(
+  tx: Transaction,
+  tenantId: string,
+  assetId: string,
+  propertyId: string,
+) {
+  const [row] = await tx
+    .select({ id: assets.id })
+    .from(assets)
+    .where(
+      and(
+        eq(assets.tenantId, tenantId),
+        eq(assets.id, assetId),
+        eq(assets.propertyId, propertyId),
+        isNull(assets.deletedAt),
+      ),
+    );
+
+  if (!row) throw notFound('الأصل غير موجود في هذا العقار.');
+}
+
+// -----------------------------------------------------------------------------
+// Events, mapping, scope helpers
+// -----------------------------------------------------------------------------
+
+async function recordEvent(
+  tx: Transaction,
+  scope: TenantScope,
+  requestId: string,
+  type: string,
+  data: Record<string, unknown>,
+): Promise<void> {
+  await tx.insert(activityEvents).values({
+    tenantId: scope.tenantId,
+    requestId,
+    type,
+    actorMemberId: scope.membershipId,
+    data,
+  });
+}
+
+function mapRequest(row: RequestRow): RequestSummary {
+  return {
+    id: row.id,
+    code: row.code,
+    title: row.title,
+    status: row.status as RequestSummary['status'],
+    priority: row.priority as RequestSummary['priority'],
+    source: row.source as RequestSummary['source'],
+    isEmergency: row.isEmergency,
+    propertyId: row.propertyId,
+    unitId: row.unitId,
+    categoryId: row.categoryId,
+    assetId: row.assetId,
+    requesterMemberId: row.requesterMemberId,
+    requesterName: row.requesterName,
+    version: row.version,
+    reopenCount: row.reopenCount,
+    closedAt: row.closedAt?.toISOString() ?? null,
+    cancelledReason: row.cancelledReason,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+/** Whether this caller may see the whole tenant's queue. */
+function canSeeEverything(permissions: ReadonlySet<PermissionKey>): boolean {
+  return permissions.has('request.view_all');
+}
+
+/**
+ * Maps a permission set to the actor the status machine knows.
+ *
+ * Coarse on purpose: the machine answers "does this move exist for this kind of
+ * person", while the permission guard answers "may this person act at all". A
+ * tenant admin who can assign work is a manager here even if their role is called
+ * something else.
+ */
+function actorOf(scope: TenantScope): RequestActor {
+  if (scope.permissions.has('request.assign') || canSeeEverything(scope.permissions)) {
+    return 'manager';
+  }
+  if (scope.permissions.has('workorder.update_status')) return 'technician';
+  return 'requester';
+}

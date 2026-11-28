@@ -72,8 +72,24 @@ interface TransitionRule {
 }
 
 /**
- * The edges. Declaration order is the order the interface offers them in.
+ * Why a request was cancelled (Q24: a predefined list, not free text).
+ *
+ * A fixed vocabulary is what makes cancellations countable ("how often do we get
+ * duplicates?"), and it stops the field becoming a second description nobody
+ * reads. `other` exists so the list is not a lie for the cases the list missed —
+ * the optional note carries the detail.
  */
+export const CANCEL_REASONS = [
+  'duplicate',
+  'no_longer_needed',
+  'resolved_informally',
+  'wrong_unit',
+  'other',
+] as const;
+
+export type CancelReason = (typeof CANCEL_REASONS)[number];
+
+/** The edges. Declaration order is the order the interface offers them in. */
 const TRANSITIONS: Record<RequestStatus, Partial<Record<RequestStatus, TransitionRule>>> = {
   pending: {
     assigned: { actors: ['manager'] },

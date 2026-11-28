@@ -70,14 +70,32 @@ describe('SYSTEM_ROLES', () => {
     ]);
   });
 
-  it('gives the tenant administrator every permission and nobody else any', () => {
-    const [orgAdmin, ...rest] = SYSTEM_ROLES;
+  it('gives the tenant administrator everything and the requesters the core workflow', () => {
+    const permissionsOf = (key: string) =>
+      evaluatePermissions(
+        SYSTEM_ROLES.filter((role) => role.key === key).map((role) => ({
+          roleKey: role.key,
+          grants: role.grants,
+        })),
+      );
 
-    expect(evaluatePermissions([{ roleKey: orgAdmin!.key, grants: orgAdmin!.grants }]).size).toBe(
-      19,
-    );
-    for (const role of rest) {
-      expect(evaluatePermissions([{ roleKey: role.key, grants: role.grants }]).size).toBe(0);
+    // The administrator holds the whole catalogue.
+    expect(permissionsOf('org_admin').size).toBe(19);
+
+    // A resident can report an issue, follow their own, and withdraw it — the
+    // minimum for the product to work without visiting the role editor first.
+    for (const requesterRole of ['resident', 'employee']) {
+      expect([...permissionsOf(requesterRole)].sort()).toEqual([
+        'request.cancel',
+        'request.create',
+        'request.view_own',
+      ]);
+    }
+
+    // The rest ship empty: their capabilities arrive with the modules that define
+    // them (work orders, vendors), and guessing now would be unreviewed escalation.
+    for (const emptyRole of ['manager', 'technician', 'vendor']) {
+      expect(permissionsOf(emptyRole).size).toBe(0);
     }
   });
 });

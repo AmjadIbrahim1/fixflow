@@ -42,6 +42,10 @@ export function generateOpenApiDocument(baseUrl: string): OpenAPIObject {
         name: 'Categories',
         description: 'The maintenance category tree a request is filed under.',
       },
+      {
+        name: 'Requests',
+        description: 'Maintenance requests: raise, triage, edit, cancel, reopen.',
+      },
     ],
   });
 }

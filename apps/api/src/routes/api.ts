@@ -5,6 +5,7 @@ import { rejectTenantInBody } from '../middleware/tenant-in-body.js';
 import { createAssetsRouter } from '../modules/assets/routes.js';
 import { createAuthRouter } from '../modules/auth/routes.js';
 import { createCategoriesRouter } from '../modules/categories/routes.js';
+import { createMaintenanceRouter } from '../modules/maintenance/routes.js';
 import {
   createMembershipsRouter,
   createOrganizationMembersRouter,
@@ -16,6 +17,7 @@ import type { AssetService } from '../modules/assets/service.js';
 import type { AuthService } from '../modules/auth/service.js';
 import type { SessionCookie } from '../modules/auth/session-cookie.js';
 import type { CategoryService } from '../modules/categories/service.js';
+import type { MaintenanceService } from '../modules/maintenance/service.js';
 import type { MembershipService } from '../modules/memberships/service.js';
 import type { OrganizationService } from '../modules/organizations/service.js';
 import type { PropertyService } from '../modules/properties/service.js';
@@ -39,6 +41,7 @@ export interface ApiDependencies {
   properties?: PropertyService;
   assets?: AssetService;
   categories?: CategoryService;
+  maintenance?: MaintenanceService;
   /** Required alongside the modules: their routes set and clear the session cookie. */
   sessionCookie?: SessionCookie;
 }
@@ -74,8 +77,16 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
     res.status(200).json({ received: req.body ?? null });
   });
 
-  const { auth, organizations, memberships, properties, assets, categories, sessionCookie } =
-    dependencies;
+  const {
+    auth,
+    organizations,
+    memberships,
+    properties,
+    assets,
+    categories,
+    maintenance,
+    sessionCookie,
+  } = dependencies;
 
   router.use(
     '/auth',
@@ -134,6 +145,13 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
     router.use(
       '/organizations/:organizationId',
       createAssetsRouter(assets, { cookie: sessionCookie, members: memberships }),
+    );
+  }
+
+  if (maintenance !== undefined && memberships !== undefined && sessionCookie !== undefined) {
+    router.use(
+      '/organizations/:organizationId',
+      createMaintenanceRouter(maintenance, { cookie: sessionCookie, members: memberships }),
     );
   }
 

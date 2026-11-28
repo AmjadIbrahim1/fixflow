@@ -1,0 +1,144 @@
+import { CANCEL_REASONS, REQUEST_PRIORITIES, REQUEST_STATUSES } from '@fixflow/shared';
+import { z } from 'zod';
+
+/**
+ * Maintenance requests over HTTP (P5-T3).
+ *
+ * The status and priority vocabularies come from `@fixflow/shared`, which is also
+ * what the database CHECK constraints and the status machine use — so a value the
+ * API accepts is a value the workflow and the schema both know.
+ *
+ * `description` is **not** in the list schema. A list of 25 requests does not need
+ * 25 bodies of text, and shipping them makes the list payload large enough that
+ * the table feels slow for a reason nobody can see. It is in the detail schema,
+ * where somebody is reading one request.
+ */
+export const requestStatusSchema = z.enum(REQUEST_STATUSES);
+export const requestPrioritySchema = z.enum(REQUEST_PRIORITIES);
+export const requestSourceSchema = z.enum(['web', 'staff']);
+
+export const requestSummarySchema = z.object({
+  id: z.string().uuid(),
+  /** Human-facing, sequential per tenant, never reused: `REQ-000123`. */
+  code: z.string(),
+  title: z.string(),
+  status: requestStatusSchema,
+  priority: requestPrioritySchema,
+  source: requestSourceSchema,
+  isEmergency: z.boolean(),
+  propertyId: z.string().uuid(),
+  unitId: z.string().uuid().nullable(),
+  categoryId: z.string().uuid().nullable(),
+  assetId: z.string().uuid().nullable(),
+  requesterMemberId: z.string().uuid(),
+  /** Joined from the requester's account, so a list is readable without N+1. */
+  requesterName: z.string(),
+  /** Bumped on every write; a client that sends a stale value gets `409`. */
+  version: z.number().int(),
+  reopenCount: z.number().int(),
+  closedAt: z.string().datetime().nullable(),
+  cancelledReason: z.string().nullable(),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+
+export const requestDetailResponseSchema = z.object({
+  request: requestSummarySchema.extend({ description: z.string() }),
+  /** Requests explicitly linked as "the same problem" (edgeCases Q38). */
+  related: z.array(requestSummarySchema),
+});
+
+export const requestListResponseSchema = z.object({
+  data: z.array(requestSummarySchema),
+  nextCursor: z.string().nullable(),
+});
+
+/**
+ * Filters a queue actually uses.
+ *
+ * `mine=true` is separate from `requesterId` on purpose: "my requests" is a
+ * permission-shaped question (every resident asks it), while filtering by a
+ * specific member is a management view. A resident who sends `requesterId` for
+ * somebody else still sees only their own rows — the scope wins.
+ */
+export const requestListQuerySchema = z
+  .object({
+    cursor: z.string().max(200).optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(25),
+    status: requestStatusSchema.optional(),
+    priority: requestPrioritySchema.optional(),
+    categoryId: z.string().uuid().optional(),
+    unitId: z.string().uuid().optional(),
+    propertyId: z.string().uuid().optional(),
+    requesterId: z.string().uuid().optional(),
+    mine: z
+      .enum(['true', 'false'])
+      .optional()
+      .transform((value) => value === 'true'),
+    /** Case-insensitive match on code, title, or description. */
+    q: z.string().trim().min(1).max(80).optional(),
+    /** Inclusive lower bound on `created_at` (ISO-8601). */
+    from: z.string().datetime().optional(),
+    to: z.string().datetime().optional(),
+  })
+  .strict();
+
+export const createRequestRequestSchema = z
+  .object({
+    propertyId: z.string().uuid(),
+    unitId: z.string().uuid().optional(),
+    categoryId: z.string().uuid().optional(),
+    assetId: z.string().uuid().optional(),
+    title: z.string().trim().min(1).max(140),
+    description: z.string().trim().min(1).max(4000),
+    /**
+     * The short emergency flow (edgeCases Q40): location, description, and a
+     * priority the manager can adjust — the category may be set later by staff.
+     */
+    isEmergency: z.boolean().optional(),
+  })
+  .strict();
+
+export const updateRequestRequestSchema = z
+  .object({
+    title: z.string().trim().min(1).max(140).optional(),
+    description: z.string().trim().min(1).max(4000).optional(),
+    priority: requestPrioritySchema.optional(),
+    categoryId: z.string().uuid().nullable().optional(),
+    /** Optimistic locking: the version the client last read (edgeCases E49). */
+    version: z.number().int().min(1).optional(),
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: 'at least one field must be provided',
+  });
+
+export const cancelRequestRequestSchema = z
+  .object({
+    reason: z.enum(CANCEL_REASONS),
+    /** Free text for `other`, and context for every other reason. */
+    note: z.string().trim().max(500).optional(),
+  })
+  .strict();
+
+export const reopenRequestRequestSchema = z
+  .object({
+    reason: z.string().trim().min(1).max(500),
+  })
+  .strict();
+
+export const relatedRequestRequestSchema = z
+  .object({
+    relatedRequestId: z.string().uuid(),
+  })
+  .strict();
+
+export type RequestSummary = z.infer<typeof requestSummarySchema>;
+export type RequestDetailResponse = z.infer<typeof requestDetailResponseSchema>;
+export type RequestListQuery = z.infer<typeof requestListQuerySchema>;
+export type RequestListResponse = z.infer<typeof requestListResponseSchema>;
+export type CreateRequestRequest = z.infer<typeof createRequestRequestSchema>;
+export type UpdateRequestRequest = z.infer<typeof updateRequestRequestSchema>;
+export type CancelRequestRequest = z.infer<typeof cancelRequestRequestSchema>;
+export type ReopenRequestRequest = z.infer<typeof reopenRequestRequestSchema>;
+export type RelatedRequestRequest = z.infer<typeof relatedRequestRequestSchema>;

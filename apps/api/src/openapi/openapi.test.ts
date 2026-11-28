@@ -160,6 +160,16 @@ describe('OpenAPI document', () => {
     ['/api/v1/organizations/{organizationId}/categories/{categoryId}', 'patch'],
   ];
 
+  const requestOperations: [string, 'get' | 'post' | 'patch' | 'delete'][] = [
+    ['/api/v1/organizations/{organizationId}/maintenance-requests', 'get'],
+    ['/api/v1/organizations/{organizationId}/maintenance-requests', 'post'],
+    ['/api/v1/organizations/{organizationId}/maintenance-requests/{requestId}', 'get'],
+    ['/api/v1/organizations/{organizationId}/maintenance-requests/{requestId}', 'patch'],
+    ['/api/v1/organizations/{organizationId}/maintenance-requests/{requestId}/cancel', 'post'],
+    ['/api/v1/organizations/{organizationId}/maintenance-requests/{requestId}/reopen', 'post'],
+    ['/api/v1/organizations/{organizationId}/maintenance-requests/{requestId}/related', 'post'],
+  ];
+
   it('documents every property route under the Properties tag', () => {
     for (const [path, method] of propertyOperations) {
       const operation = document.paths?.[path]?.[method];
@@ -244,6 +254,7 @@ describe('OpenAPI document', () => {
       ...propertyOperations.map(([path]) => path),
       ...assetOperations.map(([path]) => path),
       ...categoryOperations.map(([path]) => path),
+      ...requestOperations.map(([path]) => path),
     ]);
 
     expect(documented.filter((path) => !implemented.has(path))).toEqual([]);
@@ -272,6 +283,36 @@ describe('OpenAPI document', () => {
       'CategoryListResponse',
       'CreateCategoryRequest',
       'UpdateCategoryRequest',
+    ]) {
+      expect(schemas, `${name} is missing from components`).toHaveProperty([name]);
+    }
+  });
+
+  it('documents every request route under the Requests tag', () => {
+    for (const [path, method] of requestOperations) {
+      const operation = document.paths?.[path]?.[method];
+      expect(
+        operation,
+        `${method.toUpperCase()} ${path} is missing from the document`,
+      ).toBeDefined();
+      expect(operation?.tags).toContain('Requests');
+    }
+  });
+
+  it('declares the request models and vocabularies as components', () => {
+    const schemas = document.components?.schemas ?? {};
+
+    for (const name of [
+      'RequestSummary',
+      'RequestDetailResponse',
+      'RequestListResponse',
+      'CreateRequestRequest',
+      'UpdateRequestRequest',
+      'CancelRequestRequest',
+      'ReopenRequestRequest',
+      'RelatedRequestRequest',
+      'RequestStatus',
+      'RequestPriority',
     ]) {
       expect(schemas, `${name} is missing from components`).toHaveProperty([name]);
     }

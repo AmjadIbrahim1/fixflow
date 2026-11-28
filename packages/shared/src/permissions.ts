@@ -104,10 +104,13 @@ export function can(permissions: ReadonlySet<PermissionKey>, permission: Permiss
  * afterwards: `is_system` stops the API from renaming or deleting them, so
  * nobody can delete the role that administers their own workspace.
  *
- * Only `org_admin` ships with permissions attached. The rest start empty on
- * purpose: a tenant that never opens the role editor therefore has exactly one
- * account able to configure anything, which is a safer default than six roles
- * quietly holding escalation-shaped grants nobody reviewed.
+ * Grants: `org_admin` holds everything. `resident` and `employee` hold exactly
+ * what the core workflow needs — report an issue, see your own, cancel your own —
+ * because a tenant that never opens the role editor must still be able to take a
+ * maintenance request from a neighbour. Everything else (`manager`, `technician`,
+ * `vendor`) starts empty on purpose: those roles' capabilities depend on the
+ * work-order and vendor modules, and shipping guesses would be escalation-shaped
+ * grants nobody reviewed (P3-T2).
  */
 export interface SystemRoleDefinition {
   key: string;
@@ -120,6 +123,13 @@ const ALL_AS_ALLOW: readonly PermissionGrant[] = PERMISSIONS.map((permission) =>
   permission,
   effect: 'allow' as const,
 }));
+
+/** The minimum a requester needs to use the product at all. */
+const REQUESTER_GRANTS: readonly PermissionGrant[] = [
+  { permission: 'request.create', effect: 'allow' },
+  { permission: 'request.view_own', effect: 'allow' },
+  { permission: 'request.cancel', effect: 'allow' },
+];
 
 export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
   {
@@ -144,13 +154,13 @@ export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
     key: 'employee',
     name: 'موظف',
     description: 'ينشئ الطلبات ويتابع طلباته.',
-    grants: [],
+    grants: REQUESTER_GRANTS,
   },
   {
     key: 'resident',
     name: 'مقيم',
     description: 'ينشئ الطلبات في الوحدة التي يقيم فيها.',
-    grants: [],
+    grants: REQUESTER_GRANTS,
   },
   {
     key: 'vendor',

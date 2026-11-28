@@ -10,6 +10,7 @@ import { registerAuthPaths } from './paths/auth.js';
 import { registerCategoryPaths } from './paths/categories.js';
 import { registerOrganizationPaths } from './paths/organizations.js';
 import { registerPropertyPaths } from './paths/properties.js';
+import { registerRequestPaths } from './paths/requests.js';
 
 /**
  * The OpenAPI registry.
@@ -148,3 +149,4 @@ registerOrganizationPaths();
 registerPropertyPaths();
 registerAssetPaths();
 registerCategoryPaths();
+registerRequestPaths();
