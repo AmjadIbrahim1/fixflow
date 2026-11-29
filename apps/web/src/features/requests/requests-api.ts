@@ -1,3 +1,4 @@
+import type { SlaBadge } from '@/features/sla/sla-api';
 import type { QueryValue } from '@/lib/api';
 
 import { api } from '@/lib/http';
@@ -49,6 +50,19 @@ export interface RequestSummary {
   cancelledReason: string | null;
   createdAt: string;
   updatedAt: string;
+  /**
+   * The service level, or `null` when the tenant has no policy (P7-T5).
+   *
+   * Optional because the server leaves it out of rows it did not resolve a badge for
+   * (the `related` list on a detail page). Absent and `null` are different claims: one
+   * means "not looked up", the other "no policy", and a badge that rendered both as
+   * nothing would be guessing.
+   *
+   * Imported as a type from the SLA feature rather than redeclared: two shapes for one
+   * server field is how a field gets renamed in one place and rendered stale in the
+   * other.
+   */
+  sla?: SlaBadge | null;
 }
 
 export interface RequestDetail extends RequestSummary {

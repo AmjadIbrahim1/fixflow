@@ -17,6 +17,27 @@ export const requestStatusSchema = z.enum(REQUEST_STATUSES);
 export const requestPrioritySchema = z.enum(REQUEST_PRIORITIES);
 export const requestSourceSchema = z.enum(['web', 'staff']);
 
+/**
+ * The SLA badge, as a request carries it (P7-T5).
+ *
+ * Declared here rather than imported from `sla.ts` to keep the two contract modules
+ * acyclic: `sla.ts` describes policies and the queue, this one describes a request,
+ * and the badge is part of a request's shape.
+ */
+export const requestSlaBadgeSchema = z.object({
+  state: z.enum(['met', 'completed', 'breached', 'at_risk', 'on_track']),
+  policyVersion: z.number().int(),
+  responseDueAt: z.string().datetime(),
+  responseMetAt: z.string().datetime().nullable(),
+  resolutionDueAt: z.string().datetime(),
+  completedAt: z.string().datetime().nullable(),
+  pausedAt: z.string().datetime().nullable(),
+  pausedTotalSeconds: z.number().int(),
+  breachedAt: z.string().datetime().nullable(),
+  escalationLevel: z.number().int(),
+  responseMissed: z.boolean(),
+});
+
 export const requestSummarySchema = z.object({
   id: z.string().uuid(),
   /** Human-facing, sequential per tenant, never reused: `REQ-000123`. */
@@ -40,34 +61,25 @@ export const requestSummarySchema = z.object({
   cancelledReason: z.string().nullable(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
+  /**
+   * The service level, or `null` when the tenant has no policy (P7-T5).
+   *
+   * **Optional, and the three states mean three different things:** present with a
+   * badge is a promise being tracked; present and `null` is a tenant that has not
+   * configured one; absent is a response that did not resolve a badge at all (the
+   * related list on a detail page). Collapsing the last two into `null` is how a UI
+   * ends up claiming "no service level" about a request nobody looked up.
+   *
+   * On the *summary* because the plan asks for a breach indicator in the list, and a
+   * list that fetched a badge per row would turn one screen into 26 requests.
+   */
+  sla: requestSlaBadgeSchema.nullable().optional(),
 });
 
 export const requestDetailResponseSchema = z.object({
   request: requestSummarySchema.extend({ description: z.string() }),
   /** Requests explicitly linked as "the same problem" (edgeCases Q38). */
   related: z.array(requestSummarySchema),
-  /**
-   * The SLA badge for this request, or `null` when the tenant has no policy (P7).
-   *
-   * Declared inline rather than imported from `sla.ts` to keep these two contract
-   * modules acyclic: `sla.ts` describes policies and queues, this one describes a
-   * request, and the badge is part of a request's shape.
-   */
-  sla: z
-    .object({
-      state: z.enum(['met', 'completed', 'breached', 'at_risk', 'on_track']),
-      policyVersion: z.number().int(),
-      responseDueAt: z.string().datetime(),
-      responseMetAt: z.string().datetime().nullable(),
-      resolutionDueAt: z.string().datetime(),
-      completedAt: z.string().datetime().nullable(),
-      pausedAt: z.string().datetime().nullable(),
-      pausedTotalSeconds: z.number().int(),
-      breachedAt: z.string().datetime().nullable(),
-      escalationLevel: z.number().int(),
-      responseMissed: z.boolean(),
-    })
-    .nullable(),
 });
 
 export const requestListResponseSchema = z.object({
@@ -194,6 +206,7 @@ export const updateRequestStatusRequestSchema = z
   .strict();
 
 export type RequestSummary = z.infer<typeof requestSummarySchema>;
+export type RequestSlaBadge = z.infer<typeof requestSlaBadgeSchema>;
 export type RequestDetailResponse = z.infer<typeof requestDetailResponseSchema>;
 export type RequestListQuery = z.infer<typeof requestListQuerySchema>;
 export type RequestListResponse = z.infer<typeof requestListResponseSchema>;

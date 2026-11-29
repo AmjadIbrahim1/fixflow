@@ -13,7 +13,8 @@
     "properties": "Properties",
     "assets": "Assets",
     "settings": "Settings",
-    "myWork": "My work"
+    "myWork": "My work",
+    "sla": "Service levels"
   },
   "actions": {
     "save": "Save",
@@ -397,7 +398,76 @@
       "updated": "Request edited",
       "status_changed": "Status changed",
       "comment": "New comment",
-      "related": "Linked to another request"
+      "related": "Linked to another request",
+      "sla_escalated": "Service level escalated",
+      "work_order_created": "Work order created",
+      "work_order_updated": "Work order edited",
+      "work_order_assigned": "Technician assigned",
+      "work_order_unassigned": "Technician removed",
+      "work_order_status_changed": "Work order status changed",
+      "work_order_task_added": "Checklist line added",
+      "work_order_task_updated": "Checklist line updated",
+      "work_order_log_added": "Time logged",
+      "work_order_auto_assigned": "Auto-assigned",
+      "work_order_auto_assign_failed": "Auto-assignment failed"
+    },
+    "noComments": "No comments yet.",
+    "reason": {
+      "response_missed": "The response target was missed",
+      "resolution_missed": "The resolution target was missed",
+      "duplicate": "Duplicate request",
+      "no_longer_needed": "No longer needed",
+      "resolved_informally": "Resolved informally",
+      "wrong_unit": "Wrong unit",
+      "other": "Another reason",
+      "repeat_breach": "A repeated breach"
     }
+  },
+  "sla": {
+    "title": "Service levels",
+    "description": "Response and resolution targets per category, versioned so a running request keeps the terms it started under.",
+    "new": "New policy",
+    "empty": "No SLA policies yet",
+    "emptyHint": "Add a policy so requests get a deadline and what is late becomes visible.",
+    "defaultScope": "All categories (default)",
+    "categoryScope": "Category",
+    "scope": "Applies to",
+    "version": "Version",
+    "active": "Active",
+    "superseded": "Superseded",
+    "responseMinutes": "Response target (minutes)",
+    "resolutionMinutes": "Resolution target (minutes)",
+    "pauseStatuses": "Pause while waiting for parts",
+    "criticalMultiplier": "Critical priority multiplier",
+    "highMultiplier": "High priority multiplier",
+    "createVersion": "Save as new version",
+    "versionNote": "Editing creates version {{version}} and deactivates version {{previous}}. Requests already running keep the terms they started with.",
+    "responseMustPrecedeResolution": "The resolution target cannot be shorter than the response target.",
+    "unitMinutes": "{{count}} min",
+    "state": {
+      "onTrack": "On track",
+      "atRisk": "At risk",
+      "breached": "Breached",
+      "completed": "Completed",
+      "met": "Met"
+    },
+    "pausedFor": "paused {{duration}}",
+    "responseMet": "Responded within the target.",
+    "responseMissed": "The response target was missed.",
+    "awaitingResponse": "Nobody has responded yet.",
+    "overdue": {
+      "title": "Overdue work",
+      "description": "Requests whose service level needs attention, most overdue first.",
+      "empty": "Nothing is overdue",
+      "emptyHint": "Every open request is still inside its target.",
+      "code": "Code",
+      "request": "Request",
+      "priority": "Priority",
+      "status": "Status",
+      "sla": "Service level"
+    },
+    "formName": "Name",
+    "saved": "Policy saved",
+    "policiesLink": "Policies"
   }
 }

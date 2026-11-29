@@ -1,7 +1,13 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import ar from './locales/ar.json';
 import en from './locales/en.json';
+
+/** The app source, resolved from the package root Vitest runs in. */
+const SOURCE_ROOT = join(process.cwd(), 'src');
 
 /**
  * Guards the screens a reviewer will actually open.
@@ -36,6 +42,8 @@ const KEY_PREFIXES = [
   'requests.',
   // P6-T5: the technician workspace.
   'workOrders.',
+  // P7-T5: service levels — the badge, the overdue queue, and policy settings.
+  'sla.',
 ];
 
 function lookup(locale: unknown, key: string): unknown {
@@ -83,5 +91,125 @@ describe('screen copy comes from the catalogue', () => {
     const actual = Object.keys(ar);
     expect(actual.filter((key) => !groups.has(key))).toEqual([]);
     expect(Object.keys(en).filter((key) => !groups.has(key))).toEqual([]);
+  });
+
+  it('leaves no translation key called from a screen out of the catalogue', () => {
+    // Found in the browser, not in a test: the request detail rendered the literal
+    // string `requests.noComments`, because the key was used and never written. The
+    // top-level check above cannot see it — `requests` existed, the leaf did not —
+    // and `screens.test` only looks at declared prefixes.
+    //
+    // Reads the source instead of the rendered DOM, because the bug lives in the gap
+    // between the two and no single render exercises every screen.
+    const files = readdirSync(SOURCE_ROOT, { recursive: true, encoding: 'utf8' }).filter(
+      (name) => name.endsWith('.tsx') && !name.includes('.test.'),
+    );
+
+    const missing: string[] = [];
+    for (const name of files) {
+      const source = readFileSync(join(SOURCE_ROOT, name), 'utf8');
+      for (const match of source.matchAll(/\bt\(\s*'([a-zA-Z0-9_.]+)'/g)) {
+        const key = match[1];
+        // A one-word key is a namespace lookup the plural machinery builds at runtime
+        // (`t(status)`), not a literal path this check can resolve.
+        if (key === undefined || !key.includes('.')) continue;
+        for (const [label, locale] of [
+          ['en', en],
+          ['ar', ar],
+        ] as const) {
+          if (lookup(locale, key) === undefined) missing.push(`${label}:${key} (${name})`);
+        }
+      }
+    }
+
+    expect(missing).toEqual([]);
+  });
+
+  it('names every activity event the server can write', () => {
+    // The timeline renders `requests.event.<type>` with `defaultValue: event.type`,
+    // so an event type with no copy does not fail — it prints its identifier. The
+    // browser showed `sla_escalated` and eight `work_order_*` rows this way, and a
+    // dynamic key like that cannot be found by the literal-key check above.
+    //
+    // The list is read from the API source, so a new event type is a failing test
+    // rather than a raw slug in a user's timeline.
+    const apiModules = join(process.cwd(), '..', 'api', 'src', 'modules');
+    const scans = join(process.cwd(), '..', '..', 'packages', 'db', 'src', 'sla-scan.ts');
+
+    const sources = [
+      ...readdirSync(apiModules, { recursive: true, encoding: 'utf8' })
+        .filter((name) => name.endsWith('.ts') && !name.includes('.test.'))
+        .map((name) => readFileSync(join(apiModules, name), 'utf8')),
+      readFileSync(scans, 'utf8'),
+    ].join('\n');
+
+    const types = new Set<string>();
+    // `recordEvent(tx, scope, id, 'type', …)` and the scan's `type: 'sla_escalated'`.
+    // `\w+` on the third argument is not enough: half the call sites pass
+    // `existing.requestId`, and a dot is not a word character.
+    for (const match of sources.matchAll(/recordEvent\(\s*\w+,\s*\w+,\s*[\w.]+,\s*'([a-z_]+)'/g)) {
+      if (match[1] !== undefined) types.add(match[1]);
+    }
+    for (const match of sources.matchAll(/^\s*type: '([a-z_]+)',?$/gm)) {
+      if (match[1] !== undefined) types.add(match[1]);
+    }
+
+    // The work-order module alone writes nine of these; a count this low means the
+    // extraction broke, and an empty set would make the loop below vacuous.
+    expect(types.size).toBeGreaterThan(12);
+
+    const missing: string[] = [];
+    for (const type of types) {
+      for (const [label, locale] of [
+        ['en', en],
+        ['ar', ar],
+      ] as const) {
+        if (lookup(locale, `requests.event.${type}`) === undefined) {
+          missing.push(`${label}:requests.event.${type}`);
+        }
+      }
+    }
+
+    expect(missing).toEqual([]);
+  });
+
+  it('names every reason an event can carry', () => {
+    // Same defect as the event types, one level down: the timeline printed
+    // `response_missed` under "السبب:", because a reason is a code the engine writes.
+    // The two vocabularies are read from the repository rather than retyped here so
+    // this test is about the product, not about a copy of the product.
+    const scan = readFileSync(
+      join(process.cwd(), '..', '..', 'packages', 'db', 'src', 'sla-scan.ts'),
+      'utf8',
+    );
+
+    // `export type EscalationReason = 'response_missed' | 'resolution_missed' | …`
+    const declaration = /export type EscalationReason =([^;]+);/.exec(scan);
+    expect(declaration).not.toBeNull();
+
+    const escalation = [...(declaration?.[1] ?? '').matchAll(/'([a-z_]+)'/g)]
+      .map((match) => match[1])
+      .filter((value): value is string => value !== undefined);
+
+    // The cancellation vocabulary is already in the catalogue; the reason copy has to
+    // cover the same codes a cancel row can carry.
+    const cancels = Object.keys(en.requests.cancelWhy);
+
+    expect(escalation).toHaveLength(3);
+    expect(cancels.length).toBeGreaterThan(3);
+
+    const missing: string[] = [];
+    for (const reason of [...escalation, ...cancels]) {
+      for (const [label, locale] of [
+        ['en', en],
+        ['ar', ar],
+      ] as const) {
+        if (lookup(locale, `requests.reason.${reason}`) === undefined) {
+          missing.push(`${label}:requests.reason.${reason}`);
+        }
+      }
+    }
+
+    expect(missing).toEqual([]);
   });
 });

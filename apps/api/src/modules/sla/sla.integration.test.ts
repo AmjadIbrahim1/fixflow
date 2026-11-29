@@ -142,17 +142,17 @@ describe('SLA engine', () => {
     expect(created.status).toBe(201);
 
     const requestId = created.body.request.id as string;
-    expect(created.body.sla).not.toBeNull();
-    expect(created.body.sla.state).toBe('on_track');
-    expect(created.body.sla.policyVersion).toBe(1);
-    expect(created.body.sla.responseMetAt).toBeNull();
+    expect(created.body.request.sla).not.toBeNull();
+    expect(created.body.request.sla.state).toBe('on_track');
+    expect(created.body.request.sla.policyVersion).toBe(1);
+    expect(created.body.request.sla.responseMetAt).toBeNull();
 
     // Response + resolution targets, 60 and 240 minutes after creation.
     const responseMs =
-      new Date(created.body.sla.responseDueAt).getTime() -
+      new Date(created.body.request.sla.responseDueAt).getTime() -
       new Date(created.body.request.createdAt).getTime();
     const resolutionMs =
-      new Date(created.body.sla.resolutionDueAt).getTime() -
+      new Date(created.body.request.sla.resolutionDueAt).getTime() -
       new Date(created.body.request.createdAt).getTime();
     expect(Math.round(responseMs / 60_000)).toBe(60);
     expect(Math.round(resolutionMs / 60_000)).toBe(240);
@@ -179,7 +179,7 @@ describe('SLA engine', () => {
     expect(created.status).toBe(201);
     // No policy, no promise: inventing a default would attribute an SLA to an
     // organization that never set one.
-    expect(created.body.sla).toBeNull();
+    expect(created.body.request.sla).toBeNull();
   });
 
   it('prefers the category policy over the organization default', async () => {
@@ -211,7 +211,7 @@ describe('SLA engine', () => {
     expect(created.status).toBe(201);
 
     const resolutionMs =
-      new Date(created.body.sla.resolutionDueAt).getTime() -
+      new Date(created.body.request.sla.resolutionDueAt).getTime() -
       new Date(created.body.request.createdAt).getTime();
     // The category's 60 minutes, not the default's 480.
     expect(Math.round(resolutionMs / 60_000)).toBe(60);
@@ -238,14 +238,14 @@ describe('SLA engine', () => {
       .post(`/api/v1/organizations/${f.organizationId}/maintenance-requests/${requestId}/status`)
       .send({ status: 'assigned', version: created.body.request.version });
     expect(assigned.status).toBe(200);
-    expect(assigned.body.sla.responseMetAt).toBeNull();
+    expect(assigned.body.request.sla.responseMetAt).toBeNull();
 
     const started = await f.adminAgent
       .post(`/api/v1/organizations/${f.organizationId}/maintenance-requests/${requestId}/status`)
       .send({ status: 'in_progress', version: assigned.body.request.version });
     expect(started.status).toBe(200);
-    expect(started.body.sla.responseMetAt).not.toBeNull();
-    expect(started.body.sla.responseMissed).toBe(false);
+    expect(started.body.request.sla.responseMetAt).not.toBeNull();
+    expect(started.body.request.sla.responseMissed).toBe(false);
   });
 
   it('pauses the clock on a hold and moves the deadline on release', async () => {
@@ -269,22 +269,22 @@ describe('SLA engine', () => {
       .post(`/api/v1/organizations/${f.organizationId}/maintenance-requests/${requestId}/status`)
       .send({ status: 'in_progress', version: created.body.request.version });
     expect(started.status).toBe(200);
-    const dueBeforeHold = started.body.sla.resolutionDueAt as string;
+    const dueBeforeHold = started.body.request.sla.resolutionDueAt as string;
 
     const held = await f.adminAgent
       .post(`/api/v1/organizations/${f.organizationId}/maintenance-requests/${requestId}/status`)
       .send({ status: 'waiting_parts', version: started.body.request.version });
     expect(held.status).toBe(200);
-    expect(held.body.sla.pausedAt).not.toBeNull();
+    expect(held.body.request.sla.pausedAt).not.toBeNull();
 
     const resumed = await f.adminAgent
       .post(`/api/v1/organizations/${f.organizationId}/maintenance-requests/${requestId}/status`)
       .send({ status: 'in_progress', version: held.body.request.version });
     expect(resumed.status).toBe(200);
-    expect(resumed.body.sla.pausedAt).toBeNull();
+    expect(resumed.body.request.sla.pausedAt).toBeNull();
     // A pause of a millisecond adds nothing, but the clock is running again and the
     // deadline did not move backwards.
-    expect(new Date(resumed.body.sla.resolutionDueAt).getTime()).toBeGreaterThanOrEqual(
+    expect(new Date(resumed.body.request.sla.resolutionDueAt).getTime()).toBeGreaterThanOrEqual(
       new Date(dueBeforeHold).getTime(),
     );
   });
@@ -314,9 +314,9 @@ describe('SLA engine', () => {
       .send({ status: 'resolved', version: inProgress.body.request.version });
 
     expect(resolved.status).toBe(200);
-    expect(resolved.body.sla.completedAt).not.toBeNull();
+    expect(resolved.body.request.sla.completedAt).not.toBeNull();
     // Finished inside its window: not breached.
-    expect(resolved.body.sla.state).toBe('completed');
+    expect(resolved.body.request.sla.state).toBe('completed');
   });
 
   it('does not recompute the targets when the priority changes afterwards', async () => {
@@ -334,7 +334,7 @@ describe('SLA engine', () => {
         description: 'Ceiling.',
       });
     const requestId = created.body.request.id as string;
-    const dueBefore = created.body.sla.resolutionDueAt as string;
+    const dueBefore = created.body.request.sla.resolutionDueAt as string;
 
     const updated = await f.resident.agent
       .patch(`/api/v1/organizations/${f.organizationId}/maintenance-requests/${requestId}`)
@@ -343,7 +343,7 @@ describe('SLA engine', () => {
     expect(updated.body.request.priority).toBe('critical');
 
     // The goalposts did not move (edge Q45/Q63).
-    expect(updated.body.sla.resolutionDueAt).toBe(dueBefore);
+    expect(updated.body.request.sla.resolutionDueAt).toBe(dueBefore);
   });
 
   it('shortens the window for a request created as critical', async () => {
@@ -370,7 +370,7 @@ describe('SLA engine', () => {
     expect(created.body.request.priority).toBe('critical');
 
     const resolutionMs =
-      new Date(created.body.sla.resolutionDueAt).getTime() -
+      new Date(created.body.request.sla.resolutionDueAt).getTime() -
       new Date(created.body.request.createdAt).getTime();
     // 240 minutes halved by the critical multiplier.
     expect(Math.round(resolutionMs / 60_000)).toBe(120);
@@ -392,7 +392,7 @@ describe('SLA engine', () => {
         description: 'Filed under v1.',
       });
     const requestId = request.body.request.id as string;
-    const dueUnderV1 = request.body.sla.resolutionDueAt as string;
+    const dueUnderV1 = request.body.request.sla.resolutionDueAt as string;
 
     const version2 = await f.adminAgent
       .post(`/api/v1/organizations/${f.organizationId}/sla/policies/${policyId}/versions`)
@@ -495,11 +495,14 @@ describe('SLA engine', () => {
       });
     const requestId = created.body.request.id as string;
 
-    // Rewind the clock so the queue has something to find. Doing it in SQL keeps the
-    // test about the query rather than about waiting four hours.
+    // Rewind the deadline so the queue has something to find. Doing it in SQL keeps
+    // the test about the query rather than about waiting four hours.
     await tdb.db
       .update(slaInstances)
-      .set({ nextCheckAt: new Date(Date.now() - 60_000) })
+      .set({
+        responseDueAt: new Date(Date.now() - 2 * 3_600_000),
+        resolutionDueAt: new Date(Date.now() - 3_600_000),
+      })
       .where(eq(slaInstances.requestId, requestId));
 
     const overdue = await f.adminAgent.get(`/api/v1/organizations/${f.organizationId}/sla/overdue`);
@@ -511,6 +514,141 @@ describe('SLA engine', () => {
       `/api/v1/organizations/${f.organizationId}/sla/overdue`,
     );
     expect(asResident.status).toBe(403);
+  });
+
+  it('keeps a breached request in the queue after the scanner moves its cursor', async () => {
+    const f = await fixture();
+    await f.adminAgent
+      .post(`/api/v1/organizations/${f.organizationId}/sla/policies`)
+      .send(policyBody());
+
+    const created = await f.resident.agent
+      .post(`/api/v1/organizations/${f.organizationId}/maintenance-requests`)
+      .send({
+        propertyId: f.propertyId,
+        unitId: f.unitId,
+        title: 'Escalated',
+        description: 'Should stay visible.',
+      });
+    const requestId = created.body.request.id as string;
+
+    // What the scanner leaves behind: a past deadline and a cursor it has already
+    // pushed into the future. Selecting on the cursor emptied the queue exactly here,
+    // so this case is the regression test for that bug.
+    await tdb.db
+      .update(slaInstances)
+      .set({
+        // Both targets move: the schema requires resolution >= response, so a test
+        // that rewound only one would be asserting against a row the database refuses.
+        responseDueAt: new Date(Date.now() - 4 * 3_600_000),
+        resolutionDueAt: new Date(Date.now() - 3_600_000),
+        breachedAt: new Date(Date.now() - 60_000),
+        escalationLevel: 1,
+        nextCheckAt: new Date(Date.now() + 60_000),
+      })
+      .where(eq(slaInstances.requestId, requestId));
+
+    const overdue = await f.adminAgent.get(`/api/v1/organizations/${f.organizationId}/sla/overdue`);
+    const row = (overdue.body.data as Array<{ requestId: string; sla: { state: string } }>).find(
+      (candidate) => candidate.requestId === requestId,
+    );
+
+    expect(row).toBeDefined();
+    expect(row?.sla.state).toBe('breached');
+  });
+
+  it('carries the badge on every row of the request list (P7-T5)', async () => {
+    const f = await fixture();
+    await f.adminAgent
+      .post(`/api/v1/organizations/${f.organizationId}/sla/policies`)
+      .send(policyBody());
+
+    const created = await f.resident.agent
+      .post(`/api/v1/organizations/${f.organizationId}/maintenance-requests`)
+      .send({
+        propertyId: f.propertyId,
+        unitId: f.unitId,
+        title: 'In the queue',
+        description: 'Needs a badge in the list.',
+      });
+    const requestId = created.body.request.id as string;
+
+    const list = await f.adminAgent.get(
+      `/api/v1/organizations/${f.organizationId}/maintenance-requests`,
+    );
+    expect(list.status).toBe(200);
+
+    const row = (list.body.data as Array<{ id: string; sla: { state: string } | null }>).find(
+      (candidate) => candidate.id === requestId,
+    );
+
+    // The list is where a breach has to be visible — the detail page already had it,
+    // and a dispatcher works from the list. Resolved with the page in one query rather
+    // than one per row, so this also fails if the batch is dropped.
+    expect(row).toBeDefined();
+    expect(row?.sla).not.toBeNull();
+    expect(row?.sla?.state).toBe('on_track');
+  });
+
+  it('leaves the badge off a list row when the tenant has no policy', async () => {
+    const f = await fixture();
+
+    const created = await f.resident.agent
+      .post(`/api/v1/organizations/${f.organizationId}/maintenance-requests`)
+      .send({
+        propertyId: f.propertyId,
+        unitId: f.unitId,
+        title: 'No policy',
+        description: 'Nothing to track against.',
+      });
+    const requestId = created.body.request.id as string;
+
+    const list = await f.adminAgent.get(
+      `/api/v1/organizations/${f.organizationId}/maintenance-requests`,
+    );
+    const row = (list.body.data as Array<{ id: string; sla: unknown }>).find(
+      (candidate) => candidate.id === requestId,
+    );
+
+    // `null`, not `undefined`: the list *did* look, and found no promise. The related
+    // list on a detail page omits the field instead, which means "not looked up".
+    expect(row).toBeDefined();
+    expect(row?.sla).toBeNull();
+  });
+
+  it('leaves a paused clock out of the queue while it is stopped', async () => {
+    const f = await fixture();
+    await f.adminAgent
+      .post(`/api/v1/organizations/${f.organizationId}/sla/policies`)
+      .send(policyBody({ pauseStatuses: ['waiting_parts'] }));
+
+    const created = await f.resident.agent
+      .post(`/api/v1/organizations/${f.organizationId}/maintenance-requests`)
+      .send({
+        propertyId: f.propertyId,
+        unitId: f.unitId,
+        title: 'On hold',
+        description: 'Waiting on a part.',
+      });
+    const requestId = created.body.request.id as string;
+
+    // A stored deadline two hours past, but paused for two and a half: the effective
+    // deadline is half an hour ahead, so a stopped clock has not run out. The pause
+    // start has to be *before* the deadline for this to be the case — a clock paused
+    // after its deadline had already run out, and no amount of pause un-breaches that.
+    const pausedAt = new Date(Date.now() - 150 * 60_000);
+    await tdb.db
+      .update(slaInstances)
+      .set({
+        responseDueAt: new Date(Date.now() - 180 * 60_000),
+        resolutionDueAt: new Date(Date.now() - 120 * 60_000),
+        pausedAt,
+      })
+      .where(eq(slaInstances.requestId, requestId));
+
+    const overdue = await f.adminAgent.get(`/api/v1/organizations/${f.organizationId}/sla/overdue`);
+    const ids = (overdue.body.data as Array<{ requestId: string }>).map((row) => row.requestId);
+    expect(ids).not.toContain(requestId);
   });
 
   it('deactivates the previous version when a policy is edited, keeping its chain name', async () => {

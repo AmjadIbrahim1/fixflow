@@ -12,7 +12,7 @@ import {
   type RequestPriority,
   type SlaPolicyTiming,
 } from '@fixflow/shared';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 
 import type { TenantScope } from '../../lib/tenant-scope.js';
 import type {
@@ -380,6 +380,44 @@ export async function badgeFor(
   return badgeOf(row.instance, timingOf(row.policy), now);
 }
 
+/**
+ * The badges for a page of requests, keyed by request id (P7-T5).
+ *
+ * One query for the whole page rather than `badgeFor` per row: a 25-row list would
+ * otherwise issue 25 extra round trips against the same two tables, and the list is
+ * the screen a dispatcher reloads all day. A request with no clock is simply absent
+ * from the map — the caller renders nothing for it, which is the same answer
+ * `badgeFor` gives with `null`.
+ */
+export async function badgesFor(
+  tx: Transaction,
+  tenantId: string,
+  requestIds: readonly string[],
+  now: Date,
+): Promise<Map<string, SlaBadge>> {
+  const badges = new Map<string, SlaBadge>();
+  if (requestIds.length === 0) return badges;
+
+  const rows = await tx
+    .select({ instance: slaInstances, policy: slaPolicies })
+    .from(slaInstances)
+    .innerJoin(
+      slaPolicies,
+      and(
+        eq(slaPolicies.tenantId, slaInstances.tenantId),
+        eq(slaPolicies.id, slaInstances.policyId),
+      ),
+    )
+    .where(
+      and(eq(slaInstances.tenantId, tenantId), inArray(slaInstances.requestId, [...requestIds])),
+    );
+
+  for (const row of rows) {
+    badges.set(row.instance.requestId, badgeOf(row.instance, timingOf(row.policy), now));
+  }
+  return badges;
+}
+
 /** The public service: policy management plus the reads the UI needs. */
 export interface SlaServiceOptions {
   db: Database;
@@ -560,10 +598,20 @@ export class SlaService {
   /**
    * What the overdue queue reads: open clocks, most overdue first.
    *
-   * The predicate is "past its next check", which is the same column the scanner
-   * uses, so the queue and the escalation pass cannot disagree about what is late.
-   * A resident never reaches this — it needs `request.view_all`, checked at the
-   * route.
+   * **The predicate is lateness, not `next_check_at`.** An earlier version selected
+   * rows whose `next_check_at` had passed, on the reasoning that the queue and the
+   * scanner should agree on what is late. They should — but the scanner *moves*
+   * `next_check_at` a minute forward after every pass, so a breached request
+   * disappeared from the queue the moment it was escalated, which is precisely
+   * backwards. Lateness belongs to the deadlines; `next_check_at` is the scanner's
+   * private cursor.
+   *
+   * The pause is accounted for by comparing against the *effective* deadline: a
+   * clock that is stopped has not run out, however old its stored target is. Doing
+   * that in SQL rather than filtering in JS keeps the pagination honest when this
+   * grows one.
+   *
+   * A resident never reaches this — it needs `request.view_all`, checked at the route.
    */
   async listOverdue(scope: TenantScope, now: Date): Promise<RequestSlaListResponse> {
     return withTenant(this.db, scope.tenantId, async (tx) => {
@@ -597,10 +645,18 @@ export class SlaService {
             eq(slaInstances.tenantId, scope.tenantId),
             isNull(slaInstances.completedAt),
             isNull(maintenanceRequests.deletedAt),
-            sql`${slaInstances.nextCheckAt} <= ${now}`,
+            // The effective resolution deadline, pause included: a stopped clock has
+            // not run out, however old its stored target is.
+            sql`(
+              ${slaInstances.resolutionDueAt}
+              + coalesce(
+                  extract(epoch from (${now}::timestamptz - ${slaInstances.pausedAt})) * interval '1 second',
+                  interval '0'
+                )
+            ) <= ${now}`,
           ),
         )
-        .orderBy(slaInstances.nextCheckAt);
+        .orderBy(slaInstances.resolutionDueAt);
 
       const data = rows.map((row) => ({
         requestId: row.requestId,

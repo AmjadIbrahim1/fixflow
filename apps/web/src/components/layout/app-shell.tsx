@@ -6,9 +6,10 @@ import { NavLink, Outlet } from 'react-router';
 import { UserMenu } from './user-menu';
 
 import { LanguageSwitcher } from '@/components/layout/language-switcher';
-import { NAV_ITEMS } from '@/components/layout/nav-items';
+import { navItemsFor } from '@/components/layout/nav-items';
 import { ThemeToggle } from '@/components/layout/theme-toggle';
 import { Button } from '@/components/ui/button';
+import { useMembership } from '@/features/auth/use-session';
 import { cn } from '@/lib/cn';
 
 /**
@@ -22,6 +23,8 @@ import { cn } from '@/lib/cn';
 export function AppShell() {
   const { t } = useTranslation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const membership = useMembership(true);
+  const items = navItemsFor((membership.data?.roles ?? []).map((role) => role.systemKey ?? ''));
 
   return (
     <div className="flex min-h-dvh bg-[var(--color-canvas)]">
@@ -58,7 +61,7 @@ export function AppShell() {
 
         <nav className="flex-1 overflow-y-auto p-3">
           <ul className="flex flex-col gap-1">
-            {NAV_ITEMS.map((item) => (
+            {items.map((item) => (
               <li key={item.to}>
                 <NavLink
                   to={item.to}

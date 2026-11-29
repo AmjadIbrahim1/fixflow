@@ -28,6 +28,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/primitives';
 import { errorMessageKey } from '@/features/auth/api-error-message';
+import { SlaBadge } from '@/features/sla/sla-badge';
 import { isApiError } from '@/lib/api';
 import { formatDate } from '@/lib/format';
 
@@ -286,6 +287,12 @@ function BoardCard({
       </div>
 
       <p className="mt-1 font-mono text-[11px] text-[var(--color-ink-muted)]">{row.code}</p>
+
+      {/* The same indicator the table shows: a card that is late must say so on the
+          board too, or the two views disagree about which work is on fire. */}
+      <div className="mt-1">
+        <SlaBadge badge={row.sla ?? null} compact />
+      </div>
 
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
         <PriorityLabel priority={row.priority} language={language} />

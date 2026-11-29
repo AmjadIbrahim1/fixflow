@@ -16,6 +16,7 @@ import { Field, Input } from '@/components/ui/primitives';
 import { useActiveOrganizationId } from '@/features/auth/use-session';
 import { useProperties } from '@/features/properties/use-properties';
 import { readDraft, saveDraft, clearDraft } from '@/lib/form-draft';
+import { translateError } from '@/lib/form-errors';
 
 /** The largest image the API accepts, and how many may be attached (edgeCases Q65). */
 const MAX_IMAGES = 5;
@@ -262,13 +263,4 @@ interface FlatCategory extends CategoryNode {
 /** Depth-first flattening, so the `<select>` shows the tree without extra markup. */
 function flatten(nodes: CategoryNode[], depth = 0): FlatCategory[] {
   return nodes.flatMap((node) => [{ ...node, depth }, ...flatten(node.children ?? [], depth + 1)]);
-}
-
-/** Zod messages are translation keys; an unknown one is shown as-is. */
-function translateError(
-  message: string | undefined,
-  t: (key: string) => string,
-): string | undefined {
-  if (message === undefined) return undefined;
-  return message.includes('.') ? t(message) : message;
 }

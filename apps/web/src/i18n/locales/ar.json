@@ -13,7 +13,8 @@
     "properties": "العقارات",
     "assets": "الأصول",
     "settings": "الإعدادات",
-    "myWork": "مهامي"
+    "myWork": "مهامي",
+    "sla": "مستويات الخدمة"
   },
   "actions": {
     "save": "حفظ",
@@ -397,7 +398,76 @@
       "updated": "تم تعديل الطلب",
       "status_changed": "تغيّرت الحالة",
       "comment": "تعليق جديد",
-      "related": "رُبط بطلب آخر"
+      "related": "رُبط بطلب آخر",
+      "sla_escalated": "تم تصعيد مستوى الخدمة",
+      "work_order_created": "أُنشئ أمر العمل",
+      "work_order_updated": "تم تعديل أمر العمل",
+      "work_order_assigned": "تم إسناد فني",
+      "work_order_unassigned": "تمت إزالة الفني",
+      "work_order_status_changed": "تغيّرت حالة أمر العمل",
+      "work_order_task_added": "أُضيف بند للمراجعة",
+      "work_order_task_updated": "تم تحديث بند المراجعة",
+      "work_order_log_added": "تم تسجيل وقت",
+      "work_order_auto_assigned": "إسناد تلقائي",
+      "work_order_auto_assign_failed": "فشل الإسناد التلقائي"
+    },
+    "noComments": "لا توجد تعليقات بعد.",
+    "reason": {
+      "response_missed": "تم تجاوز مهلة الاستجابة",
+      "resolution_missed": "تم تجاوز مهلة الحل",
+      "repeat_breach": "تجاوز متكرر",
+      "duplicate": "طلب مكرر",
+      "no_longer_needed": "لم يعد مطلوبًا",
+      "resolved_informally": "تم حله بطريقة غير رسمية",
+      "wrong_unit": "الوحدة غير صحيحة",
+      "other": "سبب آخر"
     }
+  },
+  "sla": {
+    "title": "مستويات الخدمة",
+    "description": "أهداف الاستجابة والحل لكل تصنيف، بنسخ محفوظة حتى يحتفظ الطلب الجاري بالشروط التي بدأ بها.",
+    "new": "سياسة جديدة",
+    "empty": "لا توجد سياسات مستوى خدمة بعد",
+    "emptyHint": "أضف سياسة ليحصل كل طلب على مهلة وتصبح المتأخرات مرئية.",
+    "defaultScope": "كل التصنيفات (الافتراضية)",
+    "categoryScope": "تصنيف",
+    "scope": "تنطبق على",
+    "version": "النسخة",
+    "active": "نشطة",
+    "superseded": "مستبدلة",
+    "responseMinutes": "هدف الاستجابة (بالدقائق)",
+    "resolutionMinutes": "هدف الحل (بالدقائق)",
+    "pauseStatuses": "إيقاف العد أثناء انتظار قطع الغيار",
+    "criticalMultiplier": "معامل الأولوية الحرجة",
+    "highMultiplier": "معامل الأولوية العالية",
+    "createVersion": "حفظ كنسخة جديدة",
+    "versionNote": "الحفظ يُنشئ النسخة {{version}} ويوقف النسخة {{previous}}. الطلبات الجارية تحتفظ بالشروط التي بدأت بها.",
+    "responseMustPrecedeResolution": "لا يمكن أن يكون هدف الحل أقصر من هدف الاستجابة.",
+    "unitMinutes": "{{count}} دقيقة",
+    "state": {
+      "onTrack": "في الوقت",
+      "atRisk": "معرض للتأخر",
+      "breached": "متأخر",
+      "completed": "مكتمل",
+      "met": "تم الوفاء"
+    },
+    "pausedFor": "متوقف {{duration}}",
+    "responseMet": "تمت الاستجابة داخل المهلة.",
+    "responseMissed": "تم تجاوز مهلة الاستجابة.",
+    "awaitingResponse": "لم يستجب أحد بعد.",
+    "overdue": {
+      "title": "المتأخرات",
+      "description": "الطلبات التي تحتاج انتباهًا في مستوى الخدمة، الأكثر تأخرًا أولًا.",
+      "empty": "لا توجد متأخرات",
+      "emptyHint": "كل الطلبات المفتوحة ما زالت داخل مهلها.",
+      "code": "الرقم",
+      "request": "الطلب",
+      "priority": "الأولوية",
+      "status": "الحالة",
+      "sla": "مستوى الخدمة"
+    },
+    "formName": "الاسم",
+    "saved": "تم حفظ السياسة",
+    "policiesLink": "السياسات"
   }
 }

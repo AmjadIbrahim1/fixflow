@@ -31,6 +31,8 @@ const PropertiesPage = lazy(() => import('@/features/properties/properties-page'
 const PropertyDetailPage = lazy(() => import('@/features/properties/property-detail-page'));
 const UnitDetailPage = lazy(() => import('@/features/properties/unit-detail-page'));
 const AssetsPage = lazy(() => import('@/features/assets/assets-page'));
+const SlaOverduePage = lazy(() => import('@/features/sla/overdue-page'));
+const SlaPoliciesPage = lazy(() => import('@/features/sla/policies-page'));
 const SettingsPage = lazy(() => import('@/features/settings/settings-page'));
 
 function withSuspense(node: React.ReactNode) {
@@ -112,6 +114,8 @@ export const routes: RouteObject[] = [
       { path: 'properties/:propertyId', element: withSuspense(<PropertyDetailPage />) },
       { path: 'units/:unitId', element: withSuspense(<UnitDetailPage />) },
       { path: 'assets', element: withSuspense(<AssetsPage />) },
+      { path: 'sla', element: withSuspense(<SlaOverduePage />) },
+      { path: 'sla/policies', element: withSuspense(<SlaPoliciesPage />) },
       { path: 'settings', element: withSuspense(<SettingsPage />) },
     ],
   },

@@ -14,6 +14,7 @@ import { Page } from '@/components/layout/page';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, Input } from '@/components/ui/primitives';
 import { useActiveOrganizationId, useMembership } from '@/features/auth/use-session';
+import { SlaBadge } from '@/features/sla/sla-badge';
 import { formatDateTime } from '@/lib/format';
 
 const CANCEL_REASONS = [
@@ -113,6 +114,12 @@ export default function RequestDetailPage() {
       <div className="flex flex-wrap items-center gap-2">
         <StatusBadge status={row.status} language={language} />
         <PriorityLabel priority={row.priority} language={language} />
+        {/*
+          The SLA badge sits with the status, not in a panel of its own: "how urgent is
+          this" and "how much time is left" are the same question from two directions,
+          and a deadline buried below the fold is a deadline nobody watches.
+        */}
+        <SlaBadge badge={request.data?.request.sla ?? null} />
         {row.isEmergency ? (
           <span className="text-xs font-medium text-[var(--color-danger)]">
             {t('requests.emergencyBadge')}
@@ -231,9 +238,9 @@ export default function RequestDetailPage() {
                     {formatDateTime(event.createdAt, language)}
                     {event.actorName !== null ? ` · ${event.actorName}` : ''}
                   </span>
-                  {reasonOf(event) !== null ? (
+                  {reasonOf(event, t) !== null ? (
                     <span className="text-xs text-[var(--color-ink-subtle)]">
-                      {t('requests.reasonLabel')}: {reasonOf(event)}
+                      {t('requests.reasonLabel')}: {reasonOf(event, t)}
                     </span>
                   ) : null}
                 </li>
@@ -281,10 +288,23 @@ export default function RequestDetailPage() {
   );
 }
 
-/** The reason a status change carried, when it carried one. */
-function reasonOf(event: ActivityEvent): string | null {
+/**
+ * The reason a status change carried, when it carried one.
+ *
+ * A reason is a **code**, not prose: `response_missed` from the SLA scanner,
+ * `wrong_unit` from a cancellation. Printing it raw is the same defect as an
+ * untranslated label, and the browser showed `response_missed` in an Arabic
+ * timeline before this. Cancellation reasons already had copy under
+ * `requests.cancelWhy`; the SLA ones are added beside them, and anything without a
+ * key falls back to the code so an engine-added reason is never swallowed.
+ */
+function reasonOf(event: ActivityEvent, t: (key: string) => string): string | null {
   const reason = event.data['reason'];
-  return typeof reason === 'string' ? reason : null;
+  if (typeof reason !== 'string') return null;
+
+  const key = `requests.reason.${reason}`;
+  const translated = t(key);
+  return translated === key ? reason : translated;
 }
 
 /** Kept for the type import used above; comments render through `RequestComment`. */

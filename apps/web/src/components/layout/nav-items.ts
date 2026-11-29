@@ -1,4 +1,12 @@
-import { Building2, ClipboardList, LayoutDashboard, Package, Settings, Wrench } from 'lucide-react';
+import {
+  Building2,
+  ClipboardList,
+  Gauge,
+  LayoutDashboard,
+  Package,
+  Settings,
+  Wrench,
+} from 'lucide-react';
 
 import type { LucideIcon } from 'lucide-react';
 
@@ -8,6 +16,17 @@ export interface NavItem {
   /** i18n key, e.g. `nav.dashboard`. */
   labelKey: string;
   icon: LucideIcon;
+  /**
+   * Shipped roles that see this destination; omitted means everybody.
+   *
+   * Keyed on `systemKey` rather than on a permission because the browser is never
+   * sent the effective permission set — and inventing one just for the sidebar
+   * would make the client a second authority on authorisation. The server still
+   * refuses the request; this only keeps a resident from opening a screen that
+   * answers 403. A tenant-created role with the same grants will not see the link
+   * until the permissions are exposed, which is the cost of the smaller change.
+   */
+  visibleTo?: readonly string[];
 }
 
 /**
@@ -22,7 +41,24 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/app/dashboard', labelKey: 'nav.dashboard', icon: LayoutDashboard },
   { to: '/app/requests', labelKey: 'nav.requests', icon: ClipboardList },
   { to: '/app/work-orders', labelKey: 'nav.myWork', icon: Wrench },
+  {
+    // Both SLA screens read the whole tenant's queue or edit policy, so they are
+    // staff-only. The overdue queue answers 403 to a resident, and a link that
+    // leads to a refusal is worse than no link.
+    to: '/app/sla',
+    labelKey: 'nav.sla',
+    icon: Gauge,
+    visibleTo: ['org_admin', 'manager'],
+  },
   { to: '/app/properties', labelKey: 'nav.properties', icon: Building2 },
   { to: '/app/assets', labelKey: 'nav.assets', icon: Package },
   { to: '/app/settings', labelKey: 'nav.settings', icon: Settings },
 ];
+
+/** The destinations this caller may see. */
+export function navItemsFor(roleKeys: readonly string[]): NavItem[] {
+  const held = new Set(roleKeys);
+  return NAV_ITEMS.filter(
+    (item) => item.visibleTo === undefined || item.visibleTo.some((key) => held.has(key)),
+  );
+}

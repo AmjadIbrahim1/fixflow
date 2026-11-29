@@ -26,7 +26,13 @@ import { and, asc, desc, eq, gte, ilike, isNull, lte, or, sql } from 'drizzle-or
 
 import { DEFAULT_PAGE_SIZE, decodeCursor, paginate } from '../../lib/cursor.js';
 import { notFound } from '../../lib/tenant-rows.js';
-import { applyRequestStatus, badgeFor, restartClockForReopen, startClock } from '../sla/service.js';
+import {
+  applyRequestStatus,
+  badgeFor,
+  badgesFor,
+  restartClockForReopen,
+  startClock,
+} from '../sla/service.js';
 
 import type { RateLimiter } from '../../lib/rate-limiter.js';
 import type { TenantScope } from '../../lib/tenant-scope.js';
@@ -38,6 +44,7 @@ import type {
   RequestDetailResponse,
   RequestListQuery,
   RequestListResponse,
+  RequestSlaBadge,
   RequestSummary,
   UpdateRequestRequest,
   UpdateRequestStatusRequest,
@@ -261,8 +268,8 @@ export class MaintenanceService {
       );
     }
 
-    const rows = await withTenant(this.db, scope.tenantId, (tx) =>
-      tx
+    return withTenant(this.db, scope.tenantId, async (tx) => {
+      const rows = await tx
         .select(requestSelection)
         .from(maintenanceRequests)
         .innerJoin(
@@ -275,10 +282,21 @@ export class MaintenanceService {
         .innerJoin(users, eq(users.id, organizationMembers.userId))
         .where(and(eq(maintenanceRequests.tenantId, scope.tenantId), ...filters))
         .orderBy(desc(maintenanceRequests.createdAt), desc(maintenanceRequests.id))
-        .limit(limit + 1),
-    );
+        .limit(limit + 1);
 
-    return paginate(rows, limit, mapRequest);
+      // The page, not the cursor boundary: `paginate` reads the extra row to decide
+      // whether a next page exists and then discards it, so fetching a badge for all
+      // `limit + 1` would do work for a row nobody sees.
+      const page = rows.slice(0, limit);
+      const badges = await badgesFor(
+        tx,
+        scope.tenantId,
+        page.map((row) => row.id),
+        new Date(),
+      );
+
+      return paginate(rows, limit, (row) => mapRequest(row, badges.get(row.id) ?? null));
+    });
   }
 
   async get(scope: TenantScope, requestId: string): Promise<RequestDetailResponse> {
@@ -630,12 +648,17 @@ async function loadDetail(
     .innerJoin(users, eq(users.id, organizationMembers.userId))
     .orderBy(asc(maintenanceRequests.createdAt));
 
+  // The badge travels with the detail so opening a request costs one round trip.
+  // `null` means this request has no clock — a tenant with no SLA policy. It sits on
+  // the request itself rather than beside it, so the detail and the list carry the
+  // same shape and one component renders both.
+  const sla = await badgeFor(tx, scope.tenantId, requestId, new Date());
+
   return {
-    request: { ...mapRequest(row), description: row.description },
-    related: relatedRows.map(mapRequest),
-    // The badge travels with the detail so opening a request costs one round trip.
-    // `null` means this request has no clock — a tenant with no SLA policy.
-    sla: await badgeFor(tx, scope.tenantId, requestId, new Date()),
+    request: { ...mapRequest(row, sla), description: row.description },
+    // Related rows get no badge: resolving them would add a query to every detail
+    // open for a corner of the page that does not show one.
+    related: relatedRows.map((relatedRow) => mapRequest(relatedRow)),
   };
 }
 
@@ -724,7 +747,18 @@ async function recordEvent(
   });
 }
 
-function mapRequest(row: RequestRow): RequestSummary {
+/**
+ * The request body every response shares.
+ *
+ * `sla` is a parameter rather than a lookup inside: the list resolves a whole page of
+ * badges in one query and the detail resolves one, so a `mapRequest` that queried for
+ * itself would turn both call sites into N+1.
+ *
+ * Omitted means "not resolved", which is exactly true of the `related` list on a
+ * detail page — those rows have no badge fetched, and saying `null` there would claim
+ * they have no policy.
+ */
+function mapRequest(row: RequestRow, sla?: RequestSlaBadge | null): RequestSummary {
   return {
     id: row.id,
     code: row.code,
@@ -745,6 +779,7 @@ function mapRequest(row: RequestRow): RequestSummary {
     cancelledReason: row.cancelledReason,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
+    ...(sla !== undefined ? { sla } : {}),
   };
 }
 

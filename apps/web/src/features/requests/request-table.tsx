@@ -9,6 +9,7 @@ import type { Language } from '@/lib/direction';
 import { PriorityLabel, StatusBadge } from '@/components/domain/status-badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/primitives';
+import { SlaBadge } from '@/features/sla/sla-badge';
 import { formatDate } from '@/lib/format';
 
 /**
@@ -103,6 +104,15 @@ export function RequestTable({
                       {t('requests.emergencyBadge')}
                     </span>
                   ) : null}
+                  {/*
+                    The breach indicator the plan asks for in the list, inline under the
+                    title rather than in its own column: a extra column would be empty
+                    for every tenant that has not configured a policy, and the badge
+                    already renders nothing in that case.
+                  */}
+                  <div className="mt-1">
+                    <SlaBadge badge={request.sla ?? null} compact />
+                  </div>
                 </td>
                 <td className="px-4 py-3">
                   <StatusBadge status={request.status} language={language} />
