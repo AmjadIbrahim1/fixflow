@@ -46,7 +46,11 @@ jobs:
         run: pnpm -r typecheck
 
       - name: Unit tests
-        run: pnpm -r test
+        # Sequential on purpose: the db and api suites each boot PostgreSQL
+        # containers, and running both at once starves the jsdom suites of CPU
+        # (two web tests timed out exactly this way). The root `test` script
+        # carries the same concurrency setting, so CI and a local run agree.
+        run: pnpm test
 
       - name: Build applications
         run: pnpm -r build

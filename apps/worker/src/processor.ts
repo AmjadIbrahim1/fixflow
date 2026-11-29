@@ -1,5 +1,4 @@
-import { claimProcessedJob, withTenant } from '@fixflow/db';
-
+import { claimProcessedJob, withTenant, withoutTenant } from '@fixflow/db';
 
 import { deadLetterEntry, type DeadLetterSink } from './dead-letter.js';
 import { jobPayloads, type JobPayload, type QueueName } from './queues.js';
@@ -109,7 +108,8 @@ export interface ProcessorDeps {
 }
 
 export interface ClaimInput {
-  tenantId: string;
+  /** `null` only for global work (auth email): the claim is then tenantless. */
+  tenantId: string | null;
   queue: string;
   jobId: string;
 }
@@ -209,31 +209,40 @@ export async function runJob(
   }
 
   const payload = parsed.data as JobPayload<QueueName>;
-  const { tenantId } = payload;
+  const tenantId = readTenantId(payload);
   const claim = deps.claim ?? claimProcessedJob;
 
-  try {
-    return await withTenant(deps.db, tenantId, async (tx) => {
-      const claimed = await claim(tx, { tenantId, queue: spec.queue, jobId: job.id as string });
+  const work = async (tx: Transaction): Promise<JobOutcome> => {
+    const claimed = await claim(tx, { tenantId, queue: spec.queue, jobId: job.id as string });
 
-      if (!claimed) {
-        deps.log('job already processed; skipping retry', {
-          queue: spec.queue,
-          jobId: job.id,
-          tenantId,
-        });
-        return 'duplicate';
-      }
-
-      await spec.run({
-        payload,
-        tx,
-        jobId: job.id as string,
-        attempt: job.attemptsMade + 1,
+    if (!claimed) {
+      deps.log('job already processed; skipping retry', {
+        queue: spec.queue,
+        jobId: job.id,
+        tenantId,
       });
+      return 'duplicate';
+    }
 
-      return 'done';
+    await spec.run({
+      payload,
+      tx,
+      jobId: job.id as string,
+      attempt: job.attemptsMade + 1,
     });
+
+    return 'done';
+  };
+
+  try {
+    // A null tenant is only reachable for the email queue, whose schema allows
+    // it: auth mail is sent before the recipient belongs to an organization. The
+    // claim is global in that case, and `withoutTenant` makes that explicit
+    // instead of relying on an empty setting. Every other queue's schema
+    // requires a tenant, so a missing one was already rejected above.
+    return tenantId === null
+      ? await withoutTenant(deps.db, work)
+      : await withTenant(deps.db, tenantId, work);
   } catch (error) {
     // Reported once per attempt, but *not* dead-lettered: this may be transient,
     // and BullMQ's backoff is the retry. The final attempt is dead-lettered by the

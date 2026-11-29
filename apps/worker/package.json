@@ -19,12 +19,14 @@
     "@sentry/node": "^11.20.0",
     "bullmq": "^6.7.10",
     "ioredis": "^6.1.0",
+    "nodemailer": "^10.6.1",
     "pino": "^9.14.0",
     "zod": "^3.24.1"
   },
   "devDependencies": {
     "@fixflow/config": "workspace:*",
     "@types/node": "^22.10.7",
+    "@types/nodemailer": "^8.0.2",
     "eslint": "^9.18.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.3",

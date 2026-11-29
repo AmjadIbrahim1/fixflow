@@ -319,65 +319,80 @@ export class MembershipService {
     }
 
     const now = this.now();
-    const managerEmails = await withTenant(this.db, input.organizationId, async (tx) => {
-      // Upsert, not insert: a previously rejected or removed person is
-      // `suspended`, and the (tenant, user) unique constraint means a second row
-      // is not an option. Asking again is a state transition, not a new record.
-      await tx
-        .insert(organizationMembers)
-        .values({
-          tenantId: input.organizationId,
-          userId: session.userId,
-          status: 'pending',
-          createdAt: now,
-          updatedAt: now,
-        })
-        .onConflictDoUpdate({
-          target: [organizationMembers.tenantId, organizationMembers.userId],
-          set: { status: 'pending', joinedAt: null, updatedAt: now },
-        });
+    const { membershipId, managerEmails } = await withTenant(
+      this.db,
+      input.organizationId,
+      async (tx) => {
+        // Upsert, not insert: a previously rejected or removed person is
+        // `suspended`, and the (tenant, user) unique constraint means a second row
+        // is not an option. Asking again is a state transition, not a new record.
+        const [membership] = await tx
+          .insert(organizationMembers)
+          .values({
+            tenantId: input.organizationId,
+            userId: session.userId,
+            status: 'pending',
+            createdAt: now,
+            updatedAt: now,
+          })
+          .onConflictDoUpdate({
+            target: [organizationMembers.tenantId, organizationMembers.userId],
+            set: { status: 'pending', joinedAt: null, updatedAt: now },
+          })
+          .returning({ id: organizationMembers.id });
 
-      // Everyone who can actually decide. Reading the grant table is the only
-      // honest way to answer that: a member holding a custom role with
-      // `member.manage` is a manager just as much as an org_admin is.
-      const rows = await tx
-        .select({ email: users.email, locale: users.locale })
-        .from(memberRoles)
-        .innerJoin(
-          roles,
-          and(eq(roles.id, memberRoles.roleId), eq(roles.tenantId, memberRoles.tenantId)),
-        )
-        .innerJoin(
-          rolePermissions,
-          and(eq(rolePermissions.roleId, roles.id), eq(rolePermissions.tenantId, roles.tenantId)),
-        )
-        .innerJoin(
-          organizationMembers,
-          and(
-            eq(organizationMembers.id, memberRoles.memberId),
-            eq(organizationMembers.tenantId, memberRoles.tenantId),
-          ),
-        )
-        .innerJoin(users, eq(users.id, organizationMembers.userId))
-        .where(
-          and(
-            eq(memberRoles.tenantId, input.organizationId),
-            eq(rolePermissions.permissionKey, 'member.manage'),
-            eq(rolePermissions.effect, 'allow'),
-            eq(roles.isDisabled, false),
-            eq(organizationMembers.status, 'active'),
-          ),
-        );
+        if (!membership) throw new Error('join: upsert returned no membership');
 
-      // One mail per person, not per role that granted the permission.
-      return [...new Map(rows.map((row) => [row.email, row])).values()];
-    });
+        // Everyone who can actually decide. Reading the grant table is the only
+        // honest way to answer that: a member holding a custom role with
+        // `member.manage` is a manager just as much as an org_admin is.
+        const rows = await tx
+          .select({ email: users.email, locale: users.locale })
+          .from(memberRoles)
+          .innerJoin(
+            roles,
+            and(eq(roles.id, memberRoles.roleId), eq(roles.tenantId, memberRoles.tenantId)),
+          )
+          .innerJoin(
+            rolePermissions,
+            and(eq(rolePermissions.roleId, roles.id), eq(rolePermissions.tenantId, roles.tenantId)),
+          )
+          .innerJoin(
+            organizationMembers,
+            and(
+              eq(organizationMembers.id, memberRoles.memberId),
+              eq(organizationMembers.tenantId, memberRoles.tenantId),
+            ),
+          )
+          .innerJoin(users, eq(users.id, organizationMembers.userId))
+          .where(
+            and(
+              eq(memberRoles.tenantId, input.organizationId),
+              eq(rolePermissions.permissionKey, 'member.manage'),
+              eq(rolePermissions.effect, 'allow'),
+              eq(roles.isDisabled, false),
+              eq(organizationMembers.status, 'active'),
+            ),
+          );
+
+        // One mail per person, not per role that granted the permission.
+        return {
+          membershipId: membership.id,
+          managerEmails: [...new Map(rows.map((row) => [row.email, row])).values()],
+        };
+      },
+    );
 
     for (const manager of managerEmails) {
       await this.emailQueue.enqueue({
+        tenantId: input.organizationId,
         to: manager.email,
         template: 'join-request',
         locale: manager.locale as Locale,
+        // Re-asking after a rejection flips the same row back to pending; the
+        // timestamp is the version that lets a second request send a second mail.
+        entityId: membershipId,
+        version: now.getTime(),
         data: {
           actionUrl: `${this.webBaseUrl}/app/settings`,
           detail: `${person.name} <${person.email}>`,
@@ -448,9 +463,12 @@ export class MembershipService {
 
     if (outcome.email !== undefined) {
       await this.emailQueue.enqueue({
+        tenantId: organizationId,
         to: outcome.email,
         template: 'join-approved',
         locale: outcome.locale,
+        entityId: membershipId,
+        version: now.getTime(),
         data: { actionUrl: `${this.webBaseUrl}/app`, detail: outcome.organizationName },
       });
     }
@@ -511,9 +529,12 @@ export class MembershipService {
 
     if (outcome.email !== undefined) {
       await this.emailQueue.enqueue({
+        tenantId: organizationId,
         to: outcome.email,
         template: 'join-rejected',
         locale: outcome.locale,
+        entityId: membershipId,
+        version: now.getTime(),
         data: { actionUrl: `${this.webBaseUrl}/join`, detail: outcome.organizationName },
       });
     }

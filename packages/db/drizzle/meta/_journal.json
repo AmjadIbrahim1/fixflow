@@ -148,6 +148,20 @@
       "when": 1795956547006,
       "tag": "0020_processed_jobs_isolation",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1795964078146,
+      "tag": "0021_short_the_enforcers",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1795964178146,
+      "tag": "0022_global_job_claims",
+      "breakpoints": true
     }
   ]
 }

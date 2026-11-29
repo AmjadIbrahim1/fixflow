@@ -6,7 +6,12 @@ import type { Transaction } from './tenant.js';
 
 /** Identifies one job attempt, scoped to the tenant that owns the work. */
 export interface JobClaim {
-  tenantId: string;
+  /**
+   * The tenant the job acts for, or `null` for a global job (auth email). A
+   * tenant-scoped job must never be claimed with `null`: the partial unique index
+   * would let it collide with another tenant's global job of the same id.
+   */
+  tenantId: string | null;
   /** BullMQ queue name, e.g. `email`. */
   queue: string;
   /** BullMQ job id — the idempotency key. */
@@ -34,9 +39,10 @@ export async function claimProcessedJob(tx: Transaction, claim: JobClaim): Promi
       queueName: claim.queue,
       jobId: claim.jobId,
     })
-    .onConflictDoNothing({
-      target: [processedJobs.tenantId, processedJobs.queueName, processedJobs.jobId],
-    })
+    // No conflict target: there are two unique rules now (the tenant triple and
+    // the partial global index), and a target naming only one of them would let
+    // the other raise instead of being treated as "already claimed".
+    .onConflictDoNothing()
     .returning({ id: processedJobs.id });
 
   return inserted.length > 0;

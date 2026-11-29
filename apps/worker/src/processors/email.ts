@@ -1,42 +1,91 @@
+import { findEmailRecipient, markEmailInvalid } from '@fixflow/db';
+import { isPermanentMailError, renderEmail, type MailDriver } from '@fixflow/shared';
+
 import { defineProcessor } from '../processor.js';
 
-import type { JobPayload } from '../queues.js';
+import type { LogFn } from '../logger.js';
+import type { Transaction } from '@fixflow/db';
 
 /**
- * Outbound email delivery (P8-T1).
+ * Outbound email delivery (P8-T2).
  *
- * The transport is injected rather than imported so that this processor has no
- * opinion about SMTP, and so a test can assert what would have been sent without
- * a mail server. The API renders the message (it owns the templates and the
- * locale negotiation) and enqueues the finished parts; the worker only delivers.
+ * Rendering happens here, not in the API: the producer enqueues a template name
+ * and its variables, and the process that actually sends the mail is the one
+ * that decides what the mail says. One renderer, one body.
  *
- * Delivery happens **after** the claim, inside the tenant transaction. The
- * order matters for the failure worth thinking about: if SMTP accepts the message
- * and the commit then fails, the job is retried and the mail is sent twice. The
- * alternative — commit first, deliver after — loses mail on a crash instead.
- * Duplicate mail is the failure this system chooses, and the claim keeps the
- * window as narrow as the database allows.
+ * The processor also owns suppression. Before every send it asks whether the
+ * recipient has been flagged invalid (edgeCases Q72); after a *permanent*
+ * delivery failure it sets that flag. A transient failure is rethrown so BullMQ's
+ * backoff applies. A permanent one is swallowed on purpose: retrying a rejected
+ * mailbox cannot succeed, and turning it into five attempts is how a sender earns
+ * a reputation problem.
+ *
+ * The recipient store is injected so this logic can be tested without a database;
+ * production passes a transaction-backed implementation.
  */
-export interface Mailer {
-  send(message: {
-    to: string;
-    template: JobPayload<'email'>['template'];
-    locale: JobPayload<'email'>['locale'];
-    data: Record<string, string>;
-  }): Promise<void>;
+export interface EmailRecipients {
+  isInvalid(email: string): Promise<boolean>;
+  markInvalid(email: string): Promise<boolean>;
 }
 
-export function createEmailProcessor(mailer: Mailer) {
+export type EmailRecipientStore = (tx: Transaction) => EmailRecipients;
+
+export interface EmailProcessorOptions {
+  mailer: MailDriver;
+  /** Defaults to the real `users` table, read inside the job's transaction. */
+  recipients?: EmailRecipientStore;
+  log?: LogFn;
+}
+
+/** The production store: reads and writes `users` in the job's transaction. */
+const databaseRecipients: EmailRecipientStore = (tx) => ({
+  async isInvalid(email) {
+    const recipient = await findEmailRecipient(tx, email);
+    return recipient?.emailInvalid ?? false;
+  },
+  async markInvalid(email) {
+    return markEmailInvalid(tx, email);
+  },
+});
+
+export function createEmailProcessor(options: EmailProcessorOptions) {
+  const recipients = options.recipients ?? databaseRecipients;
+  const log = options.log ?? (() => undefined);
+
   return defineProcessor({
     queue: 'email',
     name: 'send',
-    async handle({ payload }) {
-      await mailer.send({
-        to: payload.to,
+    async handle({ payload, tx }) {
+      const store = recipients(tx);
+
+      if (await store.isInvalid(payload.to)) {
+        log('email suppressed: address is marked invalid', { to: payload.to });
+        return;
+      }
+
+      const rendered = renderEmail({
         template: payload.template,
         locale: payload.locale,
         data: payload.data,
       });
+
+      try {
+        await options.mailer.send({
+          to: payload.to,
+          subject: rendered.subject,
+          text: rendered.text,
+          html: rendered.html,
+        });
+      } catch (error) {
+        if (!isPermanentMailError(error)) throw error;
+
+        const marked = await store.markInvalid(payload.to);
+        log('permanent mail failure; address marked invalid', {
+          to: payload.to,
+          marked,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
     },
   });
 }

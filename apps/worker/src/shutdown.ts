@@ -79,7 +79,9 @@ export async function drainWorkers(
     timer.unref?.();
   });
 
-  const closing = Promise.all(workers.map((worker) => worker.close())).then(() => 'closed' as const);
+  const closing = Promise.all(workers.map((worker) => worker.close())).then(
+    () => 'closed' as const,
+  );
 
   const outcome = await Promise.race([closing, deadline]);
   if (timer !== undefined) clearTimeout(timer);

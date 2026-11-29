@@ -1,5 +1,6 @@
 export * from './client.js';
 export * from './jobs.js';
+export * from './email.js';
 export * from './request-code.js';
 export * from './schema/index.js';
 export {

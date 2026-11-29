@@ -1,4 +1,19 @@
 export { AppError, ERROR_CODES, isAppError } from './errors.js';
+export {
+  EMAIL_TEMPLATES,
+  MailDeliveryError,
+  emailIdempotencyKey,
+  isPermanentMailError,
+  renderEmail,
+} from './email/index.js';
+export type {
+  EmailIdempotencyInput,
+  EmailTemplate,
+  MailDriver,
+  OutboundMail,
+  RenderableEmail,
+  RenderedEmail,
+} from './email/index.js';
 export type { ErrorCode, ErrorDetail } from './errors.js';
 export { isUuid, uuidv7 } from './ids.js';
 export { DEFAULT_LOCALE, LOCALES, directionOf } from './locale.js';

@@ -1,7 +1,6 @@
 import type { QueueName } from './queues.js';
 import type { JobsOptions } from 'bullmq';
 
-
 /**
  * The dead-letter queue (P8-T1).
  *

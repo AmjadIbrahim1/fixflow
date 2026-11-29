@@ -1,11 +1,12 @@
 import { openDatabase, pingDatabase, type Database } from '@fixflow/db';
+import { Redis } from 'ioredis';
 
 import { createApp } from './app.js';
 import { bootstrapEnv, type Env } from './config/index.js';
 import { createLogger } from './lib/logger.js';
+import { createJobQueue, type JobQueue } from './lib/queue.js';
 import { RateLimiter } from './lib/rate-limiter.js';
 import { createRedisClient } from './lib/redis.js';
-import { SmtpEmailQueue } from './lib/smtp-email-queue.js';
 import { LocalStorageDriver } from './lib/storage.js';
 import { AssetService } from './modules/assets/service.js';
 import { AttachmentService } from './modules/attachments/service.js';
@@ -17,13 +18,13 @@ import { ActivityService } from './modules/maintenance/activity.js';
 import { CommentService } from './modules/maintenance/comments.js';
 import { MaintenanceService } from './modules/maintenance/service.js';
 import { MembershipService } from './modules/memberships/service.js';
+import { createQueuedEmailQueue } from './modules/notifications/email/queued-email-queue.js';
 import { OrganizationService } from './modules/organizations/service.js';
 import { PropertyService } from './modules/properties/service.js';
 import { SlaService } from './modules/sla/service.js';
 import { WorkOrderService } from './modules/work-orders/service.js';
 
 import type { ApiDependencies } from './routes/api.js';
-import type { Redis } from 'ioredis';
 
 /**
  * Login attempts allowed per client address *and* address per window.
@@ -61,6 +62,9 @@ interface Infrastructure {
   dependencies: ApiDependencies;
   /** Kept so the readiness probe and shutdown can reach the connection. */
   redis: Redis;
+  /** Producer-side queue handles; closed on shutdown after HTTP drains. */
+  jobQueue: JobQueue;
+  queueConnection: Redis;
 }
 
 /**
@@ -75,23 +79,22 @@ function buildInfrastructure(
   db: Database,
   logger: ReturnType<typeof createLogger>,
 ): Infrastructure {
-  const emailQueue = new SmtpEmailQueue({
-    host: env.SMTP_HOST ?? '127.0.0.1',
-    port: env.SMTP_PORT,
-    from: env.MAIL_FROM,
-    // Empty strings are what an unset variable looks like in a `.env` file; an
-    // SMTP client that receives `auth: { user: '' }` attempts AUTH and fails
-    // against a server that wanted none.
-    ...(env.SMTP_USER !== undefined && env.SMTP_USER !== '' ? { user: env.SMTP_USER } : {}),
-    ...(env.SMTP_PASSWORD !== undefined && env.SMTP_PASSWORD !== ''
-      ? { password: env.SMTP_PASSWORD }
-      : {}),
+  // The worker owns SMTP and rendering. The API only validates and enqueues, so
+  // an auth response never waits for a mail server. A dedicated connection is
+  // used because BullMQ requires `maxRetriesPerRequest: null`; the session
+  // client deliberately sets 1 so a request fails fast instead of hanging.
+  const queueConnection = new Redis(env.REDIS_URL, {
+    maxRetriesPerRequest: null,
+    enableReadyCheck: false,
+  });
+  const jobQueue = createJobQueue(queueConnection);
+  const emailQueue = createQueuedEmailQueue({
+    queue: jobQueue,
+    // Sandbox mode accepts the call and sends nothing (edgeCases Q100).
+    disabled: env.DEMO_MODE,
   });
 
-  logger.info(
-    { host: env.SMTP_HOST ?? '127.0.0.1', port: env.SMTP_PORT },
-    'auth email will be sent over SMTP',
-  );
+  logger.info({ demoMode: env.DEMO_MODE }, 'outbound email will be queued for the worker');
 
   // One connection for sessions and rate limiting. Redis is single-threaded per
   // connection but ioredis multiplexes pipelined commands, so a second socket
@@ -111,6 +114,8 @@ function buildInfrastructure(
 
   return {
     redis,
+    jobQueue,
+    queueConnection,
     dependencies: {
       sessionCookie,
       organizations: new OrganizationService({ db, sessions }),
@@ -241,17 +246,24 @@ function main(): void {
 
     // Stop accepting new connections; wait for existing ones.
     server.close((closeError) => {
-      // Close the pool and the Redis socket even when the HTTP close failed:
-      // leaving either open keeps the process alive and turns a bad shutdown
-      // into a hang.
-      void Promise.allSettled([database.close(), infrastructure.redis.quit()]).then(() => {
-        if (closeError) {
-          logger.error({ err: closeError }, 'shutdown failed');
-          process.exit(1);
-        }
-        logger.info('shutdown complete');
-        process.exit(0);
-      });
+      // Close the pool, Redis sockets and queue producer even when the HTTP
+      // close failed: leaving any of them open keeps the process alive and turns
+      // a bad shutdown into a hang.
+      const closeQueue = async (): Promise<void> => {
+        await infrastructure.jobQueue.close();
+        await infrastructure.queueConnection.quit();
+      };
+
+      void Promise.allSettled([database.close(), infrastructure.redis.quit(), closeQueue()]).then(
+        () => {
+          if (closeError) {
+            logger.error({ err: closeError }, 'shutdown failed');
+            process.exit(1);
+          }
+          logger.info('shutdown complete');
+          process.exit(0);
+        },
+      );
     });
 
     // Do not wait forever on a hung keep-alive connection.

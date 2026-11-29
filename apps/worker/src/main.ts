@@ -1,3 +1,5 @@
+import { loadEnvFile } from 'node:process';
+
 import { openDatabase, runSlaScan } from '@fixflow/db';
 import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
@@ -5,11 +7,15 @@ import { z } from 'zod';
 
 import { BullMqDeadLetterSink } from './dead-letter.js';
 import { createLogger } from './logger.js';
+import { createMailDriver } from './mail/index.js';
 import { cleanupProcessor } from './processors/cleanup.js';
+import { createEmailProcessor } from './processors/email.js';
 import { DEAD_LETTER_QUEUE, QUEUE_NAMES } from './queues.js';
 import { createErrorReporter } from './reporter.js';
 import { createWorkerRuntime } from './runtime.js';
 import { startScanLoop } from './scan-loop.js';
+
+import type { MailDriver } from '@fixflow/shared';
 
 /**
  * Worker process entrypoint (P8-T1).
@@ -27,6 +33,12 @@ import { startScanLoop } from './scan-loop.js';
 
 /** How often the SLA scan looks for due clocks. */
 const SCAN_INTERVAL_MS = 60_000;
+
+/** An unset variable in a `.env` file is an empty string, not an absent one. */
+const optionalString = z
+  .string()
+  .optional()
+  .transform((value) => (value === '' ? undefined : value));
 
 /**
  * Configuration, validated before anything connects.
@@ -52,12 +64,47 @@ const envSchema = z.object({
   /** Jobs one queue's worker runs concurrently. */
   WORKER_CONCURRENCY: z.coerce.number().int().positive().max(50).default(5),
   /** Absent disables error reporting. */
-  SENTRY_DSN: z.string().url().optional(),
+  SENTRY_DSN: optionalString.pipe(z.string().url().optional()),
   /** Stamped on Sentry events so a regression is attributable to a release. */
-  RELEASE_VERSION: z.string().optional(),
+  RELEASE_VERSION: optionalString,
+
+  /** Email transport. SMTP is Mailpit in development; Resend in production. */
+  MAIL_DRIVER: z.enum(['smtp', 'resend']).default('smtp'),
+  MAIL_FROM: z.string().default('FixFlow <no-reply@fixflow.local>'),
+  SMTP_HOST: z.string().default('127.0.0.1'),
+  SMTP_PORT: z.coerce.number().int().positive().default(1025),
+  SMTP_USER: optionalString,
+  SMTP_PASSWORD: optionalString,
+  RESEND_API_KEY: optionalString,
+
+  /** Sandbox mode accepts jobs and sends nothing (edgeCases Q100). */
+  DEMO_MODE: z
+    .string()
+    .optional()
+    .transform((value) => ['true', '1', 'yes', 'on'].includes((value ?? '').trim().toLowerCase())),
 });
 
 function loadEnv(): z.infer<typeof envSchema> {
+  /**
+   * The same `.env` the API reads, loaded before the schema is parsed.
+   *
+   * Without this, `pnpm -C apps/worker dev` starts with an empty environment and
+   * exits on `DATABASE_URL_APP is required`, while the documented command in the
+   * README looks correct. Production sets real variables and must not read a
+   * stray file, so the loading is development-only — and `loadEnvFile` never
+   * overrides a variable that is already set.
+   */
+  if (process.env['NODE_ENV'] !== 'production') {
+    for (const file of ['.env.local', '.env', '../../.env.local', '../../.env']) {
+      try {
+        loadEnvFile(file);
+      } catch {
+        // Absent files are expected: the repository ships `.env.example`, not
+        // `.env`, and a developer may keep only one of the four paths.
+      }
+    }
+  }
+
   const parsed = envSchema.safeParse(process.env);
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
@@ -102,6 +149,33 @@ async function main(): Promise<void> {
   const deadLetter = new BullMqDeadLetterSink(deadLetterQueue);
 
   /**
+   * The transport is chosen once, at startup. In sandbox mode the driver is a
+   * no-op: the job still completes (so a demo queue does not fill with retries)
+   * but nothing leaves the process.
+   */
+  const mailer: MailDriver = env.DEMO_MODE
+    ? {
+        async send(mail) {
+          log('email suppressed in demo mode', { to: mail.to });
+        },
+      }
+    : createMailDriver({
+        driver: env.MAIL_DRIVER,
+        from: env.MAIL_FROM,
+        smtp: {
+          host: env.SMTP_HOST,
+          port: env.SMTP_PORT,
+          ...(env.SMTP_USER === undefined || env.SMTP_USER === '' ? {} : { user: env.SMTP_USER }),
+          ...(env.SMTP_PASSWORD === undefined || env.SMTP_PASSWORD === ''
+            ? {}
+            : { password: env.SMTP_PASSWORD }),
+        },
+        ...(env.RESEND_API_KEY === undefined || env.RESEND_API_KEY === ''
+          ? {}
+          : { resendApiKey: env.RESEND_API_KEY }),
+      });
+
+  /**
    * Handlers registered so far.
    *
    * The queue *contracts* for all seven queues exist in `queues.ts` and the API can
@@ -110,7 +184,7 @@ async function main(): Promise<void> {
    * a worker with a stub handler would dead-letter every job the moment a producer
    * was wired up, which is not.
    */
-  const processors = [cleanupProcessor];
+  const processors = [cleanupProcessor, createEmailProcessor({ mailer, log })];
 
   const deferred = QUEUE_NAMES.filter(
     (queue) => !processors.some((processor) => processor.queue === queue),
@@ -173,6 +247,14 @@ async function main(): Promise<void> {
     const drained = await runtime.shutdown();
     if (drained.timedOut) {
       log('in-flight jobs were abandoned', { signal });
+    }
+
+    // The driver is closed after the workers have drained: a pooled SMTP
+    // connection must not be torn down under a send that is still in flight.
+    try {
+      await mailer.close?.();
+    } catch (error) {
+      log('failed to close the mail driver', { error: String(error) });
     }
 
     await Promise.allSettled([

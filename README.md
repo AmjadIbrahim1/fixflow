@@ -15,21 +15,25 @@ finished, this README says so instead of showing a screenshot of it.
 
 Built and tested today:
 
-| Area            | What exists                                                                                                                                                                                                         |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Accounts**    | Register → verify by email → sign in, password reset, email change confirmed from both sides, sessions stored in Redis with immediate revocation                                                                    |
-| **Tenancy**     | Self-serve organization creation, public directory search, join request + approval, one active membership per user, roles with **deny-wins** permissions, per-request permission checks                             |
-| **Isolation**   | `tenant_id` on every tenant table, `ENABLE` + `FORCE` row-level security, composite foreign keys, a runtime role that cannot bypass RLS, and a test suite that proves all of it on real PostgreSQL                  |
-| **Properties**  | Properties → buildings → units, unit members (owner/tenant/occupant, one primary), soft delete with restore, keyset pagination                                                                                      |
-| **Assets**      | Per-property or per-unit equipment, retire vs delete, serial uniqueness per tenant, maintenance-history slot (filled in P5)                                                                                         |
-| **UI**          | Arabic-first (RTL) and English, light/dark, responsive shell, properties tree, unit detail, request queue + detail, auth screens                                                                                    |
-| **Requests**    | Raise a request with photos, code per tenant, category-suggested priority, filters in the URL, public/internal comments, activity timeline, edit before it settles, cancel with a reason, reopen inside 7 days      |
-| **Work orders** | Several jobs per request, lead/helper assignment with availability warnings and an open-order cap, checklists that record who and when, work logs, optimistic locking, and a request status derived from its orders |
-| **API**         | REST under `/api/v1`, Zod-validated, OpenAPI 3.1 + Swagger UI generated from the same contracts                                                                                                                     |
+| Area               | What exists                                                                                                                                                                                                                                                                                                                |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Accounts**       | Register → verify by email → sign in, password reset, email change confirmed from both sides, sessions stored in Redis with immediate revocation                                                                                                                                                                           |
+| **Tenancy**        | Self-serve organization creation, public directory search, join request + approval, one active membership per user, roles with **deny-wins** permissions, per-request permission checks                                                                                                                                    |
+| **Isolation**      | `tenant_id` on every tenant table, `ENABLE` + `FORCE` row-level security, composite foreign keys, a runtime role that cannot bypass RLS, and a test suite that proves all of it on real PostgreSQL                                                                                                                         |
+| **Properties**     | Properties → buildings → units, unit members (owner/tenant/occupant, one primary), soft delete with restore, keyset pagination                                                                                                                                                                                             |
+| **Assets**         | Per-property or per-unit equipment, retire vs delete, serial uniqueness per tenant, maintenance history (newest 20 requests per asset)                                                                                                                                                                                     |
+| **UI**             | Arabic-first (RTL) and English, light/dark, responsive shell, properties tree, unit detail, request queue + detail, auth screens                                                                                                                                                                                           |
+| **Requests**       | Raise a request with photos, code per tenant, category-suggested priority, filters in the URL, public/internal comments, activity timeline, edit before it settles, cancel with a reason, reopen inside 7 days                                                                                                             |
+| **Work orders**    | Several jobs per request, lead/helper assignment with availability warnings and an open-order cap, checklists that record who and when, work logs, optimistic locking, and a request status derived from its orders                                                                                                        |
+| **Service levels** | Versioned SLA policies (saving creates a new version and supersedes the old), absolute-UTC deadlines, pause while on hold, a badge on every list and detail, an overdue queue, and a worker scan that escalates through a bounded three-level ladder once per level                                                        |
+| **Technician**     | A “my work” queue grouped by what needs attention, start / waiting-for-parts / complete, a checklist with who ticked it and when, work logs in minutes, photo evidence, and the request status derived from its orders                                                                                                     |
+| **Board**          | Table/board switch on the request queue, pointer and keyboard drag between statuses, and an optimistic move that rolls back when the server refuses it                                                                                                                                                                     |
+| **Queue & email**  | BullMQ queues with an idempotent database claim committed in the same transaction as the work, a dead-letter queue, per-queue retry/backoff, SIGTERM drain, and a worker that renders bilingual (AR/EN) HTML + text email and delivers it through SMTP (Mailpit) or Resend, flagging hard bounces so nothing is sent again |
+| **API**            | REST under `/api/v1`, Zod-validated, OpenAPI 3.1 + Swagger UI generated from the same contracts                                                                                                                                                                                                                            |
 
-Not built yet, and not pretended otherwise: the technician workspace and Kanban UI, the SLA engine,
-background jobs, realtime, notifications, dashboard, reports, vendors, preventive maintenance, billing.
-The plan for each is in `../Plan.md`, phase by phase.
+Not built yet, and not pretended otherwise: in-app notifications, realtime (Socket.IO), the dashboard
+and reports, CSV/PDF exports, vendors, preventive maintenance, billing, the admin screens for roles
+and members, and Playwright end-to-end tests. The plan for each is in `../Plan.md`, phase by phase.
 
 ---
 
@@ -39,7 +43,8 @@ The plan for each is in `../Plan.md`, phase by phase.
 TanStack Query · TanStack Table · Zustand · React Hook Form + Zod · i18next
 
 **Backend** Node 22 (ESM) · Express 5 · TypeScript · Zod · Drizzle ORM + `pg` · PostgreSQL 17 ·
-Redis (sessions, rate limits) · Argon2 · Pino · zod-to-openapi + Swagger UI
+Redis (sessions, rate limits, queues) · BullMQ · nodemailer/Resend · Argon2 · Pino · zod-to-openapi +
+Swagger UI
 
 **Quality** Vitest · Supertest · Testcontainers · Testing Library · ESLint · Prettier · husky +
 lint-staged + commitlint · GitHub Actions
@@ -53,7 +58,7 @@ fixflow/
 ├── apps/
 │   ├── api/          Express 5 HTTP API
 │   ├── web/          React + Vite frontend
-│   └── worker/       background jobs (skeleton until P8)
+│   └── worker/       BullMQ queues + the SLA breach scan
 ├── packages/
 │   ├── contracts/    Zod schemas shared by the API and the client
 │   ├── db/           Drizzle schema, migrations, withTenant(), test factories
@@ -87,15 +92,18 @@ pnpm -C packages/db migrate
 #    created by packages/db/sql/000_roles.sql during the migrate step
 
 # 6. Run
-pnpm -C apps/api build && node apps/api/dist/server.js   # API on :4000
-pnpm -C apps/web dev                                     # web on :5173
+pnpm -C apps/api build && node apps/api/dist/server.js         # API on :4000
+pnpm -C apps/worker build && node apps/worker/dist/main.js     # queues + SLA scan
+pnpm -C apps/web dev                                           # web on :5173
 ```
 
 Open <http://localhost:5173>. The web dev server proxies `/api` to the API, which is what keeps the
 session cookie first-party without a custom domain.
 
-Emails (verification, password reset, invitations) are delivered to **Mailpit** at
-<http://127.0.0.1:8025> — no external service is needed to complete registration.
+Emails (verification, password reset, invitations) are **queued** by the API and rendered and
+delivered by the **worker**, so the worker must be running for a message to reach **Mailpit** at
+<http://127.0.0.1:8025> — no external service is needed to complete registration. Both processes
+read the same root `.env` in development.
 
 API documentation: <http://127.0.0.1:4000/api/v1/docs> (document JSON at `/api/v1/openapi.json`).
 
@@ -106,11 +114,11 @@ API documentation: <http://127.0.0.1:4000/api/v1/docs> (document JSON at `/api/v
 Every one of these runs in CI and passes on `master`:
 
 ```bash
-pnpm -r typecheck      # six packages
+pnpm -r typecheck      # seven packages
 pnpm -r lint           # eslint, zero warnings allowed
-pnpm -r test           # 603 tests: 52 shared · 111 db · 319 api · 121 web
+pnpm -r test           # 798 tests: 92 shared · 130 db · 29 worker · 374 api · 173 web
 pnpm -r build          # contracts, db, shared, api, worker, vite build
-pnpm prettier --check "**/*.{ts,tsx,js,mjs,json,md,yml,yaml,css}"
+pnpm format:check
 ```
 
 The database suites start a disposable PostgreSQL container (Testcontainers) and apply the **product's

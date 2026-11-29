@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 
 import { authTokens, organizationMembers, users, withUser, type Database } from '@fixflow/db';
-import { AppError, DEFAULT_LOCALE, directionOf, type Locale } from '@fixflow/shared';
+import { AppError, DEFAULT_LOCALE, type Locale } from '@fixflow/shared';
 import { and, desc, eq, isNull, or, sql } from 'drizzle-orm';
 
 import { RateLimitExceededError, type RateLimiter } from '../../lib/rate-limiter.js';
@@ -616,7 +616,7 @@ export class AuthService {
     }
 
     const locale = user.locale as Locale;
-    const { rawToken } = await this.mintToken({
+    const { rawToken, tokenId } = await this.mintToken({
       userId: user.id,
       purpose: 'password_reset',
       ttlMs: this.resetTtlMs,
@@ -624,12 +624,14 @@ export class AuthService {
     });
 
     await this.emailQueue.enqueue({
+      tenantId: null,
       to: user.email,
       template: 'password-reset',
       locale,
+      entityId: tokenId,
+      version: 1,
       data: {
         resetUrl: `${this.webBaseUrl}/reset-password?token=${rawToken}`,
-        direction: directionOf(locale),
       },
     });
   }
@@ -786,7 +788,7 @@ export class AuthService {
     const oldToken = createToken();
     const newToken = createToken();
 
-    await this.mintToken({
+    const { tokenId } = await this.mintToken({
       userId: user.id,
       purpose: 'email_change',
       ttlMs: this.emailChangeTtlMs,
@@ -800,25 +802,29 @@ export class AuthService {
     });
 
     await this.emailQueue.enqueue({
+      tenantId: null,
       to: user.email,
       template: 'email-change-old',
       locale,
+      entityId: tokenId,
+      version: 1,
       data: {
         confirmUrl: `${this.webBaseUrl}/confirm-email-change?token=${oldToken}`,
         // Named explicitly: "your address is being changed" without saying to what
         // is a warning nobody can act on.
         detail: newEmail,
-        direction: directionOf(locale),
       },
     });
 
     await this.emailQueue.enqueue({
+      tenantId: null,
       to: newEmail,
       template: 'email-change-new',
       locale,
+      entityId: tokenId,
+      version: 1,
       data: {
         confirmUrl: `${this.webBaseUrl}/confirm-email-change?token=${newToken}`,
-        direction: directionOf(locale),
       },
     });
   }
@@ -947,7 +953,7 @@ export class AuthService {
     user: { id: string; email: string },
     locale: Locale,
   ): Promise<void> {
-    const { rawToken } = await this.mintToken({
+    const { rawToken, tokenId } = await this.mintToken({
       userId: user.id,
       purpose: 'email_verification',
       ttlMs: this.verificationTtlMs,
@@ -955,12 +961,14 @@ export class AuthService {
     });
 
     await this.emailQueue.enqueue({
+      tenantId: null,
       to: user.email,
       template: 'verify-email',
       locale,
+      entityId: tokenId,
+      version: 1,
       data: {
         verifyUrl: `${this.webBaseUrl}/verify-email?token=${rawToken}`,
-        direction: directionOf(locale),
       },
     });
   }
@@ -981,12 +989,12 @@ export class AuthService {
     payload: Record<string, unknown> | null;
     /** The raw token to store the hash of; a fresh one is minted when omitted. */
     rawToken?: string;
-  }): Promise<{ rawToken: string; tokenHash: string }> {
+  }): Promise<{ rawToken: string; tokenHash: string; tokenId: string }> {
     const rawToken = input.rawToken ?? createToken();
     const tokenHash = hashToken(rawToken);
     const now = this.now();
 
-    await this.db.transaction(async (tx) => {
+    const [created] = await this.db.transaction(async (tx) => {
       await tx
         .delete(authTokens)
         .where(
@@ -997,17 +1005,22 @@ export class AuthService {
           ),
         );
 
-      await tx.insert(authTokens).values({
-        userId: input.userId,
-        purpose: input.purpose,
-        tokenHash,
-        payload: input.payload,
-        expiresAt: new Date(now.getTime() + input.ttlMs),
-        createdAt: now,
-      });
+      return tx
+        .insert(authTokens)
+        .values({
+          userId: input.userId,
+          purpose: input.purpose,
+          tokenHash,
+          payload: input.payload,
+          expiresAt: new Date(now.getTime() + input.ttlMs),
+          createdAt: now,
+        })
+        .returning({ id: authTokens.id });
     });
 
-    return { rawToken, tokenHash };
+    if (!created) throw new Error('mintToken: insert returned no row');
+
+    return { rawToken, tokenHash, tokenId: created.id };
   }
 
   /** The user's unspent token for a purpose, if one exists. */

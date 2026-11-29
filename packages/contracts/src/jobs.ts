@@ -1,3 +1,4 @@
+import { EMAIL_TEMPLATES } from '@fixflow/shared';
 import { z } from 'zod';
 
 /**
@@ -32,33 +33,39 @@ export type QueueName = (typeof QUEUE_NAMES)[number];
 export const DEAD_LETTER_QUEUE = 'dead-letter';
 
 /**
- * Every payload carries the tenant it acts for.
+ * Tenant-scoped payloads carry the tenant they act for.
  *
  * This is not decoration: the consumer opens its transaction with
- * `withTenant(tenantId)`, so a payload without a tenant cannot be executed at
- * all — row-level security would make every read return nothing and every write
- * fail. A job that arrives without one is therefore guaranteed to be unauthorised
- * or corrupt, and is dead-lettered on sight rather than retried.
+ * `withTenant(tenantId)`, so a payload without a tenant cannot read or write a
+ * tenant table at all — row-level security would make every read return nothing
+ * and every write fail. A tenant-scoped job that arrives without one is
+ * therefore guaranteed to be unauthorised or corrupt, and is dead-lettered on
+ * sight rather than retried.
+ *
+ * Email is the one deliberate exception: auth mail exists before a person
+ * belongs to any organization. Its schema says so explicitly (`nullable`), and
+ * the worker runs it without tenant context. Everything else uses this required
+ * field.
  */
 const tenantId = z.string().uuid('tenantId must be a UUID');
 
-/** Mirrors `EmailTemplate` in the API's email seam. */
-export const emailTemplate = z.enum([
-  'verify-email',
-  'password-reset',
-  'email-change-old',
-  'email-change-new',
-  'join-request',
-  'join-approved',
-  'join-rejected',
-]);
+/** Mirrors `EmailTemplate` in `@fixflow/shared`; the catalogue is the source. */
+export const emailTemplate = z.enum(EMAIL_TEMPLATES);
 
 export const jobLocale = z.enum(['ar', 'en']);
 
 export const jobPayloads = {
-  /** One outbound email. Authentication must never wait on SMTP. */
+  /**
+   * One outbound email. Authentication must never wait on SMTP.
+   *
+   * Unlike every other payload, `tenantId` is nullable here. A verification or
+   * password-reset message is sent before the person belongs to an organization
+   * — registration happens first, joining later — so there is no tenant to put in
+   * the payload. The worker runs those jobs with no tenant context, and the job
+   * ledger has a global claim slot for exactly this case (migration 0021).
+   */
   email: z.object({
-    tenantId,
+    tenantId: tenantId.nullable(),
     to: z.string().email(),
     template: emailTemplate,
     locale: jobLocale,

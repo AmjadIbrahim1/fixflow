@@ -1,0 +1,2 @@
+ALTER TABLE "processed_jobs" ALTER COLUMN "tenant_id" DROP NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "processed_jobs_global_queue_job_unique" ON "processed_jobs" USING btree ("queue_name","job_id") WHERE "processed_jobs"."tenant_id" is null;

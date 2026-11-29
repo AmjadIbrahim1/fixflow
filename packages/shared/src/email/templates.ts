@@ -1,20 +1,43 @@
-import type { EmailMessage } from './email-queue.js';
-import type { Locale } from '@fixflow/shared';
+import { directionOf, type Locale } from '../locale.js';
 
 /**
- * Email rendering, kept separate from transport.
+ * Transactional email rendering (P8-T2).
  *
- * Templates are plain text plus a minimal HTML body. There is no design system
- * here on purpose: an auth email has one job, and a heavy template that renders
- * differently in every client is a liability when the link is the whole point.
+ * Rendering lives in `shared` rather than in the API because the worker owns
+ * delivery: the API enqueues a template name plus its variables, and the worker
+ * turns that into a subject and a body. If the renderer stayed in the API, the
+ * worker would have to import from an application it does not depend on — or,
+ * worse, the two processes would each keep a copy of the copy.
  *
- * Both languages are in this file because the copy is short and a translator can
- * read it as one document. When transactional email grows beyond auth, this
- * moves to the same catalogue the app uses.
- *
- * The link is always included in full in the text body: a person whose client
- * stripped the button, or who forwards the mail, still gets a clickable URL.
+ * The catalogue is deliberately one file. An email has one job, and a translator
+ * reviewing six short paragraphs in one document is more useful than six files
+ * that can drift apart. Every template exists in both locales; a missing key is a
+ * type error, not a blank line in someone's inbox.
  */
+
+export const EMAIL_TEMPLATES = [
+  'verify-email',
+  'password-reset',
+  'email-change-old',
+  'email-change-new',
+  'join-request',
+  'join-approved',
+  'join-rejected',
+  'invitation',
+  'work-order-assigned',
+  'work-order-status-changed',
+  'sla-alert',
+  'export-ready',
+] as const;
+
+export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
+
+export interface RenderableEmail {
+  template: EmailTemplate;
+  locale: Locale;
+  /** Template variables. Plain strings: no caller renders anything. */
+  data: Record<string, string>;
+}
 
 export interface RenderedEmail {
   subject: string;
@@ -22,10 +45,14 @@ export interface RenderedEmail {
   html: string;
 }
 
-const COPY: Record<
-  EmailMessage['template'],
-  Record<Locale, { subject: string; intro: string; action: string; footer: string }>
-> = {
+interface Copy {
+  subject: string;
+  intro: string;
+  action: string;
+  footer: string;
+}
+
+const COPY: Record<EmailTemplate, Record<Locale, Copy>> = {
   'verify-email': {
     ar: {
       subject: 'تأكيد بريدك الإلكتروني في FixFlow',
@@ -130,9 +157,83 @@ const COPY: Record<
       footer: 'No further detail about the decision is shared.',
     },
   },
+  invitation: {
+    ar: {
+      subject: 'دعوة للانضمام إلى مؤسسة على FixFlow',
+      intro: 'تمت دعوتك للانضمام إلى مؤسسة على FixFlow. استخدم الرابط التالي لقبول الدعوة.',
+      action: 'قبول الدعوة',
+      footer: 'تنتهي صلاحية الدعوة بعد سبعة أيام. إن لم تكن تتوقعها فتجاهل هذه الرسالة.',
+    },
+    en: {
+      subject: 'You are invited to join a FixFlow organization',
+      intro:
+        'You have been invited to join an organization on FixFlow. Use the link below to accept.',
+      action: 'Accept invitation',
+      footer:
+        'This invitation expires after seven days. If you did not expect it, ignore this message.',
+    },
+  },
+  'work-order-assigned': {
+    ar: {
+      subject: 'تم إسناد أمر عمل إليك في FixFlow',
+      intro: 'تم إسناد أمر عمل إليك. افتح FixFlow لمراجعة التفاصيل والبدء في التنفيذ.',
+      action: 'عرض أمر العمل',
+      footer: 'ستصلك تنبيهات أخرى عند تغيّر حالة أمر العمل.',
+    },
+    en: {
+      subject: 'A FixFlow work order was assigned to you',
+      intro: 'A work order has been assigned to you. Open FixFlow to review it and start work.',
+      action: 'View work order',
+      footer: 'You will be notified again when the work order changes status.',
+    },
+  },
+  'work-order-status-changed': {
+    ar: {
+      subject: 'تغيّرت حالة أمر عمل في FixFlow',
+      intro: 'تغيّرت حالة أمر عمل تتابعه. راجع التفاصيل من الرابط التالي.',
+      action: 'عرض أمر العمل',
+      footer: 'هذه رسالة تلقائية من FixFlow.',
+    },
+    en: {
+      subject: 'A FixFlow work order changed status',
+      intro: 'A work order you follow has changed status. Review the details from the link below.',
+      action: 'View work order',
+      footer: 'This is an automated message from FixFlow.',
+    },
+  },
+  'sla-alert': {
+    ar: {
+      subject: 'تنبيه: تم تجاوز مهلة الخدمة لطلب في FixFlow',
+      intro: 'تم تجاوز مهلة الخدمة لطلب قائم. راجع الطلب واتخذ الإجراء اللازم.',
+      action: 'مراجعة الطلب',
+      footer: 'يتابع FixFlow هذا الطلب تلقائيًا حتى إغلاقه.',
+    },
+    en: {
+      subject: 'Alert: a FixFlow request missed its service deadline',
+      intro: 'An open request has missed its service deadline. Review it and take action.',
+      action: 'Review request',
+      footer: 'FixFlow keeps tracking this request until it is closed.',
+    },
+  },
+  'export-ready': {
+    ar: {
+      subject: 'ملف التصدير الذي طلبته جاهز',
+      intro: 'انتهى إعداد ملف التصدير. استخدم الرابط التالي لتنزيله.',
+      action: 'تنزيل الملف',
+      footer: 'الرابط صالح لفترة قصيرة ولحسابك فقط. اطلب تصديرًا جديدًا إذا انتهت صلاحيته.',
+    },
+    en: {
+      subject: 'Your FixFlow export is ready',
+      intro: 'Your export has finished. Use the link below to download it.',
+      action: 'Download the file',
+      footer:
+        'The link is short-lived and tied to your account. Request a new export if it expires.',
+    },
+  },
 };
 
-const LINK_KEYS: Record<EmailMessage['template'], string> = {
+/** Which variable in `data` holds the call-to-action URL for each template. */
+const LINK_KEYS: Record<EmailTemplate, string> = {
   'verify-email': 'verifyUrl',
   'password-reset': 'resetUrl',
   'email-change-old': 'confirmUrl',
@@ -140,13 +241,34 @@ const LINK_KEYS: Record<EmailMessage['template'], string> = {
   'join-request': 'actionUrl',
   'join-approved': 'actionUrl',
   'join-rejected': 'actionUrl',
+  invitation: 'actionUrl',
+  'work-order-assigned': 'actionUrl',
+  'work-order-status-changed': 'actionUrl',
+  'sla-alert': 'actionUrl',
+  'export-ready': 'actionUrl',
 };
 
-export function renderEmail(message: EmailMessage): RenderedEmail {
+/**
+ * Renders one template in the recipient's locale.
+ *
+ * The link is always present in the text body as well as the HTML: a client that
+ * strips the button, or a person who forwards the mail, still gets a URL they can
+ * click. `detail` is optional and is caller-supplied text in the same locale
+ * (a work-order code, an organization name, an address being added).
+ */
+export function renderEmail(message: RenderableEmail): RenderedEmail {
   const copy = COPY[message.template][message.locale];
-  const url = message.data[LINK_KEYS[message.template]] ?? '';
+  const linkKey = LINK_KEYS[message.template];
+  const url = message.data[linkKey] ?? '';
   const detail = message.data['detail'];
-  const direction = message.locale === 'ar' ? 'rtl' : 'ltr';
+  const direction = directionOf(message.locale);
+
+  // Every template exists to deliver one link. A missing variable is a producer
+  // bug, and sending a mail whose only button goes nowhere is worse than failing
+  // the job: the recipient cannot tell a broken link from a broken product.
+  if (url.trim() === '') {
+    throw new Error(`renderEmail: template "${message.template}" requires data.${linkKey}`);
+  }
 
   const text = [
     copy.intro,

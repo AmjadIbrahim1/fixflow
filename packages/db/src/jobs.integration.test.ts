@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -8,7 +8,7 @@ import { startTestDatabase, type TestDatabase } from '../test/helpers/database.j
 import { createDatabase } from './client.js';
 import { claimProcessedJob, pruneProcessedJobs } from './jobs.js';
 import { processedJobs } from './schema/jobs.js';
-import { withTenant } from './tenant.js';
+import { withTenant, withoutTenant } from './tenant.js';
 
 /**
  * The job claim, against a real database (P8-T1).
@@ -139,5 +139,41 @@ describe('processed job claims', () => {
         claimProcessedJob(tx, { tenantId: org.id, queue: '   ', jobId: 'job-blank' }),
       ),
     ).rejects.toThrow();
+  });
+
+  it('claims a tenantless job once, globally', async () => {
+    // Auth email predates any organization. Its claim cannot live under a tenant,
+    // so the partial unique index on (queue, job) where tenant_id is null is what
+    // makes a retry skip.
+    const first = await withoutTenant(appDb, (tx) =>
+      claimProcessedJob(tx, { tenantId: null, queue: 'email', jobId: 'global-job' }),
+    );
+    const second = await withoutTenant(appDb, (tx) =>
+      claimProcessedJob(tx, { tenantId: null, queue: 'email', jobId: 'global-job' }),
+    );
+
+    expect(first).toBe(true);
+    expect(second).toBe(false);
+  });
+
+  it('keeps tenantless claims invisible inside a tenant context', async () => {
+    const org = await createOrganization(ownerDb);
+
+    await withoutTenant(appDb, (tx) =>
+      claimProcessedJob(tx, { tenantId: null, queue: 'email', jobId: 'global-secret' }),
+    );
+
+    const visibleToTenant = await withTenant(appDb, org.id, (tx) =>
+      tx.select({ id: processedJobs.id }).from(processedJobs),
+    );
+    const visibleGlobally = await withoutTenant(appDb, (tx) =>
+      tx
+        .select({ id: processedJobs.id })
+        .from(processedJobs)
+        .where(eq(processedJobs.jobId, 'global-secret')),
+    );
+
+    expect(visibleToTenant).toHaveLength(0);
+    expect(visibleGlobally).toHaveLength(1);
   });
 });

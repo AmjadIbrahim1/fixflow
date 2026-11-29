@@ -1,6 +1,5 @@
 import { Worker } from 'bullmq';
 
-
 import { deadLetterEntry, type DeadLetterSink } from './dead-letter.js';
 import { readTenantId, runJob, type WorkerProcessor } from './processor.js';
 import { drainWorkers, type DrainResult, type DrainableWorker } from './shutdown.js';
@@ -55,14 +54,10 @@ export function createWorkerRuntime(config: WorkerRuntimeConfig): WorkerRuntime 
 
     start(): void {
       for (const spec of config.processors) {
-        const worker = new Worker(
-          spec.queue,
-          async (job: Job) => runJob(spec, job, config),
-          {
-            connection: config.connection,
-            concurrency: config.concurrency,
-          },
-        );
+        const worker = new Worker(spec.queue, async (job: Job) => runJob(spec, job, config), {
+          connection: config.connection,
+          concurrency: config.concurrency,
+        });
 
         // A worker's `error` event is about the connection, not the job. Without
         // a listener it is an unhandled event and takes the process down.
@@ -107,7 +102,9 @@ export function createWorkerRuntime(config: WorkerRuntimeConfig): WorkerRuntime 
                 queue: spec.queue,
                 jobId: job.id,
                 error:
-                  deadLetterError instanceof Error ? deadLetterError.message : String(deadLetterError),
+                  deadLetterError instanceof Error
+                    ? deadLetterError.message
+                    : String(deadLetterError),
               });
             });
         });

@@ -58,13 +58,8 @@ const envSchema = z.object({
         .filter((origin) => origin.length > 0),
     ),
 
-  MAIL_DRIVER: z.enum(['smtp', 'resend']).default('smtp'),
-  MAIL_FROM: z.string().default('FixFlow <no-reply@fixflow.local>'),
-  SMTP_HOST: optionalString,
-  SMTP_PORT: z.coerce.number().int().positive().default(1025),
-  SMTP_USER: optionalString,
-  SMTP_PASSWORD: optionalString,
-  RESEND_API_KEY: optionalString,
+  // Mail transport configuration is the worker's (`apps/worker/src/main.ts`).
+  // The API only enqueues jobs: it has no SMTP client and holds no provider key.
 
   STORAGE_DRIVER: z.enum(['local', 'r2']).default('local'),
   STORAGE_LOCAL_DIR: z.string().default('./uploads'),

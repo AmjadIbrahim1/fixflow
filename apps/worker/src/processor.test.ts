@@ -52,6 +52,8 @@ vi.mock('@fixflow/db', async (importOriginal) => {
       _tenantId: string,
       work: (tx: Transaction) => Promise<T>,
     ): Promise<T> => work({} as Transaction),
+    withoutTenant: async <T>(_db: unknown, work: (tx: Transaction) => Promise<T>): Promise<T> =>
+      work({} as Transaction),
   };
 });
 
@@ -60,16 +62,17 @@ function job(data: unknown, overrides: Partial<JobEnvelope> = {}): JobEnvelope {
 }
 
 describe('runJob', () => {
-  it('dead-letters a job with no tenant id and reports it', async () => {
+  it('dead-letters a tenant-scoped job with no tenant id and reports it', async () => {
     const handle = vi.fn();
-    const spec = defineProcessor({ queue: 'email', name: 'send', handle });
+    // `notifications` is tenant-scoped: its schema requires a tenant.
+    const spec = defineProcessor({ queue: 'notifications', name: 'notify', handle });
 
     // No `tenantId` at all: row-level security would make this job a no-op at
     // best, and the job is not retryable into correctness.
     const deps = makeDeps();
     const outcome = await runJob(
       spec,
-      job({ to: 'resident@example.com', template: 'verify-email', locale: 'ar' }),
+      job({ userId: TENANT_ID, title: 'Hello', body: 'World' }, { name: 'notify' }),
       deps,
     );
 
@@ -79,7 +82,7 @@ describe('runJob', () => {
     expect(deps.deadLetter.entries).toHaveLength(1);
     const [entry] = deps.deadLetter.entries;
     expect(entry).toMatchObject({
-      queue: 'email',
+      queue: 'notifications',
       jobId: 'job-1',
       tenantId: null,
       // The reason names the missing field, so triage does not need the payload.
@@ -93,7 +96,29 @@ describe('runJob', () => {
       Record<string, unknown>,
     ];
     expect(error.name).toBe('InvalidJobPayloadError');
-    expect(context).toMatchObject({ queue: 'email', jobId: 'job-1', jobName: 'send' });
+    expect(context).toMatchObject({ queue: 'notifications', jobId: 'job-1', jobName: 'notify' });
+  });
+
+  it('runs an auth email without a tenant, which predates any organization', async () => {
+    const handle = vi.fn();
+    const spec = defineProcessor({ queue: 'email', name: 'send', handle });
+    const deps = makeDeps({ claim: vi.fn().mockResolvedValue(true) });
+
+    const outcome = await runJob(
+      spec,
+      job({
+        tenantId: null,
+        to: 'resident@example.com',
+        template: 'verify-email',
+        locale: 'ar',
+        data: {},
+      }),
+      deps,
+    );
+
+    expect(outcome).toBe('done');
+    expect(handle).toHaveBeenCalledTimes(1);
+    expect(deps.deadLetter.entries).toHaveLength(0);
   });
 
   it('skips a retry whose claim is already taken', async () => {
