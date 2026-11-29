@@ -1,3 +1,5 @@
+import { memberRoles, rolePermissions, roles } from '@fixflow/db';
+import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { createTestApp } from '../../../test/helpers/app.js';
@@ -97,6 +99,48 @@ describe('attachments', () => {
     });
     flow = createTenantFlow(app, emailQueue);
   });
+
+  /**
+   * A member holding the system `technician` role instead of `resident`.
+   *
+   * Grants `workorder.update_status` and `workorder.log`, but **not**
+   * `request.view_all` — which is exactly the shape that exposed the visibility
+   * mismatch this suite now guards.
+   */
+  async function addTechnician(
+    admin: Awaited<ReturnType<typeof flow.signIn>>,
+    organizationId: string,
+    email: string,
+  ) {
+    const { agent, membershipId } = await flow.addResident(admin, organizationId, email);
+
+    const [technicianRole] = await tdb.db
+      .select({ id: roles.id })
+      .from(roles)
+      .where(and(eq(roles.tenantId, organizationId), eq(roles.systemKey, 'technician')));
+    if (!technicianRole) throw new Error('addTechnician: the tenant has no technician role');
+
+    await tdb.db.delete(memberRoles).where(eq(memberRoles.memberId, membershipId));
+    await tdb.db
+      .insert(memberRoles)
+      .values({ tenantId: organizationId, memberId: membershipId, roleId: technicianRole.id });
+
+    // Uploading is gated on `request.create` (a technician is not normally a
+    // requester), which is a separate decision from visibility. Granted here so the
+    // test isolates the rule it is about: a technician's *read* access and their
+    // ability to attach must not disagree.
+    await tdb.db
+      .insert(rolePermissions)
+      .values({
+        tenantId: organizationId,
+        roleId: technicianRole.id,
+        permissionKey: 'request.create',
+        effect: 'allow',
+      })
+      .onConflictDoNothing();
+
+    return { agent, membershipId };
+  }
 
   async function tenantWithRequest() {
     const admin = await flow.signIn('attach-admin@example.test');
@@ -229,6 +273,74 @@ describe('attachments', () => {
 
     expect(refused.status).toBe(404);
     expect(refused.body.error.code).toBe('NOT_FOUND');
+  });
+
+  /**
+   * P5-T5 lists `attachment` among the activity events it records, and it was
+   * never emitted: a photo could appear between two comments with nothing saying
+   * when, or by whom. This asserts the event exists, carries what the file is, and
+   * keeps *out* of the payload what would rot — the link and the bytes, since the
+   * event outlives the five-minute URL.
+   */
+  it('records the attachment on the timeline, with its name and size', async () => {
+    const f = await tenantWithRequest();
+    await uploadAndAttach(f.resident, f.organizationId, f.requestId, PNG_BYTES);
+
+    const activity = await f.resident.get(
+      `/api/v1/organizations/${f.organizationId}/maintenance-requests/${f.requestId}/activity`,
+    );
+    expect(activity.status).toBe(200);
+
+    const attachEvents = activity.body.data.filter(
+      (entry: { type: string }) => entry.type === 'attachment',
+    );
+    // Exactly one: attaching is one act, not one event per stored byte.
+    expect(attachEvents).toHaveLength(1);
+
+    const [event] = attachEvents;
+    expect(event.data.originalName).toBe('leak.png');
+    expect(event.data.contentType).toBe('image/png');
+    expect(event.data.byteSize).toBe(PNG_BYTES.length);
+    // A dead link in a permanent record is worse than no link.
+    expect(JSON.stringify(event.data)).not.toContain('expires=');
+
+    // It is attributable, which is the whole point of a timeline entry.
+    expect(event.actorName).toBe('User attach-resident@example.test');
+  });
+
+  /**
+   * A technician is staff without `request.view_all`.
+   *
+   * The attachment module used to test visibility with `request.view_all` alone,
+   * while comments and the timeline used `isStaff` (`view_all` **or**
+   * `workorder.update_status`). A technician could therefore read a request's
+   * timeline — including the comment asking for a photo — and be refused when
+   * attaching that photo. One rule now serves all three, and this is the case that
+   * proves it.
+   */
+  it('lets a technician attach evidence to a request they can already read', async () => {
+    const f = await tenantWithRequest();
+    const { agent: technician } = await addTechnician(
+      f.admin,
+      f.organizationId,
+      'attach-technician@example.test',
+    );
+
+    // They can read the timeline (staff), which is what makes the old refusal
+    // inconsistent rather than merely strict.
+    const activity = await technician.get(
+      `/api/v1/organizations/${f.organizationId}/maintenance-requests/${f.requestId}/activity`,
+    );
+    expect(activity.status).toBe(200);
+
+    const { attached } = await uploadAndAttach(
+      technician,
+      f.organizationId,
+      f.requestId,
+      PNG_BYTES,
+    );
+    expect(attached.status).toBe(201);
+    expect(attached.body.requestId).toBe(f.requestId);
   });
 
   it('purges only expired pending uploads, with their bytes', async () => {

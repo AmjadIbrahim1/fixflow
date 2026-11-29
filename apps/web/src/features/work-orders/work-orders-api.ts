@@ -1,3 +1,4 @@
+import type { SlaBadge } from '@/features/sla/sla-api';
 import type { QueryValue } from '@/lib/api';
 
 import { api } from '@/lib/http';
@@ -63,6 +64,14 @@ export interface WorkOrderSummary {
   assignmentCount: number;
   taskCount: number;
   tasksDone: number;
+  /**
+   * The parent request's service level (P7-T5).
+   *
+   * `null` means "no policy covers this request"; absent means the endpoint did not
+   * resolve it — the work-order detail's own payload leaves it out rather than
+   * claiming there is no promise.
+   */
+  sla?: SlaBadge | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -84,6 +93,8 @@ export interface WorkOrderRequestContext {
   propertyId: string;
   unitId: string | null;
   requesterName: string;
+  /** The promise this job is fulfilling (P6-T5's SLA slot). */
+  sla?: SlaBadge | null;
 }
 
 export interface WorkOrderDetailResponse {

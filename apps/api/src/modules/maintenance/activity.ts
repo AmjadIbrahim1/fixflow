@@ -12,10 +12,9 @@ import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import { DEFAULT_PAGE_SIZE, decodeCursor, paginate } from '../../lib/cursor.js';
 import { notFound } from '../../lib/tenant-rows.js';
 
-import { isStaff } from './comments.js';
-
 import type { TenantScope } from '../../lib/tenant-scope.js';
 import type { ActivityEvent, ActivityEventListResponse, FeedQuery } from '@fixflow/contracts';
+import type { PermissionKey } from '@fixflow/shared';
 import type { SQL } from 'drizzle-orm';
 
 /**
@@ -33,6 +32,36 @@ import type { SQL } from 'drizzle-orm';
  */
 export interface ActivityServiceOptions {
   db: Database;
+}
+
+/**
+ * Appends one timeline entry.
+ *
+ * Exported rather than private to a module because the work-order service writes
+ * to the same timeline: a work order's assignment or completion is part of the
+ * request's story, not a separate one. Two identical copies of these six lines
+ * existed; the risk is not the duplication but that one copy later learns a new
+ * column (a correlation id, an actor override) and the other silently does not,
+ * leaving two event shapes in one table.
+ *
+ * The actor comes from the scope rather than a parameter: a write that could name
+ * somebody else as the actor is the shape of an audit-log forgery, and nothing in
+ * the product needs it.
+ */
+export async function recordEvent(
+  tx: Transaction,
+  scope: TenantScope,
+  requestId: string,
+  type: string,
+  data: Record<string, unknown>,
+): Promise<void> {
+  await tx.insert(activityEvents).values({
+    tenantId: scope.tenantId,
+    requestId,
+    type,
+    actorMemberId: scope.membershipId,
+    data,
+  });
 }
 
 export class ActivityService {
@@ -102,7 +131,36 @@ export class ActivityService {
   }
 }
 
-async function requireVisibleRequest(tx: Transaction, scope: TenantScope, requestId: string) {
+/**
+ * Whether this caller counts as staff on a request.
+ *
+ * Two permissions, because the product has two ways to be inside a request you
+ * did not file: seeing the whole queue (`request.view_all`) or working the jobs
+ * it produced (`workorder.update_status`). A technician holds the second and not
+ * the first, and is staff nonetheless.
+ *
+ * **One definition, three consumers.** It decides internal-note visibility, which
+ * timeline events are shown, and whether a caller may attach evidence. When the
+ * attachment module had its own narrower test (`request.view_all` alone), a
+ * technician could read a request's timeline but not attach the photo they had
+ * just taken — visible in one pane, refused in the next.
+ */
+export function isStaff(permissions: ReadonlySet<PermissionKey>): boolean {
+  return permissions.has('request.view_all') || permissions.has('workorder.update_status');
+}
+
+/**
+ * Loads a request the caller is allowed to see, or answers `404`.
+ *
+ * `404` rather than `403`: telling a stranger that the id exists but is not
+ * theirs is itself a disclosure, and a resident who mistypes a code learns
+ * nothing either way.
+ */
+export async function requireVisibleRequest(
+  tx: Transaction,
+  scope: TenantScope,
+  requestId: string,
+) {
   const [row] = await tx
     .select({
       id: maintenanceRequests.id,

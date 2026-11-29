@@ -24,6 +24,7 @@
     "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
     "generate": "pnpm build && drizzle-kit generate",
     "migrate": "tsx src/migrate.ts",
+    "roles": "tsx src/roles.ts",
     "push": "drizzle-kit push",
     "studio": "drizzle-kit studio",
     "seed": "tsx src/seed/index.ts",

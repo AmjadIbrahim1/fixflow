@@ -79,10 +79,20 @@ export const membershipActionResponseSchema = z.object({
  * Switching the active organization. In the MVP a user has at most one active
  * membership (rule R1), so this endpoint exists to say so explicitly instead of
  * letting a client believe it switched something (edgeCases Q18).
+ *
+ * The field is `organizationId`, not `tenantId`, and that is load-bearing rather
+ * than cosmetic. Global Constraint 4 is enforced by a router-wide middleware that
+ * refuses any request whose body or query carries `tenantId` / `tenant_id`
+ * (`400 TENANT_IN_BODY`) — it is mounted before every module, so it cannot tell
+ * "a client choosing a tenant" from "the one route whose job is to name one".
+ * Spelling the field the way `joinRequestSchema` already does keeps that guard
+ * absolute instead of carving an exception into it: the tenant still reaches this
+ * call as an *intent to activate*, and the server still resolves the authority
+ * from the membership row.
  */
 export const switchTenantRequestSchema = z
   .object({
-    tenantId: z.string().uuid(),
+    organizationId: z.string().uuid(),
   })
   .strict();
 

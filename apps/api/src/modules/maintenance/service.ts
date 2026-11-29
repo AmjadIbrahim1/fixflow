@@ -1,5 +1,4 @@
 import {
-  activityEvents,
   assets,
   buildings,
   maintenanceCategories,
@@ -33,6 +32,8 @@ import {
   restartClockForReopen,
   startClock,
 } from '../sla/service.js';
+
+import { recordEvent } from './activity.js';
 
 import type { RateLimiter } from '../../lib/rate-limiter.js';
 import type { TenantScope } from '../../lib/tenant-scope.js';
@@ -172,6 +173,36 @@ export class MaintenanceService {
         await requireAssetOfProperty(tx, scope.tenantId, input.assetId, input.propertyId);
       }
 
+      /**
+       * Filing on somebody else's behalf (edgeCases Q33).
+       *
+       * The case is a manager reporting a fault in a unit nobody lives in. The
+       * permission is checked *here* rather than trusted from the schema: sending
+       * the field without `request.create_on_behalf` is refused, not ignored,
+       * because a silently dropped field is how a UI ships a control that looks
+       * like it works.
+       *
+       * `source` becomes `staff` for exactly this path, so an analyst can tell a
+       * resident's own report from one a colleague opened for them without
+       * inferring it from who the manager was.
+       *
+       * **Permission first, existence second, and the order matters.** Reversing
+       * them would let a caller without the permission read the error to learn
+       * whether a membership id exists in this tenant: `404` versus `403` is a
+       * one-bit oracle, and enumerating a roster one guess at a time is what such
+       * an oracle is for.
+       */
+      let requesterMemberId = scope.membershipId;
+      if (input.requesterMemberId !== undefined && input.requesterMemberId !== scope.membershipId) {
+        if (!scope.permissions.has('request.create_on_behalf')) {
+          throw new AppError('FORBIDDEN', 403, 'لا تملك صلاحية إنشاء طلب بالنيابة عن شخص آخر.', [
+            { path: 'requesterMemberId', message: 'requires request.create_on_behalf' },
+          ]);
+        }
+        await requireMemberOfTenant(tx, scope.tenantId, input.requesterMemberId);
+        requesterMemberId = input.requesterMemberId;
+      }
+
       const code = await nextRequestCode(tx, scope.tenantId);
 
       const [row] = await tx
@@ -183,14 +214,14 @@ export class MaintenanceService {
           ...(input.unitId !== undefined ? { unitId: input.unitId } : {}),
           ...(input.categoryId !== undefined ? { categoryId: input.categoryId } : {}),
           ...(input.assetId !== undefined ? { assetId: input.assetId } : {}),
-          requesterMemberId: scope.membershipId,
+          requesterMemberId,
           title: input.title,
           description: input.description,
           ...(category !== undefined ? { priority: category.defaultPriority } : {}),
-          // A resident raising their own request is `web`; `staff` is used when
-          // somebody files on another person's behalf (`request.create_on_behalf`,
-          // P10). Marking it here would be a guess.
-          source: 'web',
+          // A resident raising their own request is `web`; `staff` is when it was
+          // filed for somebody else, which is what `requesterMemberId` above
+          // decides. The two cannot disagree because they are set together.
+          source: requesterMemberId === scope.membershipId ? 'web' : 'staff',
           ...(input.isEmergency !== undefined ? { isEmergency: input.isEmergency } : {}),
         })
         .returning({ id: maintenanceRequests.id });
@@ -670,6 +701,29 @@ async function requireProperty(tx: Transaction, tenantId: string, propertyId: st
   if (!row) throw notFound('العقار غير موجود.');
 }
 
+/**
+ * Loads a member of *this* tenant who can be named as a requester (edgeCases Q33).
+ *
+ * `404` rather than `400`: asking whether a membership id exists in a tenant you
+ * are not in must not answer differently from asking about one that does not
+ * exist at all, or the route becomes a way to enumerate other tenants' people.
+ * A suspended membership is refused — the person cannot be the requester of a new
+ * request, and the message says which state they are in.
+ */
+async function requireMemberOfTenant(tx: Transaction, tenantId: string, memberId: string) {
+  const [row] = await tx
+    .select({ id: organizationMembers.id, status: organizationMembers.status })
+    .from(organizationMembers)
+    .where(and(eq(organizationMembers.tenantId, tenantId), eq(organizationMembers.id, memberId)));
+
+  if (!row) throw notFound('العضو غير موجود.');
+  if (row.status !== 'active') {
+    throw new AppError('MEMBERSHIP_PENDING', 409, 'لا يمكن إسناد طلب إلى عضو غير نشط.', [
+      { path: 'requesterMemberId', message: `member status is ${row.status}` },
+    ]);
+  }
+}
+
 async function requireUnitOfProperty(
   tx: Transaction,
   tenantId: string,
@@ -728,24 +782,8 @@ async function requireAssetOfProperty(
 }
 
 // -----------------------------------------------------------------------------
-// Events, mapping, scope helpers
+// Mapping and scope helpers
 // -----------------------------------------------------------------------------
-
-async function recordEvent(
-  tx: Transaction,
-  scope: TenantScope,
-  requestId: string,
-  type: string,
-  data: Record<string, unknown>,
-): Promise<void> {
-  await tx.insert(activityEvents).values({
-    tenantId: scope.tenantId,
-    requestId,
-    type,
-    actorMemberId: scope.membershipId,
-    data,
-  });
-}
 
 /**
  * The request body every response shares.

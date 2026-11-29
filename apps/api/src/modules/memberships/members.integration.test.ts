@@ -338,10 +338,12 @@ describe('organizations and memberships', () => {
     // With one membership by rule, a switch can only be a no-op or a refusal. A
     // silent success would let a client believe it had changed tenant.
     await expect(
-      auth.switchTenant(login.sessionId, { tenantId: '01a21d2a-1d58-723f-9edc-5dba74a3905d' }),
+      auth.switchTenant(login.sessionId, {
+        organizationId: '01a21d2a-1d58-723f-9edc-5dba74a3905d',
+      }),
     ).rejects.toMatchObject({ code: 'SINGLE_MEMBERSHIP' });
     await expect(
-      auth.switchTenant(login.sessionId, { tenantId: created.organization.id }),
+      auth.switchTenant(login.sessionId, { organizationId: created.organization.id }),
     ).resolves.toEqual({ activeTenantId: created.organization.id });
   });
 });

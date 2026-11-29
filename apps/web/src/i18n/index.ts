@@ -4,12 +4,7 @@ import { initReactI18next } from 'react-i18next';
 import ar from './locales/ar.json';
 import en from './locales/en.json';
 
-import {
-  applyLanguage,
-  DEFAULT_LANGUAGE,
-  readStoredLanguage,
-  type Language,
-} from '@/lib/direction';
+import { applyLanguage, readStoredLanguage, type Language } from '@/lib/direction';
 
 /**
  * Translation resources.
@@ -58,11 +53,23 @@ export async function setupI18n(language?: Language): Promise<I18nInstance> {
   await instance.use(initReactI18next).init({
     resources,
     lng: initialLanguage,
-    fallbackLng: DEFAULT_LANGUAGE,
+    /**
+     * Each language falls back to the *other*, never to itself.
+     *
+     * A single `fallbackLng: DEFAULT_LANGUAGE` looks right and silently does
+     * nothing: when the active language is already the default (Arabic, here),
+     * i18next has nowhere to go and renders the raw key path instead of the
+     * sentence. `en` falls back to `ar` for the same reason in reverse, so a key
+     * added to one catalogue is still readable from the other.
+     *
+     * `default` covers a language outside the pair, which the browser locale
+     * can produce even though this build ships two.
+     */
+    fallbackLng: { ar: ['en'], en: ['ar'], default: ['ar'] },
     supportedLngs: ['ar', 'en'],
-    // A missing key renders as its path, which is loud in development and
-    // obvious in a screenshot. The parity test makes this unreachable in
-    // practice; this is the safety net, not the strategy.
+    // A key present in neither catalogue still renders as its path: loud in
+    // development, obvious in a screenshot, and never a silent blank. The parity
+    // test makes this unreachable in practice; this is the safety net.
     returnNull: false,
     interpolation: {
       // React escapes output already; double-escaping corrupts Arabic text

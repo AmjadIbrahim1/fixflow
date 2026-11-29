@@ -149,6 +149,64 @@ describe('requests', () => {
     expect(calls.some((call) => call.startsWith('POST /api/v1/organizations'))).toBe(false);
   });
 
+  /**
+   * Edge Q40: a gas leak must be reportable without first choosing a category.
+   *
+   * The form described this in a comment for a whole phase while the checkbox it
+   * described did not exist — so `isEmergency` was never sent and the "category is
+   * required" rule had no exception at all. This asserts the exception is real:
+   * ticking it lets the same form submit with no category, and says so on the wire.
+   */
+  it('lets an emergency through without a category, and sends the flag', async () => {
+    const calls = mockFetch({
+      '/memberships/me': { status: 200, body: membership('resident') },
+      '/properties': {
+        status: 200,
+        body: { data: [{ id: PROPERTY_ID, name: 'Tower' }], nextCursor: null },
+      },
+      '/categories': { status: 200, body: { data: [] } },
+      '/maintenance-requests': {
+        status: 201,
+        body: {
+          request: {
+            id: 'req-1',
+            code: 'REQ-000001',
+            title: 'Gas smell',
+            status: 'pending',
+            priority: 'critical',
+            description: 'Smell of gas in the hallway.',
+            propertyId: PROPERTY_ID,
+            unitId: null,
+            categoryId: null,
+            requesterMemberId: 'mem-1',
+            requesterName: 'Resident',
+            isEmergency: true,
+          },
+          related: [],
+        },
+      },
+      '/activity': { status: 200, body: { data: [], nextCursor: null } },
+    });
+
+    const user = userEvent.setup();
+    renderAt(<RequestsPage />);
+
+    await user.click(await screen.findByRole('button', { name: /new request/i }));
+    await user.type(await screen.findByLabelText(/^Title/), 'Gas smell');
+    await user.type(screen.getByLabelText(/^What is wrong/), 'Smell of gas in the hallway.');
+    await user.selectOptions(screen.getByLabelText(/^Property/), PROPERTY_ID);
+
+    // Tick the emergency box instead of choosing a category.
+    await user.click(screen.getByLabelText(/Emergency/));
+    await user.click(screen.getByRole('button', { name: 'Create' }));
+
+    // No "Choose a category" refusal, and the request reached the API.
+    await waitFor(() => {
+      expect(calls.some((call) => call.startsWith('POST /api/v1/organizations'))).toBe(true);
+    });
+    expect(screen.queryByText('Choose a category')).not.toBeInTheDocument();
+  });
+
   it('caps photos at five and refuses one above five megabytes', async () => {
     const makeFile = (name: string, bytes: number): File =>
       new File([new Uint8Array(bytes)], name, { type: 'image/png' });

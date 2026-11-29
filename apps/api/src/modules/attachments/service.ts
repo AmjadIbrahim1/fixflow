@@ -1,5 +1,4 @@
 import {
-  maintenanceRequests,
   organizationDirectory,
   requestAttachments,
   withTenant,
@@ -11,6 +10,7 @@ import { and, eq, isNull, lt } from 'drizzle-orm';
 
 import { detectImageType, MAX_IMAGE_BYTES, mimeOf } from '../../lib/image-signature.js';
 import { notFound } from '../../lib/tenant-rows.js';
+import { recordEvent, requireVisibleRequest } from '../maintenance/activity.js';
 
 import type { LocalStorageDriver, StorageDriver } from '../../lib/storage.js';
 import type { TenantScope } from '../../lib/tenant-scope.js';
@@ -177,6 +177,22 @@ export class AttachmentService {
         .returning();
 
       if (!row) throw new Error('attach: update returned no row');
+
+      /**
+       * The timeline records that evidence arrived (P5-T5).
+       *
+       * Without this, a photo appears between two comments with nothing saying
+       * when or by whom — and the timeline is what people read when a dispute
+       * turns on "the leak was reported with a picture". The file's name is kept
+       * because it is often the only description of what the photo shows; the
+       * bytes and the URL are not, because this event outlives any link.
+       */
+      await recordEvent(tx, scope, requestId, 'attachment', {
+        attachmentId: row.id,
+        originalName: row.originalName,
+        contentType: row.contentType,
+        byteSize: row.byteSize,
+      });
 
       return {
         id: row.id,
@@ -359,29 +375,5 @@ async function requireOwnPendingUpload(tx: Transaction, scope: TenantScope, uplo
   // Another member's upload answers 404, not 403: the id must not confirm that
   // somebody else's file exists.
   if (!row) throw notFound('الرفع غير موجود.');
-  return row;
-}
-
-async function requireVisibleRequest(tx: Transaction, scope: TenantScope, requestId: string) {
-  const seesEverything = scope.permissions.has('request.view_all');
-
-  const [row] = await tx
-    .select({
-      id: maintenanceRequests.id,
-      requesterMemberId: maintenanceRequests.requesterMemberId,
-    })
-    .from(maintenanceRequests)
-    .where(
-      and(
-        eq(maintenanceRequests.tenantId, scope.tenantId),
-        eq(maintenanceRequests.id, requestId),
-        isNull(maintenanceRequests.deletedAt),
-      ),
-    );
-
-  if (!row) throw notFound('الطلب غير موجود.');
-  if (!seesEverything && row.requesterMemberId !== scope.membershipId) {
-    throw notFound('الطلب غير موجود.');
-  }
   return row;
 }

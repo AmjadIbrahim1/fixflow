@@ -29,7 +29,14 @@ const schema = z.object({
   title: z.string().trim().min(1, 'requests.errors.titleRequired').max(140),
   description: z.string().trim().min(1, 'requests.errors.descriptionRequired').max(4000),
   propertyId: z.string().uuid('requests.errors.propertyRequired'),
-  categoryId: z.string().uuid('requests.errors.categoryRequired'),
+  categoryId: z.string().uuid('requests.errors.categoryRequired').or(z.literal('')),
+  /**
+   * The emergency short flow (edgeCases Q40). Not a second form: the plan's
+   * requirement is that a gas leak can be reported without first choosing a
+   * category, so this flag is what makes the category genuinely optional for the
+   * one case that matters. Staff re-triage afterwards.
+   */
+  isEmergency: z.boolean(),
 });
 
 type FormValues = z.infer<typeof schema>;
@@ -41,8 +48,8 @@ type FormValues = z.infer<typeof schema>;
  *
  *  - **The category is required**, so the priority the request inherits is decided
  *    by somebody who knew what they were choosing (R4). The emergency short flow
- *    is the one exception the plan allows (edge Q40), and it is a checkbox here
- *    rather than a second form.
+ *    is the one exception the plan allows (edge Q40): a checkbox that lifts the
+ *    requirement, because a gas leak should not wait for a taxonomy decision.
  *  - **Photos are validated before the request exists**, because rejecting the
  *    sixth image after a successful create would leave a request with no evidence
  *    and no way to add it without a second trip.
@@ -78,6 +85,7 @@ export function RequestForm({
       description: draft?.description ?? '',
       propertyId: draft?.propertyId ?? '',
       categoryId: draft?.categoryId ?? '',
+      isEmergency: (draft as { isEmergency?: string } | null)?.isEmergency === 'true',
     },
   });
 
@@ -90,6 +98,10 @@ export function RequestForm({
         description: values.description ?? '',
         propertyId: values.propertyId ?? '',
         categoryId: values.categoryId ?? '',
+        // `saveDraft` stores strings only — a contract worth keeping, since the
+        // helper is shared and "nothing but text" is what makes it safe for
+        // search terms. The flag is a string here and parsed on read.
+        isEmergency: String(values.isEmergency ?? false),
       });
     });
     return () => subscription.unsubscribe();
@@ -120,12 +132,27 @@ export function RequestForm({
   }
 
   const onSubmit = form.handleSubmit(async (values) => {
+    /**
+     * The category is required *unless* this is an emergency (edgeCases Q40).
+     *
+     * Kept out of the Zod schema on purpose: a conditional requirement expressed
+     * through `superRefine` widens the resolver's inferred type, and every read of
+     * `values` then needs an index-signature cast — which is how a form ends up
+     * passing `undefined` to the API and calling it type-safe. Setting the error on
+     * the field keeps the message where the user is looking.
+     */
+    if (!values.isEmergency && values.categoryId === '') {
+      form.setError('categoryId', { message: 'requests.errors.categoryRequired' });
+      return;
+    }
+
     try {
       const created = await mutations.createRequest.mutateAsync({
         propertyId: values.propertyId,
-        categoryId: values.categoryId,
+        ...(values.categoryId === '' ? {} : { categoryId: values.categoryId }),
         title: values.title,
         description: values.description,
+        ...(values.isEmergency ? { isEmergency: true } : {}),
       });
       const requestId = created.request.id;
 
@@ -189,11 +216,26 @@ export function RequestForm({
         )}
       </Field>
 
+      {/*
+        The emergency short flow (edgeCases Q40), placed above the category so the
+        person reporting a gas leak meets the shortcut before they meet the thing
+        it makes optional.
+      */}
+      <label className="flex items-start gap-2 rounded-md bg-[var(--color-surface-raised)] p-3 text-sm">
+        <input type="checkbox" className="mt-0.5" {...form.register('isEmergency')} />
+        <span className="flex flex-col gap-0.5">
+          <span className="font-medium">{t('requests.form.emergency')}</span>
+          <span className="text-xs text-[var(--color-ink-muted)]">
+            {t('requests.form.emergencyHint')}
+          </span>
+        </span>
+      </label>
+
       <Field
         label={t('requests.form.category')}
         hint={t('requests.form.categoryHint')}
         error={translateError(form.formState.errors.categoryId?.message, t)}
-        required
+        required={!form.watch('isEmergency')}
       >
         {(controlProps) => (
           <select

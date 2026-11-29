@@ -285,7 +285,8 @@
     },
     "detail": {
       "request": "The report",
-      "requester": "Raised by"
+      "requester": "Raised by",
+      "sla": "Service level"
     },
     "checklist": {
       "title": "Checklist",
@@ -372,6 +373,8 @@
       "property": "Property",
       "category": "Category",
       "categoryHint": "The category sets the starting priority.",
+      "emergency": "Emergency",
+      "emergencyHint": "Report it now — a category can be chosen later by the team.",
       "chooseProperty": "Choose a property",
       "chooseCategory": "Choose a category",
       "photos": "Photos (up to {{max}})",
@@ -399,6 +402,7 @@
       "status_changed": "Status changed",
       "comment": "New comment",
       "related": "Linked to another request",
+      "attachment": "Evidence attached",
       "sla_escalated": "Service level escalated",
       "work_order_created": "Work order created",
       "work_order_updated": "Work order edited",

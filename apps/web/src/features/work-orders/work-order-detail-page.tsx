@@ -13,6 +13,7 @@ import { Page } from '@/components/layout/page';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, Input } from '@/components/ui/primitives';
 import { useActiveOrganizationId, useMembership } from '@/features/auth/use-session';
+import { SlaBadge } from '@/features/sla/sla-badge';
 import { formatDateTime } from '@/lib/format';
 
 /**
@@ -138,6 +139,14 @@ export default function WorkOrderDetailPage() {
           <p className="text-xs text-[var(--color-ink-muted)]">
             {t('workOrders.detail.requester')}: {request.requesterName}
           </p>
+          {/* The promise, on the screen where the technician decides what to do
+              next — the slot P6-T5 reserved and P7 filled. */}
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-[var(--color-ink-subtle)]">
+              {t('workOrders.detail.sla')}
+            </span>
+            <SlaBadge badge={request.sla ?? null} />
+          </div>
         </CardContent>
       </Card>
 

@@ -18,6 +18,7 @@ import { MaintenanceService } from '../maintenance/service.js';
 import { MembershipService } from '../memberships/service.js';
 import { OrganizationService } from '../organizations/service.js';
 import { PropertyService } from '../properties/service.js';
+import { SlaService } from '../sla/service.js';
 
 import { WorkOrderService } from './service.js';
 
@@ -78,6 +79,7 @@ describe('work orders', () => {
           }),
         }),
         workOrders: new WorkOrderService({ db: tdb.db }),
+        sla: new SlaService({ db: tdb.db }),
         sessionCookie: new SessionCookie({
           name: 'ff_session',
           secret: 'test-session-secret-at-least-32-characters',
@@ -155,6 +157,8 @@ describe('work orders', () => {
       technician,
       otherTechnician,
       organizationId,
+      propertyId: property.body.id as string,
+      unitId: unit.body.id as string,
       requestId: created.body.request.id as string,
     };
   }
@@ -211,6 +215,56 @@ describe('work orders', () => {
     );
     expect(peek.status).toBe(404);
     expect(peek.body.error.code).toBe('NOT_FOUND');
+  });
+
+  /**
+   * P7-T5 asks for the breach indicator in "request/work-order lists", and P6-T5
+   * for an "SLA slot" on the work-order detail. Neither existed: the work-order
+   * contract had no `sla` field at all, so a technician's queue could not show
+   * which job was about to break a promise — only its own schedule, which is the
+   * plan rather than the deadline.
+   */
+  it("carries the parent request's service level on the order and on its detail", async () => {
+    const f = await tenantWithRequest();
+
+    await f.admin
+      .post(`/api/v1/organizations/${f.organizationId}/sla/policies`)
+      .send({ name: 'Standard', responseMinutes: 60, resolutionMinutes: 240 });
+
+    // A second request, filed *after* the policy exists, so it gets a clock.
+    const withClock = await f.resident
+      .post(`/api/v1/organizations/${f.organizationId}/maintenance-requests`)
+      .send({
+        propertyId: f.propertyId,
+        unitId: f.unitId,
+        title: 'Leak with a promise',
+        description: 'Same pipe, second report.',
+      });
+    expect(withClock.status).toBe(201);
+    expect(withClock.body.request.sla).not.toBeNull();
+
+    const order = await f.admin
+      .post(
+        `/api/v1/organizations/${f.organizationId}/maintenance-requests/${withClock.body.request.id}/work-orders`,
+      )
+      .send({ title: 'Fix it' });
+    expect(order.status).toBe(201);
+
+    const list = await f.admin.get(
+      `/api/v1/organizations/${f.organizationId}/work-orders?mine=false`,
+    );
+    const row = (list.body.data as Array<{ id: string; sla?: { state: string } | null }>).find(
+      (candidate) => candidate.id === order.body.workOrder.id,
+    );
+    expect(row).toBeDefined();
+    // One query for the page, and the value is the request's, not invented here.
+    expect(row?.sla?.state).toBe(withClock.body.request.sla.state);
+
+    const detail = await f.admin.get(
+      `/api/v1/organizations/${f.organizationId}/work-orders/${order.body.workOrder.id}`,
+    );
+    expect(detail.status).toBe(200);
+    expect(detail.body.request.sla?.state).toBe(withClock.body.request.sla.state);
   });
 
   it('refuses a stale edit with the version to retry from', async () => {

@@ -352,6 +352,146 @@ describe('maintenance requests', () => {
     expect(adminCreate.status).toBe(201);
   });
 
+  /**
+   * Edge Q31, the test P4-T1 deferred to P5 because the table it needed did not
+   * exist yet (P4-T1 "As built": *"the plan's fourth test ... needs
+   * `maintenance_requests` (P5) and lands there"*). Never collected until now.
+   *
+   * The rule: deleting a property soft-deletes **only the property**. Its requests
+   * keep their `propertyId` and stay readable, because a request is a record of
+   * something that happened — a resident who reported a leak last month should
+   * still be able to open it after the lease ends. A cascading delete would erase
+   * history that an audit or a dispute depends on.
+   */
+  it('soft-deletes only the property, leaving its open requests readable', async () => {
+    const f = await tenantWithUnit();
+
+    const created = await f.resident
+      .post(`/api/v1/organizations/${f.organizationId}/maintenance-requests`)
+      .send(createRequestBody(f));
+    expect(created.status).toBe(201);
+    const requestId = created.body.request.id as string;
+
+    const removed = await f.admin.delete(
+      `/api/v1/organizations/${f.organizationId}/properties/${f.propertyId}`,
+    );
+    expect(removed.status).toBe(204);
+
+    // The property is gone from the live list...
+    const properties = await f.admin.get(`/api/v1/organizations/${f.organizationId}/properties`);
+    expect(properties.body.data).toHaveLength(0);
+
+    // ...but the request still opens, still names the property, keeps its status.
+    const still = await f.admin.get(
+      `/api/v1/organizations/${f.organizationId}/maintenance-requests/${requestId}`,
+    );
+    expect(still.status).toBe(200);
+    expect(still.body.request.propertyId).toBe(f.propertyId);
+    expect(still.body.request.status).toBe(created.body.request.status);
+
+    // And the requester can still read what they filed.
+    const own = await f.resident.get(
+      `/api/v1/organizations/${f.organizationId}/maintenance-requests/${requestId}`,
+    );
+    expect(own.status).toBe(200);
+
+    // The request row itself is untouched: the soft delete reached one table only.
+    const [row] = await tdb.db
+      .select({ deletedAt: maintenanceRequests.deletedAt })
+      .from(maintenanceRequests)
+      .where(eq(maintenanceRequests.id, requestId));
+    expect(row?.deletedAt).toBeNull();
+  });
+
+  /**
+   * Edge Q33: a manager opens a request on a unit **nobody lives in**.
+   *
+   * The permission is `request.create_on_behalf`. Without naming a requester the
+   * manager would become the requester of their own complaint — it would appear
+   * under their "my requests" and credit them for reporting a leak they were sent
+   * to inspect. `source` records that a colleague filed it, so the two facts
+   * (who it is for, who wrote it) are both recoverable.
+   */
+  it('files on behalf of another member when the caller may, and marks the source', async () => {
+    const f = await tenantWithUnit();
+
+    const created = await f.admin
+      .post(`/api/v1/organizations/${f.organizationId}/maintenance-requests`)
+      .send(
+        createRequestBody(f, {
+          title: 'Leak in an empty flat',
+          requesterMemberId: f.residentMembershipId,
+        }),
+      );
+
+    expect(created.status).toBe(201);
+    expect(created.body.request.requesterMemberId).toBe(f.residentMembershipId);
+    expect(created.body.request.source).toBe('staff');
+
+    // It is the *resident's* request now: it appears in their list, not the admin's
+    // "mine" filter.
+    const residentMine = await f.resident.get(
+      `/api/v1/organizations/${f.organizationId}/maintenance-requests?mine=true`,
+    );
+    expect(residentMine.body.data).toHaveLength(1);
+
+    const adminMine = await f.admin.get(
+      `/api/v1/organizations/${f.organizationId}/maintenance-requests?mine=true`,
+    );
+    expect(adminMine.body.data).toHaveLength(0);
+  });
+
+  it('refuses an on-behalf request from a caller without the permission', async () => {
+    const f = await tenantWithUnit();
+
+    // A second resident, so the first can try to file on *somebody else's* behalf.
+    const { membershipId: secondResidentId } = await flow.addResident(
+      f.admin,
+      f.organizationId,
+      'requests-resident-b@example.test',
+    );
+
+    // The resident has `request.create` but not `request.create_on_behalf`. A
+    // silently ignored field would ship a control that looks like it works.
+    const refused = await f.resident
+      .post(`/api/v1/organizations/${f.organizationId}/maintenance-requests`)
+      .send(createRequestBody(f, { requesterMemberId: secondResidentId }));
+
+    expect(refused.status).toBe(403);
+    expect(refused.body.error.code).toBe('FORBIDDEN');
+    expect(refused.body.error.details[0].path).toBe('requesterMemberId');
+
+    // Filing for themselves is still fine: the permission guards naming somebody
+    // else, not the act of creating.
+    const own = await f.resident
+      .post(`/api/v1/organizations/${f.organizationId}/maintenance-requests`)
+      .send(createRequestBody(f));
+    expect(own.status).toBe(201);
+    expect(own.body.request.source).toBe('web');
+  });
+
+  it('answers 404 when the named requester belongs to another tenant', async () => {
+    const f = await tenantWithUnit();
+
+    // A second tenant with its own resident.
+    const otherAdmin = await flow.signIn('other-admin@example.test');
+    const otherOrg = await flow.createTenant(otherAdmin, 'req-other');
+    const { membershipId: foreignMembershipId } = await flow.addResident(
+      otherAdmin,
+      otherOrg,
+      'other-resident@example.test',
+    );
+
+    // 404, not 400: answering "that id exists but not here" would turn this route
+    // into a way to enumerate other tenants' members.
+    const refused = await f.admin
+      .post(`/api/v1/organizations/${f.organizationId}/maintenance-requests`)
+      .send(createRequestBody(f, { requesterMemberId: foreignMembershipId }));
+
+    expect(refused.status).toBe(404);
+    expect(refused.body.error.code).toBe('NOT_FOUND');
+  });
+
   it('answers 404 for a request in another tenant', async () => {
     const f = await tenantWithUnit();
     const created = await f.resident

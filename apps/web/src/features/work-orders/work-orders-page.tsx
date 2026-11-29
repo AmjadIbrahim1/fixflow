@@ -15,6 +15,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/primitives';
 import { useActiveOrganizationId } from '@/features/auth/use-session';
+import { SlaBadge } from '@/features/sla/sla-badge';
 import { formatDateTime, formatDeadline } from '@/lib/format';
 
 const GROUP_ORDER: WorkOrderGroupKey[] = ['overdue', 'inProgress', 'scheduled', 'done'];
@@ -147,6 +148,13 @@ function WorkOrderCard({ order, language }: { order: WorkOrderSummary; language:
                 total: order.taskCount,
               })}
             </span>
+            {/*
+              The request's promise, not the work order's schedule. A technician
+              deciding what to do next needs to know which job is about to break a
+              deadline — `scheduledAt` below is the plan, which can be later than
+              the promise and is therefore the wrong number to sort by.
+            */}
+            <SlaBadge badge={order.sla ?? null} compact />
           </span>
         </div>
 

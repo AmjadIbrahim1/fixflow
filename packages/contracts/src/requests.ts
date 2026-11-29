@@ -130,6 +130,21 @@ export const createRequestRequestSchema = z
      * priority the manager can adjust — the category may be set later by staff.
      */
     isEmergency: z.boolean().optional(),
+    /**
+     * File on somebody else's behalf (edgeCases Q33).
+     *
+     * The case is a manager opening a request on a unit **nobody lives in** — a
+     * vacant flat a site visit found a leak in. Without this the manager becomes
+     * the requester of their own complaint, which then appears in their "my
+     * requests" and credits them for reporting it.
+     *
+     * Requiring `request.create_on_behalf` is enforced in the service, not here:
+     * the schema is shared with the browser, which must not be the thing deciding
+     * an authorisation question. A caller without the permission sending this
+     * field is refused rather than silently ignored — an ignored field is how a
+     * UI ships a control that appears to work.
+     */
+    requesterMemberId: z.string().uuid().optional(),
   })
   .strict();
 

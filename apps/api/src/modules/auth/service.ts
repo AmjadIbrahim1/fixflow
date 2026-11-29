@@ -541,7 +541,7 @@ export class AuthService {
       throw new AppError('NOT_FOUND', 404, 'لست عضوًا في أي مؤسسة بعد.');
     }
 
-    if (active.tenantId !== input.tenantId) {
+    if (active.tenantId !== input.organizationId) {
       throw new AppError(
         'SINGLE_MEMBERSHIP',
         409,

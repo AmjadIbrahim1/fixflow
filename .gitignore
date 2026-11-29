@@ -34,6 +34,9 @@ blob-report/
 
 # generated
 packages/contracts/src/generated/
+# The served document is rebuilt by `pnpm generate:api`. Committing it would make
+# every route change a two-file diff and invite hand-editing the artefact.
+apps/api/openapi.json
 
 # local infra
 infrastructure/compose/data/

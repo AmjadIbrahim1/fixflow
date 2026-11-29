@@ -1,18 +1,17 @@
 import {
   activityEvents,
-  maintenanceRequests,
   organizationMembers,
   requestComments,
   users,
   withTenant,
   type Database,
-  type Transaction,
 } from '@fixflow/db';
-import { AppError, type PermissionKey } from '@fixflow/shared';
+import { AppError } from '@fixflow/shared';
 import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 
 import { DEFAULT_PAGE_SIZE, decodeCursor, paginate } from '../../lib/cursor.js';
-import { notFound } from '../../lib/tenant-rows.js';
+
+import { isStaff, requireVisibleRequest } from './activity.js';
 
 import type { TenantScope } from '../../lib/tenant-scope.js';
 import type {
@@ -163,31 +162,4 @@ export class CommentService {
       };
     });
   }
-}
-
-/** Whether this caller is staff — the test for seeing internal notes. */
-export function isStaff(permissions: ReadonlySet<PermissionKey>): boolean {
-  return permissions.has('request.view_all') || permissions.has('workorder.update_status');
-}
-
-async function requireVisibleRequest(tx: Transaction, scope: TenantScope, requestId: string) {
-  const [row] = await tx
-    .select({
-      id: maintenanceRequests.id,
-      requesterMemberId: maintenanceRequests.requesterMemberId,
-    })
-    .from(maintenanceRequests)
-    .where(
-      and(
-        eq(maintenanceRequests.tenantId, scope.tenantId),
-        eq(maintenanceRequests.id, requestId),
-        isNull(maintenanceRequests.deletedAt),
-      ),
-    );
-
-  if (!row) throw notFound('الطلب غير موجود.');
-  if (!isStaff(scope.permissions) && row.requesterMemberId !== scope.membershipId) {
-    throw notFound('الطلب غير موجود.');
-  }
-  return row;
 }

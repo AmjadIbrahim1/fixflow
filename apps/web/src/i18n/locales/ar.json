@@ -285,7 +285,8 @@
     },
     "detail": {
       "request": "الطلب",
-      "requester": "مقدّم الطلب"
+      "requester": "مقدّم الطلب",
+      "sla": "مستوى الخدمة"
     },
     "checklist": {
       "title": "قائمة الخطوات",
@@ -372,6 +373,8 @@
       "property": "العقار",
       "category": "التصنيف",
       "categoryHint": "التصنيف يحدد الأولوية المبدئية للطلب.",
+      "emergency": "حالة طارئة",
+      "emergencyHint": "أبلغ الآن — يمكن للفريق اختيار التصنيف لاحقًا.",
       "chooseProperty": "اختر العقار",
       "chooseCategory": "اختر التصنيف",
       "photos": "صور (حتى {{max}})",
@@ -399,6 +402,7 @@
       "status_changed": "تغيّرت الحالة",
       "comment": "تعليق جديد",
       "related": "رُبط بطلب آخر",
+      "attachment": "أُرفق دليل",
       "sla_escalated": "تم تصعيد مستوى الخدمة",
       "work_order_created": "أُنشئ أمر العمل",
       "work_order_updated": "تم تعديل أمر العمل",

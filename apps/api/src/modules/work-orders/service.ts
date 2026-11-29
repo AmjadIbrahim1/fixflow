@@ -28,7 +28,8 @@ import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 
 import { DEFAULT_PAGE_SIZE, decodeCursor, paginate } from '../../lib/cursor.js';
 import { notFound } from '../../lib/tenant-rows.js';
-import { applyRequestStatus } from '../sla/service.js';
+import { recordEvent } from '../maintenance/activity.js';
+import { applyRequestStatus, badgeFor, badgesFor } from '../sla/service.js';
 
 import { pickAutoAssignee, type AutoAssignCandidate } from './auto-assign.js';
 
@@ -259,8 +260,8 @@ export class WorkOrderService {
       );
     }
 
-    const rows = await withTenant(this.db, scope.tenantId, (tx) =>
-      tx
+    return withTenant(this.db, scope.tenantId, async (tx) => {
+      const rows = await tx
         .select(orderSelection)
         .from(workOrders)
         .innerJoin(
@@ -272,10 +273,29 @@ export class WorkOrderService {
         )
         .where(and(eq(workOrders.tenantId, scope.tenantId), ...filters))
         .orderBy(desc(workOrders.createdAt), desc(workOrders.id))
-        .limit(limit + 1),
-    );
+        .limit(limit + 1);
 
-    return paginate(rows, limit, mapOrder);
+      /**
+       * The parent request's service level, resolved for the whole page at once.
+       *
+       * A technician's list is prioritised by urgency, and the honest urgency is the
+       * request's promise — a job scheduled for tomorrow whose request is already
+       * late should not look calm. `badgesFor` is keyed on request ids, so this is
+       * one query per page, not one per card.
+       *
+       * Slice to the page first: `paginate` reads the extra row only to decide
+       * whether another page exists.
+       */
+      const page = rows.slice(0, limit);
+      const badges = await badgesFor(
+        tx,
+        scope.tenantId,
+        page.map((row) => row.requestId),
+        new Date(),
+      );
+
+      return paginate(rows, limit, (row) => mapOrder(row, badges.get(row.requestId) ?? null));
+    });
   }
 
   /** The caller's own queue — the screen a technician opens first. */
@@ -741,6 +761,11 @@ async function loadDetail(
 
   if (!request) throw notFound('الطلب غير موجود.');
 
+  // The detail is where the technician decides whether to start now or stop and
+  // ask, so the promise belongs here too (P6-T5's "SLA slot", P7-T5's badge). One
+  // request, so the singular read rather than the page-batched one.
+  const sla = await badgeFor(tx, scope.tenantId, row.requestId, new Date());
+
   const assignmentRows = await tx
     .select({
       id: workOrderAssignments.id,
@@ -844,6 +869,7 @@ async function loadDetail(
       propertyId: request.propertyId,
       unitId: request.unitId,
       requesterName: request.requesterName,
+      sla,
     },
   };
 }
@@ -1175,23 +1201,7 @@ async function syncRequestStatus(
   await applyRequestStatus(tx, scope.tenantId, requestId, derived, now);
 }
 
-async function recordEvent(
-  tx: Transaction,
-  scope: TenantScope,
-  requestId: string,
-  type: string,
-  data: Record<string, unknown>,
-): Promise<void> {
-  await tx.insert(activityEvents).values({
-    tenantId: scope.tenantId,
-    requestId,
-    type,
-    actorMemberId: scope.membershipId,
-    data,
-  });
-}
-
-function mapOrder(row: OrderRow): WorkOrderSummary {
+function mapOrder(row: OrderRow, sla?: WorkOrderSummary['sla']): WorkOrderSummary {
   return {
     id: row.id,
     requestId: row.requestId,
@@ -1209,5 +1219,9 @@ function mapOrder(row: OrderRow): WorkOrderSummary {
     tasksDone: row.tasksDone,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
+    // Omitted, not `null`, when no badge was fetched: `null` means "this tenant has
+    // no policy", and the only caller that does not fetch is the detail's nested
+    // orders — where claiming "no policy" would be a guess.
+    ...(sla !== undefined ? { sla } : {}),
   };
 }

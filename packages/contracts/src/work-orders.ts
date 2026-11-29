@@ -1,6 +1,8 @@
 import { REQUEST_PRIORITIES, REQUEST_STATUSES, WORK_ORDER_STATUSES } from '@fixflow/shared';
 import { z } from 'zod';
 
+import { requestSlaBadgeSchema } from './requests.js';
+
 /**
  * Work orders over HTTP (P6-T3).
  *
@@ -76,6 +78,19 @@ export const workOrderSummarySchema = z.object({
   assignmentCount: z.number().int(),
   taskCount: z.number().int(),
   tasksDone: z.number().int(),
+  /**
+   * The *request's* service level, not the work order's scheduled date.
+   *
+   * A technician looking at their list needs to know which job is about to blow a
+   * promise, and that promise belongs to the request — a work order's own
+   * `scheduled_at` is the plan, not the deadline (P7-T5 asks for the badge in
+   * "request/work-order lists").
+   *
+   * Three states, the same as the request list: present = tracked, `null` = this
+   * tenant has no policy covering it, absent = the caller did not ask for badges
+   * (the detail's related work orders) rather than "there is none".
+   */
+  sla: requestSlaBadgeSchema.nullable().optional(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
 });
@@ -97,6 +112,12 @@ export const workOrderRequestContextSchema = z.object({
   propertyId: z.string().uuid(),
   unitId: z.string().uuid().nullable(),
   requesterName: z.string(),
+  /**
+   * The promise this job is fulfilling, on the detail screen where the technician
+   * spends their time. Same three states as the list: present, `null` (no policy),
+   * absent (not resolved).
+   */
+  sla: requestSlaBadgeSchema.nullable().optional(),
 });
 
 export const workOrderDetailResponseSchema = z.object({
