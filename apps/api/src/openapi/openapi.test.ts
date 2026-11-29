@@ -203,6 +203,36 @@ describe('OpenAPI document', () => {
     ['/api/v1/organizations/{organizationId}/sla/overdue', 'get'],
   ];
 
+  const notificationOperations: [string, 'get' | 'post' | 'patch' | 'delete'][] = [
+    ['/api/v1/organizations/{organizationId}/me/notifications', 'get'],
+    ['/api/v1/organizations/{organizationId}/me/notifications/unread-count', 'get'],
+    ['/api/v1/organizations/{organizationId}/me/notifications/read-all', 'post'],
+    ['/api/v1/organizations/{organizationId}/me/notifications/{notificationId}/read', 'post'],
+    ['/api/v1/organizations/{organizationId}/me/notification-preferences', 'get'],
+    ['/api/v1/organizations/{organizationId}/me/notification-preferences', 'patch'],
+  ];
+
+  it('documents every notification route under the Notifications tag', () => {
+    for (const [path, method] of notificationOperations) {
+      const operation = document.paths?.[path]?.[method];
+      expect(
+        operation,
+        `${method.toUpperCase()} ${path} is missing from the document`,
+      ).toBeDefined();
+      expect(operation?.tags).toContain('Notifications');
+    }
+  });
+
+  it('marks every notification route as cookie-authenticated', () => {
+    // These routes read the caller's own data; one that documented no session
+    // scheme would look callable anonymously in Swagger UI.
+    for (const [path, method] of notificationOperations) {
+      expect(document.paths?.[path]?.[method]?.security, `${method} ${path}`).toEqual([
+        { sessionCookie: [] },
+      ]);
+    }
+  });
+
   it('documents every property route under the Properties tag', () => {
     for (const [path, method] of propertyOperations) {
       const operation = document.paths?.[path]?.[method];
@@ -291,6 +321,7 @@ describe('OpenAPI document', () => {
       ...attachmentOperations.map(([path]) => path),
       ...workOrderOperations.map(([path]) => path),
       ...slaOperations.map(([path]) => path),
+      ...notificationOperations.map(([path]) => path),
     ]);
 
     expect(documented.filter((path) => !implemented.has(path))).toEqual([]);

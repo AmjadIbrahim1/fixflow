@@ -19,6 +19,8 @@ import { CommentService } from './modules/maintenance/comments.js';
 import { MaintenanceService } from './modules/maintenance/service.js';
 import { MembershipService } from './modules/memberships/service.js';
 import { createQueuedEmailQueue } from './modules/notifications/email/queued-email-queue.js';
+import { createNotificationScheduler } from './modules/notifications/producer.js';
+import { NotificationService } from './modules/notifications/service.js';
 import { OrganizationService } from './modules/organizations/service.js';
 import { PropertyService } from './modules/properties/service.js';
 import { SlaService } from './modules/sla/service.js';
@@ -95,6 +97,12 @@ function buildInfrastructure(
     logger.error({ err: error }, 'queue redis connection error');
   });
   const jobQueue = createJobQueue(queueConnection);
+  const notificationScheduler = createNotificationScheduler({
+    queue: jobQueue,
+    windowMs: env.NOTIFICATION_BATCH_WINDOW_MS,
+    // Sandbox mode accepts the call and queues nothing (edge Q100).
+    disabled: env.DEMO_MODE,
+  });
   const emailQueue = createQueuedEmailQueue({
     queue: jobQueue,
     // Sandbox mode accepts the call and sends nothing (edgeCases Q100).
@@ -147,8 +155,11 @@ function buildInfrastructure(
         }),
       }),
       categories: new CategoryService({ db }),
-      workOrders: new WorkOrderService({ db }),
+      workOrders: new WorkOrderService({ db, notifications: notificationScheduler }),
       sla: new SlaService({ db }),
+      // The inbox has no scheduler here yet: the producer that batches email is
+      // wired with the mutation sites in the next step.
+      notifications: new NotificationService({ db }),
       comments: new CommentService({ db }),
       activity: new ActivityService({ db }),
       maintenance: new MaintenanceService({
@@ -158,6 +169,9 @@ function buildInfrastructure(
           limit: REQUEST_CREATE_LIMIT,
           windowMs: REQUEST_CREATE_WINDOW_MS,
         }),
+        // The email half of a notification is debounced; the in-app row was
+        // already written inside the mutation's transaction.
+        notifications: notificationScheduler,
       }),
       auth: new AuthService({
         db,

@@ -14,6 +14,7 @@ import {
   createMembershipsRouter,
   createOrganizationMembersRouter,
 } from '../modules/memberships/routes.js';
+import { createNotificationRouter } from '../modules/notifications/routes.js';
 import { createOrganizationsRouter } from '../modules/organizations/routes.js';
 import { createPropertiesRouter } from '../modules/properties/routes.js';
 import { createSlaRouter } from '../modules/sla/routes.js';
@@ -28,6 +29,7 @@ import type { ActivityService } from '../modules/maintenance/activity.js';
 import type { CommentService } from '../modules/maintenance/comments.js';
 import type { MaintenanceService } from '../modules/maintenance/service.js';
 import type { MembershipService } from '../modules/memberships/service.js';
+import type { NotificationService } from '../modules/notifications/service.js';
 import type { OrganizationService } from '../modules/organizations/service.js';
 import type { PropertyService } from '../modules/properties/service.js';
 import type { SlaService } from '../modules/sla/service.js';
@@ -58,6 +60,7 @@ export interface ApiDependencies {
   activity?: ActivityService;
   workOrders?: WorkOrderService;
   sla?: SlaService;
+  notifications?: NotificationService;
   /** Required alongside the modules: their routes set and clear the session cookie. */
   sessionCookie?: SessionCookie;
 }
@@ -106,6 +109,7 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
     activity,
     workOrders,
     sla,
+    notifications,
     sessionCookie,
   } = dependencies;
 
@@ -209,6 +213,13 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
     router.use(
       '/organizations/:organizationId',
       createWorkOrderRouter(workOrders, { cookie: sessionCookie, members: memberships }),
+    );
+  }
+
+  if (notifications !== undefined && memberships !== undefined && sessionCookie !== undefined) {
+    router.use(
+      '/organizations/:organizationId',
+      createNotificationRouter(notifications, { cookie: sessionCookie, members: memberships }),
     );
   }
 

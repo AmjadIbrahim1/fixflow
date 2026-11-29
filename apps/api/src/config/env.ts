@@ -83,6 +83,14 @@ const envSchema = z.object({
    * per attempt and never meet the limit. Behind a real proxy, set the hop count.
    */
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
+  /**
+   * How long the email side of a notification waits (edge Q76).
+   *
+   * In-app rows are immediate; the email is batched so five changes in a minute do
+   * not become five messages. Configurable because "how long is a burst" is an
+   * operations answer, and a test needs a window it can wait for.
+   */
+  NOTIFICATION_BATCH_WINDOW_MS: z.coerce.number().int().min(1_000).max(3_600_000).default(300_000),
   CORS_ORIGINS: z
     .string()
     .default('')

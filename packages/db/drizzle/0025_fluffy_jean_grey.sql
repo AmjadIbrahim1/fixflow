@@ -1,0 +1,2 @@
+ALTER TABLE "notifications" ADD COLUMN "request_id" uuid;--> statement-breakpoint
+CREATE INDEX "notifications_request_pending_idx" ON "notifications" USING btree ("tenant_id","request_id") WHERE "notifications"."emailed_at" is null;

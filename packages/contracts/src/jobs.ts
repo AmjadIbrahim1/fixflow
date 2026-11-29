@@ -116,13 +116,22 @@ export const jobPayloads = {
   }),
 
   /** An in-app notification for one user. */
+  /**
+   * One batched notification email (P8-T3).
+   *
+   * Deliberately scoped to a request rather than to a single message: the email
+   * side is debounced (edge Q76), so the job that runs after the window asks "what
+   * is still unsent for this request?" and answers it from the database. The in-app
+   * rows were already written by the transaction that caused them; this payload
+   * carries nothing about them, which is why it cannot drift from them.
+   *
+   * The shape replaced an earlier per-message payload (`userId`/`title`/`body`)
+   * that no consumer ever read. A payload describing a message that is not the one
+   * sent is worse than no payload.
+   */
   notifications: z.object({
     tenantId,
-    userId: z.string().uuid(),
-    title: z.string().min(1).max(200),
-    body: z.string().max(2_000),
-    /** Where clicking it should land, if anywhere. */
-    href: z.string().max(500).optional(),
+    requestId: z.string().uuid(),
   }),
 
   /** One payment clock pass, scoped to the tenant whose clock is due. */

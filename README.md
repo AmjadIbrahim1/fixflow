@@ -29,9 +29,10 @@ Built and tested today:
 | **Technician**     | A “my work” queue grouped by what needs attention, start / waiting-for-parts / complete, a checklist with who ticked it and when, work logs in minutes, photo evidence, and the request status derived from its orders                                                                                                     |
 | **Board**          | Table/board switch on the request queue, pointer and keyboard drag between statuses, and an optimistic move that rolls back when the server refuses it                                                                                                                                                                     |
 | **Queue & email**  | BullMQ queues with an idempotent database claim committed in the same transaction as the work, a dead-letter queue, per-queue retry/backoff, SIGTERM drain, and a worker that renders bilingual (AR/EN) HTML + text email and delivers it through SMTP (Mailpit) or Resend, flagging hard bounces so nothing is sent again |
+| **Notifications**  | An inbox per member and a preference matrix per person: rows are written inside the mutation transaction (immediate), the email is batched per request after a configurable window, duplicates are impossible through a unique dedupe key, and turning off one channel leaves the other untouched                          |
 | **API**            | REST under `/api/v1`, Zod-validated, OpenAPI 3.1 + Swagger UI generated from the same contracts                                                                                                                                                                                                                            |
 
-Not built yet, and not pretended otherwise: in-app notifications, realtime (Socket.IO), the dashboard
+Not built yet, and not pretended otherwise: the notification bell and preferences screen (the API behind them ships in P8-T3), realtime (Socket.IO), the dashboard
 and reports, CSV/PDF exports, vendors, preventive maintenance, billing, the admin screens for roles
 and members, and Playwright end-to-end tests. The plan for each is in `../Plan.md`, phase by phase.
 
@@ -117,7 +118,7 @@ Every one of these runs in CI and passes on `master`:
 ```bash
 pnpm -r typecheck      # seven packages
 pnpm -r lint           # eslint, zero warnings allowed
-pnpm -r test           # 860 tests: 92 shared · 148 db · 34 worker · 393 api · 188 web · 5 contracts
+pnpm -r test           # 902 tests: 92 shared · 161 db · 42 worker · 414 api · 188 web · 5 contracts
 pnpm -r build          # contracts, db, shared, api, worker, vite build
 pnpm format:check
 ```

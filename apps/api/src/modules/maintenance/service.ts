@@ -25,6 +25,7 @@ import { and, asc, desc, eq, gte, ilike, isNull, lte, or, sql } from 'drizzle-or
 
 import { DEFAULT_PAGE_SIZE, decodeCursor, paginate } from '../../lib/cursor.js';
 import { notFound } from '../../lib/tenant-rows.js';
+import { notify } from '../notifications/producer.js';
 import {
   applyRequestStatus,
   badgeFor,
@@ -37,6 +38,7 @@ import { isStaff, recordEvent } from './activity.js';
 
 import type { RateLimiter } from '../../lib/rate-limiter.js';
 import type { TenantScope } from '../../lib/tenant-scope.js';
+import type { NotificationScheduler } from '../notifications/producer.js';
 import type {
   CancelRequestRequest,
   CreateRequestRequest,
@@ -136,15 +138,25 @@ export interface MaintenanceServiceOptions {
   db: Database;
   /** Per-member ceiling on request creation (edgeCases Q39). */
   createLimiter?: RateLimiter;
+  /**
+   * Queues the batched notification email (P8-T3).
+   *
+   * Optional so a service built for a unit test does not need a queue: without it
+   * the in-app rows are still written inside the transaction, which is the part
+   * that must never be skipped.
+   */
+  notifications?: NotificationScheduler;
 }
 
 export class MaintenanceService {
   private readonly db: Database;
   private readonly createLimiter: RateLimiter | undefined;
+  private readonly notifications: NotificationScheduler | undefined;
 
   constructor(options: MaintenanceServiceOptions) {
     this.db = options.db;
     this.createLimiter = options.createLimiter;
+    this.notifications = options.notifications;
   }
 
   async create(scope: TenantScope, input: CreateRequestRequest): Promise<RequestDetailResponse> {
@@ -425,7 +437,12 @@ export class MaintenanceService {
     requestId: string,
     input: UpdateRequestStatusRequest,
   ): Promise<RequestDetailResponse> {
-    return withTenant(this.db, scope.tenantId, async (tx) => {
+    // Tracked outside the transaction because the email is scheduled *after* the
+    // commit: a queued job for a transaction that rolled back would fetch nothing,
+    // but a job for a request that was never saved is still a lie in the queue.
+    let notified = false;
+
+    const result = await withTenant(this.db, scope.tenantId, async (tx) => {
       const existing = await loadVisibleRequest(tx, scope, requestId);
 
       if (existing.status === 'closed') {
@@ -487,6 +504,18 @@ export class MaintenanceService {
         ...(input.reason !== undefined ? { reason: input.reason } : {}),
       });
 
+      // In-app, inside the transaction: a status change the requester cannot see
+      // is a request they have to poll for. The requester is told, and never told
+      // about their own action.
+      notified = await notifyStatusChange(
+        tx,
+        scope,
+        existing,
+        requestId,
+        input.status,
+        existing.version + 1,
+      );
+
       // The clock follows the status: In Progress answers, a pausing status stops
       // it, Resolved/Closed freezes it, Rejected/Cancelled leaves it open for the
       // scanner to stop counting. `now` is passed rather than re-read inside so the
@@ -495,6 +524,10 @@ export class MaintenanceService {
 
       return loadDetail(tx, scope, requestId);
     });
+
+    if (notified) await this.notifications?.schedule(scope.tenantId, requestId);
+
+    return result;
   }
 
   /**
@@ -892,6 +925,35 @@ function mapRequest(row: RequestRow, sla?: RequestSlaBadge | null): RequestSumma
 /** Whether this caller may see the whole tenant's queue. */
 function canSeeEverything(permissions: ReadonlySet<PermissionKey>): boolean {
   return permissions.has('request.view_all');
+}
+
+/**
+ * Tells the requester that their request moved.
+ *
+ * Returns `false` when there is nobody to tell — the requester is the actor — or
+ * when the same move was already recorded (a retried mutation). The caller uses it
+ * to decide whether to schedule the batched email, so a duplicate event cannot
+ * produce a second message.
+ */
+async function notifyStatusChange(
+  tx: Transaction,
+  scope: TenantScope,
+  existing: { requesterMemberId: string },
+  requestId: string,
+  status: string,
+  version: number,
+): Promise<boolean> {
+  if (existing.requesterMemberId === scope.membershipId) return false;
+
+  return notify(tx, {
+    tenantId: scope.tenantId,
+    recipientMemberId: existing.requesterMemberId,
+    type: 'request_status_changed',
+    requestId,
+    payload: { requestId, status },
+    entityId: requestId,
+    version,
+  });
 }
 
 /**

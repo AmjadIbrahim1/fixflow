@@ -28,6 +28,7 @@ export const EMAIL_TEMPLATES = [
   'work-order-status-changed',
   'sla-alert',
   'export-ready',
+  'notification-digest',
 ] as const;
 
 export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
@@ -230,6 +231,30 @@ const COPY: Record<EmailTemplate, Record<Locale, Copy>> = {
         'The link is short-lived and tied to your account. Request a new export if it expires.',
     },
   },
+  /**
+   * The batched notification email (P8-T3, edge Q76).
+   *
+   * One message per recipient per window, not one per event: `detail` names the
+   * request and how many updates arrived. Five separate emails for five status
+   * changes is how an operations tool teaches people to filter its mail into a
+   * folder nobody opens.
+   */
+  'notification-digest': {
+    ar: {
+      subject: 'تحديثات جديدة على طلب تتابعه في FixFlow',
+      intro: 'تراكمت تحديثات على طلب تتابعه. افتح FixFlow لمراجعتها.',
+      action: 'عرض الطلب',
+      footer:
+        'وصلتك هذه الرسالة مجمَّعة لأن التحديثات كثيرة. يمكنك إيقاف رسائل البريد لكل نوع من الإشعارات من الإعدادات.',
+    },
+    en: {
+      subject: 'New updates on a request you follow in FixFlow',
+      intro: 'Updates have accumulated on a request you follow. Open FixFlow to review them.',
+      action: 'View the request',
+      footer:
+        'This message is batched because several updates arrived at once. You can turn off email for any notification type in settings.',
+    },
+  },
 };
 
 /** Which variable in `data` holds the call-to-action URL for each template. */
@@ -246,6 +271,7 @@ const LINK_KEYS: Record<EmailTemplate, string> = {
   'work-order-status-changed': 'actionUrl',
   'sla-alert': 'actionUrl',
   'export-ready': 'actionUrl',
+  'notification-digest': 'actionUrl',
 };
 
 /**

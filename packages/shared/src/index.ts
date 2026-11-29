@@ -37,6 +37,14 @@ export type {
 export { WORK_ORDER_STATUSES, aggregateRequestStatus } from './work-order-aggregation.js';
 export type { WorkOrderStatus, WorkOrderStatusRow } from './work-order-aggregation.js';
 export {
+  NOTIFICATION_CHANNELS,
+  NOTIFICATION_TYPES,
+  isNotificationChannel,
+  isNotificationType,
+  notificationDedupeKey,
+} from './notifications.js';
+export type { NotificationChannel, NotificationType } from './notifications.js';
+export {
   AT_RISK_THRESHOLD,
   completeClock,
   computeDeadlines,

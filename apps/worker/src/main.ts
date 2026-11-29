@@ -10,7 +10,8 @@ import { createLogger } from './logger.js';
 import { createMailDriver } from './mail/index.js';
 import { cleanupProcessor } from './processors/cleanup.js';
 import { createEmailProcessor } from './processors/email.js';
-import { DEAD_LETTER_QUEUE, QUEUE_NAMES } from './queues.js';
+import { createNotificationDigestProcessor } from './processors/notifications.js';
+import { DEAD_LETTER_QUEUE, QUEUE_NAMES, jobOptions } from './queues.js';
 import { createErrorReporter } from './reporter.js';
 import { createWorkerRuntime } from './runtime.js';
 import { startScanLoop } from './scan-loop.js';
@@ -76,6 +77,14 @@ const envSchema = z.object({
   SMTP_USER: optionalString,
   SMTP_PASSWORD: optionalString,
   RESEND_API_KEY: optionalString,
+
+  /**
+   * The public web origin, for the links inside an outgoing email.
+   *
+   * The worker composes notification digests, and a digest without a working link
+   * is a dead end. Same variable name the API uses, so one `.env` configures both.
+   */
+  WEB_PUBLIC_URL: z.string().url().default('http://127.0.0.1:5173'),
 
   /** Sandbox mode accepts jobs and sends nothing (edgeCases Q100). */
   DEMO_MODE: z
@@ -193,6 +202,48 @@ async function main(): Promise<void> {
    */
   const processors = [cleanupProcessor, createEmailProcessor({ mailer, log })];
 
+  /**
+   * The digest producer, inside the worker.
+   *
+   * A digest is one message per recipient per window, so the processor hands a
+   * finished message to the `email` queue rather than sending it itself: delivery,
+   * rendering and bounce handling already live there, and a second sender would be
+   * a second place for them to diverge.
+   */
+  const emailQueue = new Queue('email', {
+    connection,
+    defaultJobOptions: jobOptions.email,
+  });
+
+  processors.push(
+    createNotificationDigestProcessor({
+      log,
+      deliver: async (message) => {
+        // `detail` is one short line, locale-neutral on purpose: the sentence
+        // around it comes from the template in the recipient's language.
+        const detail =
+          message.requestCode === null
+            ? `${message.count}`
+            : `${message.requestCode} · ${message.count}`;
+
+        await emailQueue.add(
+          'send',
+          {
+            tenantId: message.tenantId,
+            to: message.to,
+            template: 'notification-digest' as const,
+            locale: message.locale,
+            data: {
+              actionUrl: `${env.WEB_PUBLIC_URL}/app/requests/${message.requestId}`,
+              detail,
+            },
+          },
+          { jobId: message.jobId },
+        );
+      },
+    }),
+  );
+
   const deferred = QUEUE_NAMES.filter(
     (queue) => !processors.some((processor) => processor.queue === queue),
   );
@@ -266,6 +317,7 @@ async function main(): Promise<void> {
 
     await Promise.allSettled([
       deadLetterQueue.close(),
+      emailQueue.close(),
       connection.quit(),
       reporter.close(),
       appDatabase.close(),

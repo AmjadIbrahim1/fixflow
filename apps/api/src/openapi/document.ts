@@ -111,6 +111,11 @@ export function generateOpenApiDocument(baseUrl: string): OpenAPIObject {
           name: 'Work Orders',
           description: 'Dispatch, assign, and execute the jobs carved out of a request.',
         },
+        {
+          name: 'Notifications',
+          description:
+            'The caller’s own inbox and notification preferences. Preferences are per user, not per organization.',
+        },
       ],
     }),
   );

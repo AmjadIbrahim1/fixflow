@@ -146,13 +146,18 @@ describe('screen copy comes from the catalogue', () => {
     ].join('\n');
 
     const types = new Set<string>();
-    // `recordEvent(tx, scope, id, 'type', …)` and the scan's `type: 'sla_escalated'`.
+    // `recordEvent(tx, scope, id, 'type', …)` across the API modules, plus the
+    // scan's own `type: 'sla_escalated'`.
     // `\w+` on the third argument is not enough: half the call sites pass
     // `existing.requestId`, and a dot is not a word character.
     for (const match of sources.matchAll(/recordEvent\(\s*\w+,\s*\w+,\s*[\w.]+,\s*'([a-z_]+)'/g)) {
       if (match[1] !== undefined) types.add(match[1]);
     }
-    for (const match of sources.matchAll(/^\s*type: '([a-z_]+)',?$/gm)) {
+    // Scoped to the scan on purpose: the same `type: '…'` shape is now also used by
+    // the notification producer, and those are notification types rather than
+    // timeline events — scanning every module made this test demand copy for an
+    // event the timeline never renders.
+    for (const match of readFileSync(scans, 'utf8').matchAll(/^\s*type: '([a-z_]+)',?$/gm)) {
       if (match[1] !== undefined) types.add(match[1]);
     }
 

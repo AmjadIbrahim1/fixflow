@@ -29,11 +29,13 @@ import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { DEFAULT_PAGE_SIZE, decodeCursor, paginate } from '../../lib/cursor.js';
 import { notFound } from '../../lib/tenant-rows.js';
 import { recordEvent } from '../maintenance/activity.js';
+import { notify } from '../notifications/producer.js';
 import { applyRequestStatus, badgeFor, badgesFor } from '../sla/service.js';
 
 import { pickAutoAssignee, type AutoAssignCandidate } from './auto-assign.js';
 
 import type { TenantScope } from '../../lib/tenant-scope.js';
+import type { NotificationScheduler } from '../notifications/producer.js';
 import type {
   AssignWorkOrderRequest,
   CreateWorkLogRequest,
@@ -159,13 +161,17 @@ interface OrderRow {
  */
 export interface WorkOrderServiceOptions {
   db: Database;
+  /** Queues the batched notification email (P8-T3). Optional for unit tests. */
+  notifications?: NotificationScheduler;
 }
 
 export class WorkOrderService {
   private readonly db: Database;
+  private readonly notifications: NotificationScheduler | undefined;
 
   constructor(options: WorkOrderServiceOptions) {
     this.db = options.db;
+    this.notifications = options.notifications;
   }
 
   async create(
@@ -381,7 +387,9 @@ export class WorkOrderService {
   ): Promise<{ workOrder: WorkOrderDetail; warnings: string[] }> {
     requireDispatcher(scope);
 
-    return withTenant(this.db, scope.tenantId, async (tx) => {
+    let notified = false;
+
+    const result = await withTenant(this.db, scope.tenantId, async (tx) => {
       const existing = await loadVisibleOrder(tx, scope, workOrderId);
 
       if (existing.status === 'completed' || existing.status === 'cancelled') {
@@ -431,6 +439,21 @@ export class WorkOrderService {
           memberId: input.memberId,
           role: input.role,
         });
+
+        // The technician learns they have been given work without refreshing a
+        // page. Versioned by the assignee, so re-assigning the same person is the
+        // same event and does not notify twice.
+        if (input.memberId !== scope.membershipId) {
+          notified = await notify(tx, {
+            tenantId: scope.tenantId,
+            recipientMemberId: input.memberId,
+            type: 'work_order_assigned',
+            requestId: existing.requestId,
+            payload: { requestId: existing.requestId, workOrderId, role: input.role },
+            entityId: workOrderId,
+            version: input.memberId,
+          });
+        }
       }
 
       // A first assignment moves the request from triage to `assigned` (P6-T2).
@@ -438,6 +461,10 @@ export class WorkOrderService {
 
       return { workOrder: (await loadDetail(tx, scope, workOrderId)).workOrder, warnings };
     });
+
+    if (notified) await this.notifications?.schedule(scope.tenantId, result.workOrder.requestId);
+
+    return result;
   }
 
   async unassign(
