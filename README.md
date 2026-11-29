@@ -85,11 +85,12 @@ cp .env.example .env          # then read it; the defaults are for local develop
 # 3. Dependencies
 pnpm install
 
-# 4. Schema: bootstrap roles + uuidv7(), then every migration
+# 4. Schema, roles and grants: needs APP_ROLE_PASSWORD in .env (generate one)
 pnpm -C packages/db migrate
 
 # 5. Database roles the app connects as (owner for DDL, app for runtime)
-#    created by packages/db/sql/000_roles.sql during the migrate step
+#    created by packages/db/src/database-roles.ts during the migrate step, with
+#    the password from APP_ROLE_PASSWORD — there is no default, on purpose.
 
 # 6. Run
 pnpm -C apps/api build && node apps/api/dist/server.js         # API on :4000
@@ -116,7 +117,7 @@ Every one of these runs in CI and passes on `master`:
 ```bash
 pnpm -r typecheck      # seven packages
 pnpm -r lint           # eslint, zero warnings allowed
-pnpm -r test           # 816 tests: 92 shared · 130 db · 34 worker · 382 api · 173 web · 5 contracts
+pnpm -r test           # 860 tests: 92 shared · 148 db · 34 worker · 393 api · 188 web · 5 contracts
 pnpm -r build          # contracts, db, shared, api, worker, vite build
 pnpm format:check
 ```
