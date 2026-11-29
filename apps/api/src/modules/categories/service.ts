@@ -92,7 +92,10 @@ export class CategoryService {
         .returning();
 
       if (!row) throw new Error('createCategory: insert returned no row');
-      return toNode(row, row.isDisabled, []);
+      // A disabled parent hides its whole subtree in the picker, so a new child of
+      // one is born hidden. Reporting the row's own flag alone told the client the
+      // opposite of what `list` would then render.
+      return toNode(row, row.isDisabled || isAncestorDisabled(row.parentId, rows), []);
     });
   }
 

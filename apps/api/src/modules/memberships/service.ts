@@ -608,6 +608,21 @@ export class MembershipService {
           ),
         );
 
+      /**
+       * Their grants go with the access, not just their status.
+       *
+       * Approving is an upsert on `member_roles` and only ever *adds* one role, so a
+       * removed member who asks to join again would be re-approved into the exact
+       * grants they held before — `org_admin` included — without anybody deciding
+       * that a second time. Removing the rows is what makes "removed" mean removed;
+       * a re-approval then starts from the role the approver actually chose.
+       */
+      await tx
+        .delete(memberRoles)
+        .where(
+          and(eq(memberRoles.tenantId, organizationId), eq(memberRoles.memberId, membershipId)),
+        );
+
       return found;
     });
 

@@ -36,7 +36,7 @@ export const ERROR_CODES = {
    * than as a generic form error.
    */
   WEAK_PASSWORD: 422,
-  TOKEN_INVALID: 410,
+  TOKEN_INVALID: 400,
   TOKEN_EXPIRED: 410,
   TOKEN_USED: 410,
   CSRF_ORIGIN_REJECTED: 403,

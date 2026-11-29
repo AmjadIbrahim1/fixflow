@@ -334,7 +334,7 @@ export class WorkOrderService {
         ]);
       }
 
-      await tx
+      const [written] = await tx
         .update(workOrders)
         .set({
           ...(input.title !== undefined ? { title: input.title } : {}),
@@ -344,7 +344,23 @@ export class WorkOrderService {
           version: existing.version + 1,
           updatedAt: new Date(),
         })
-        .where(eq(workOrders.id, workOrderId));
+        .where(
+          and(
+            eq(workOrders.tenantId, scope.tenantId),
+            eq(workOrders.id, workOrderId),
+            eq(workOrders.version, existing.version),
+          ),
+        )
+        .returning({ id: workOrders.id });
+
+      if (!written) {
+        throw new AppError('STALE_VERSION', 409, 'تم تعديل أمر العمل من مستخدم آخر. أعد التحميل.', [
+          {
+            path: 'version',
+            message: `expected version ${existing.version}; it changed after it was read`,
+          },
+        ]);
+      }
 
       await recordEvent(tx, scope, existing.requestId, 'work_order_updated', {
         workOrderId,
@@ -522,7 +538,11 @@ export class WorkOrderService {
       const startedAt =
         to === 'in_progress' && existing.startedAt === null ? now : existing.startedAt;
 
-      await tx
+      // Conditioned on the status the transition was decided against. The contract
+      // carries no version (a technician's phone should not have to track one to
+      // press "start"), so the status itself is the optimistic token: a second
+      // writer loses here instead of applying a transition to a state it never saw.
+      const [written] = await tx
         .update(workOrders)
         .set({
           status: to,
@@ -531,7 +551,20 @@ export class WorkOrderService {
           version: existing.version + 1,
           updatedAt: now,
         })
-        .where(eq(workOrders.id, workOrderId));
+        .where(
+          and(
+            eq(workOrders.tenantId, scope.tenantId),
+            eq(workOrders.id, workOrderId),
+            eq(workOrders.status, from),
+          ),
+        )
+        .returning({ id: workOrders.id });
+
+      if (!written) {
+        throw new AppError('STALE_VERSION', 409, 'تم تغيير أمر العمل من مستخدم آخر. أعد التحميل.', [
+          { path: 'status', message: `expected status ${from}; it changed after it was read` },
+        ]);
+      }
 
       // Starting the job is a response; assignment alone is not (edge Q59).
       if (to === 'in_progress') {
@@ -607,6 +640,7 @@ export class WorkOrderService {
   ): Promise<WorkOrderDetailResponse> {
     return withTenant(this.db, scope.tenantId, async (tx) => {
       const existing = await loadVisibleOrder(tx, scope, workOrderId);
+      assertOrderIsEditable(existing);
 
       const [task] = await tx
         .select({ id: workOrderTasks.id })
@@ -653,6 +687,7 @@ export class WorkOrderService {
 
     return withTenant(this.db, scope.tenantId, async (tx) => {
       const existing = await loadVisibleOrder(tx, scope, workOrderId);
+      assertOrderIsEditable(existing);
 
       await tx.insert(workLogs).values({
         tenantId: scope.tenantId,
@@ -885,6 +920,21 @@ function canDispatch(permissions: ReadonlySet<PermissionKey>): boolean {
 function requireDispatcher(scope: TenantScope): void {
   if (!canDispatch(scope.permissions)) {
     throw new AppError('FORBIDDEN', 403, 'لا تملك الصلاحية اللازمة لهذا الإجراء.');
+  }
+}
+
+/**
+ * Refuses checklist and work-log writes on a finished order.
+ *
+ * `update` and `assign` already refuse these states; the two child collections did
+ * not, so a completed order's checklist could still be rewritten and its logged
+ * minutes changed — the one place a "what was done" record has to be trustworthy.
+ */
+function assertOrderIsEditable(order: { status: string }): void {
+  if (order.status === 'completed' || order.status === 'cancelled') {
+    throw new AppError('ILLEGAL_TRANSITION', 409, 'لا يمكن تعديل أمر عمل منته.', [
+      { path: 'status', message: `a ${order.status} work order cannot be edited` },
+    ]);
   }
 }
 

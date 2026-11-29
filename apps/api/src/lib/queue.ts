@@ -1,4 +1,4 @@
-import { jobPayloads, parseJobPayload } from '@fixflow/contracts';
+import { jobOptions, jobPayloads, parseJobPayload } from '@fixflow/contracts';
 import { Queue } from 'bullmq';
 
 import type { JobPayload, QueueName } from '@fixflow/contracts';
@@ -48,7 +48,10 @@ export function createJobQueue(connection: ConnectionOptions): JobQueue {
     const existing = queues.get(name);
     if (existing !== undefined) return existing;
 
-    const queue = new Queue(name, { connection });
+    // `defaultJobOptions` is where the retry policy actually takes effect: BullMQ
+    // stores `attempts` on the job when it is added, so a table that lived only in
+    // the consumer package was never read and every job got one attempt.
+    const queue = new Queue(name, { connection, defaultJobOptions: jobOptions[name] });
     queues.set(name, queue);
     return queue;
   };

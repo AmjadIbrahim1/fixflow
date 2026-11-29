@@ -116,7 +116,7 @@ Every one of these runs in CI and passes on `master`:
 ```bash
 pnpm -r typecheck      # seven packages
 pnpm -r lint           # eslint, zero warnings allowed
-pnpm -r test           # 798 tests: 92 shared · 130 db · 29 worker · 374 api · 173 web
+pnpm -r test           # 816 tests: 92 shared · 130 db · 34 worker · 382 api · 173 web · 5 contracts
 pnpm -r build          # contracts, db, shared, api, worker, vite build
 pnpm format:check
 ```

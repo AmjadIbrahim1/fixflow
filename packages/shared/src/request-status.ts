@@ -127,11 +127,13 @@ const TRANSITIONS: Record<RequestStatus, Partial<Record<RequestStatus, Transitio
 };
 
 /** Statuses nothing can leave. */
-const TERMINAL_STATUSES: ReadonlySet<RequestStatus> = new Set(['rejected', 'cancelled']);
+export const TERMINAL_STATUSES: readonly RequestStatus[] = ['rejected', 'cancelled'];
+
+const TERMINAL_STATUS_SET: ReadonlySet<RequestStatus> = new Set(TERMINAL_STATUSES);
 
 /** `closed` is settled but reopenable; this answers only about finality. */
 export function isTerminalStatus(status: RequestStatus): boolean {
-  return TERMINAL_STATUSES.has(status);
+  return TERMINAL_STATUS_SET.has(status);
 }
 
 /** Whether this move exists for this actor. */

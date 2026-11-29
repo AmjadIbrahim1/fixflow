@@ -215,6 +215,11 @@ export class SessionStore {
 
     await this.guard(async () => {
       await this.redis.set(sessionKey(session.id), JSON.stringify(stored), 'EX', this.ttlSeconds);
+      // The per-user index is what `destroyAllForUser` reads, and a set has no
+      // per-member expiry: if this key lapses while the session key lives, a
+      // password change or a member removal finds no ids and leaves the stale
+      // session working for the rest of its lifetime. Both are refreshed together.
+      await this.redis.expire(userIndexKey(session.userId), this.ttlSeconds);
     });
 
     return { ...stored, id: session.id };

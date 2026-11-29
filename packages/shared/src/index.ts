@@ -21,6 +21,7 @@ export {
   CANCEL_REASONS,
   REQUEST_PRIORITIES,
   REQUEST_STATUSES,
+  TERMINAL_STATUSES,
   assertTransition,
   canTransition,
   isTerminalStatus,

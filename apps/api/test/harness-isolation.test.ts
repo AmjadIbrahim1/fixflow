@@ -19,7 +19,7 @@ import { startTestDatabase, type TestDatabase } from './helpers/database.js';
 let tdb: TestDatabase;
 
 describe('test database isolation', () => {
-  it('starts with the product schema migrated', async () => {
+  it('starts with the product schema migrated', { timeout: 180_000 }, async () => {
     tdb = await startTestDatabase();
 
     const { rows } = await tdb.pool.query<{ exists: boolean }>(

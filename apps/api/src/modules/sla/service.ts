@@ -7,12 +7,14 @@ import {
   pauseClock,
   pausesClock,
   priorityMultiplier,
+  responseMissed,
   resumeClock,
   slaState,
+  TERMINAL_STATUSES,
   type RequestPriority,
   type SlaPolicyTiming,
 } from '@fixflow/shared';
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, notInArray, sql } from 'drizzle-orm';
 
 import type { TenantScope } from '../../lib/tenant-scope.js';
 import type {
@@ -99,8 +101,23 @@ function badgeOf(instance: SlaInstance, policy: SlaPolicyTiming, now: Date): Sla
     pausedTotalSeconds: instance.pausedTotalSeconds,
     breachedAt: instance.breachedAt?.toISOString() ?? null,
     escalationLevel: instance.escalationLevel,
-    responseMissed:
-      instance.responseMetAt === null && instance.responseDueAt.getTime() < now.getTime(),
+    // The shared predicate, not a second copy of it: it shifts the target by a
+    // running pause, so a clock stopped for parts is not reported as having missed
+    // its response. The badge and the engine then answer one question one way.
+    responseMissed: responseMissed(clockOf(instance), now) ?? false,
+  };
+}
+
+/** The pure-clock projection every shared function takes. */
+function clockOf(instance: SlaInstance) {
+  return {
+    startedAt: instance.startedAt,
+    responseDueAt: instance.responseDueAt,
+    responseMetAt: instance.responseMetAt,
+    resolutionDueAt: instance.resolutionDueAt,
+    pausedTotalSeconds: instance.pausedTotalSeconds,
+    pausedAt: instance.pausedAt,
+    completedAt: instance.completedAt,
   };
 }
 
@@ -114,16 +131,11 @@ function computeBadgeState(
   now: Date,
 ): SlaBadge['state'] {
   return slaState({
-    clock: {
-      startedAt: instance.startedAt,
-      responseDueAt: instance.responseDueAt,
-      responseMetAt: instance.responseMetAt,
-      resolutionDueAt: instance.resolutionDueAt,
-      pausedTotalSeconds: instance.pausedTotalSeconds,
-      pausedAt: instance.pausedAt,
-      completedAt: instance.completedAt,
-    },
+    clock: clockOf(instance),
     resolutionMinutes: policy.resolutionMinutes,
+    // The multiplier is pinned on the instance, so the at-risk window matches the
+    // deadline that was actually promised rather than the policy's baseline.
+    multiplier: Number(instance.priorityMultiplier),
     now,
   });
 }
@@ -645,6 +657,10 @@ export class SlaService {
             eq(slaInstances.tenantId, scope.tenantId),
             isNull(slaInstances.completedAt),
             isNull(maintenanceRequests.deletedAt),
+            // A cancelled or rejected request is not late. Its clock is open only
+            // because nobody finished the work, and listing it would tell a
+            // dispatcher to chase a ticket the tenant already withdrew.
+            notInArray(maintenanceRequests.status, [...TERMINAL_STATUSES]),
             // The effective resolution deadline, pause included: a stopped clock has
             // not run out, however old its stored target is.
             sql`(

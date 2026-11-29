@@ -33,6 +33,48 @@ export type QueueName = (typeof QUEUE_NAMES)[number];
 export const DEAD_LETTER_QUEUE = 'dead-letter';
 
 /**
+ * Retry and retention policy, per queue (P8-T1).
+ *
+ * It lives here rather than in the worker because the **producer** is what stamps
+ * a job's options: BullMQ reads `attempts` from the job, not from the worker that
+ * picks it up. Keeping the table in the consumer package meant it was exported,
+ * documented, and never applied — every job ran with the default single attempt.
+ *
+ * The default is three attempts with exponential backoff, which covers the
+ * transient class of failure — a connection reset, an SMTP timeout. Queues whose
+ * failure is worth insisting on get more attempts; queues whose work is expensive
+ * per attempt get fewer.
+ *
+ * `removeOnComplete` keeps a short window of finished jobs: enough to answer "did
+ * the email go out", not enough to grow Redis without bound. Failed jobs are kept
+ * longer, because a failure nobody looked at is still a bug.
+ */
+export interface QueueJobOptions {
+  attempts: number;
+  backoff: { type: 'exponential'; delay: number };
+  removeOnComplete: { age: number; count: number };
+  removeOnFail: { age: number; count: number };
+}
+
+const DEFAULT_JOB_OPTIONS: QueueJobOptions = {
+  attempts: 3,
+  backoff: { type: 'exponential', delay: 5_000 },
+  removeOnComplete: { age: 3_600, count: 1_000 },
+  removeOnFail: { age: 86_400, count: 5_000 },
+};
+
+export const jobOptions: Record<QueueName, QueueJobOptions> = {
+  // Mail is the one thing users notice immediately: worth more attempts.
+  email: { ...DEFAULT_JOB_OPTIONS, attempts: 5, backoff: { type: 'exponential', delay: 10_000 } },
+  notifications: { ...DEFAULT_JOB_OPTIONS },
+  sla: { ...DEFAULT_JOB_OPTIONS, attempts: 2 },
+  reminders: { ...DEFAULT_JOB_OPTIONS, attempts: 2 },
+  cleanup: { ...DEFAULT_JOB_OPTIONS, attempts: 2 },
+  exports: { ...DEFAULT_JOB_OPTIONS, attempts: 2 },
+  attachments: { ...DEFAULT_JOB_OPTIONS, attempts: 4 },
+};
+
+/**
  * Tenant-scoped payloads carry the tenant they act for.
  *
  * This is not decoration: the consumer opens its transaction with

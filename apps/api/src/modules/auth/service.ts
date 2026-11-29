@@ -385,6 +385,8 @@ export class AuthService {
         locale: users.locale,
         passwordHash: users.passwordHash,
         emailVerifiedAt: users.emailVerifiedAt,
+        status: users.status,
+        deletedAt: users.deletedAt,
       })
       .from(users)
       .where(eq(users.email, email))
@@ -396,6 +398,19 @@ export class AuthService {
     if (!user || !passwordMatches) {
       // One message, one status, one code for both failures: "no such address"
       // would confirm which addresses are registered.
+      throw new AppError('INVALID_CREDENTIALS', 401, 'البريد الإلكتروني أو كلمة المرور غير صحيحة.');
+    }
+
+    /**
+     * A suspended or deleted account cannot sign in.
+     *
+     * The password check alone was the only gate, so an account an operator
+     * disabled — or deleted — kept working for as long as it had the password. The
+     * refusal uses the same generic code as a wrong password: telling a caller
+     * "this account is suspended" is an account-status oracle, and the person
+     * affected already knows they were suspended by other means.
+     */
+    if (user.status !== 'active' || user.deletedAt !== null) {
       throw new AppError('INVALID_CREDENTIALS', 401, 'البريد الإلكتروني أو كلمة المرور غير صحيحة.');
     }
 

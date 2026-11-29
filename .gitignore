@@ -50,3 +50,7 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 *.swp
+
+# local dev logs (never committed)
+.dev-logs/
+.tmp-build/

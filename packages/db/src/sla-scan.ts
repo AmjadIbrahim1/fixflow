@@ -1,4 +1,5 @@
-import { and, eq, isNull, lte, sql } from 'drizzle-orm';
+import { effectiveDueAt, TERMINAL_STATUSES } from '@fixflow/shared';
+import { and, eq, inArray, isNull, lte, notExists, sql } from 'drizzle-orm';
 
 import {
   activityEvents,
@@ -37,10 +38,14 @@ export interface DueInstance {
   id: string;
   tenantId: string;
   requestId: string;
+  startedAt: Date;
   responseDueAt: Date;
   responseMetAt: Date | null;
   resolutionDueAt: Date;
   completedAt: Date | null;
+  /** A running pause, so a stopped clock is not treated as late. */
+  pausedAt: Date | null;
+  pausedTotalSeconds: number;
   breachedAt: Date | null;
   escalationLevel: number;
   nextCheckAt: Date;
@@ -114,6 +119,7 @@ export async function scanTenant(
       id: slaInstances.id,
       tenantId: slaInstances.tenantId,
       requestId: slaInstances.requestId,
+      startedAt: slaInstances.startedAt,
       responseDueAt: slaInstances.responseDueAt,
       responseMetAt: slaInstances.responseMetAt,
       resolutionDueAt: slaInstances.resolutionDueAt,
@@ -121,8 +127,15 @@ export async function scanTenant(
       breachedAt: slaInstances.breachedAt,
       escalationLevel: slaInstances.escalationLevel,
       nextCheckAt: slaInstances.nextCheckAt,
+      pausedAt: slaInstances.pausedAt,
+      pausedTotalSeconds: slaInstances.pausedTotalSeconds,
       requestPriority: sql<string>`(
         select r.priority from maintenance_requests r
+         where r.tenant_id = ${slaInstances.tenantId}
+           and r.id = ${slaInstances.requestId}
+      )`,
+      requestStatus: sql<string>`(
+        select r.status from maintenance_requests r
          where r.tenant_id = ${slaInstances.tenantId}
            and r.id = ${slaInstances.requestId}
       )`,
@@ -133,6 +146,22 @@ export async function scanTenant(
         eq(slaInstances.tenantId, tenantId),
         isNull(slaInstances.completedAt),
         lte(slaInstances.nextCheckAt, now),
+        // A cancelled or rejected request is not late — it is over. Its clock was
+        // never completed (nobody finished the work), so without this predicate the
+        // scanner would keep escalating a ticket the tenant already withdrew, and
+        // keep raising its priority while doing so.
+        notExists(
+          tx
+            .select({ id: maintenanceRequests.id })
+            .from(maintenanceRequests)
+            .where(
+              and(
+                eq(maintenanceRequests.tenantId, slaInstances.tenantId),
+                eq(maintenanceRequests.id, slaInstances.requestId),
+                inArray(maintenanceRequests.status, [...TERMINAL_STATUSES]),
+              ),
+            ),
+        ),
       ),
     );
 
@@ -312,8 +341,24 @@ export const REPEAT_COOLDOWN_MS = 4 * 3_600_000;
 function nextReason(row: DueInstance, now: Date): EscalationReason | null {
   if (row.escalationLevel >= MAX_ESCALATION_LEVEL) return null;
 
-  const responseMissed = row.responseMetAt === null && row.responseDueAt.getTime() <= now.getTime();
-  const resolutionMissed = row.resolutionDueAt.getTime() <= now.getTime();
+  // The pause-adjusted targets, not the stored ones. A clock stopped while the
+  // tenant waits for a part has not run out, however old its stored deadline is —
+  // the same rule the badge and the overdue queue apply. Comparing the raw dates
+  // here escalated requests that were on hold and bumped their priority for a
+  // promise nobody had broken.
+  const clock = {
+    startedAt: row.startedAt,
+    responseDueAt: row.responseDueAt,
+    responseMetAt: row.responseMetAt,
+    resolutionDueAt: row.resolutionDueAt,
+    pausedTotalSeconds: row.pausedTotalSeconds,
+    pausedAt: row.pausedAt,
+    completedAt: row.completedAt,
+  };
+
+  const responseMissed =
+    row.responseMetAt === null && effectiveDueAt(clock, 'response', now).getTime() <= now.getTime();
+  const resolutionMissed = effectiveDueAt(clock, 'resolution', now).getTime() <= now.getTime();
 
   const candidates: EscalationReason[] = [];
   // A response that was answered is not a broken promise, however late it landed —

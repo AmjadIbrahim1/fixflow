@@ -72,7 +72,10 @@ export const updateAssetRequestSchema = z
     installedAt: z.string().datetime().nullable().optional(),
     /** Moving an asset to another unit, or to the property itself with `null`. */
     unitId: z.string().uuid().nullable().optional(),
-    status: assetStatusSchema.optional(),
+    // No `status`. Retiring is a state change with its own reviewed rule
+    // (`POST .../retire` refuses an asset that is already retired), and accepting it
+    // here let a PATCH reactivate a retired asset or skip the transition entirely —
+    // two doors where only one is guarded.
   })
   .strict()
   .refine((value) => Object.keys(value).length > 0, {

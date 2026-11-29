@@ -82,7 +82,11 @@ export class BullMqDeadLetterSink implements DeadLetterSink {
     await this.queue.add(entry.queue, entry, {
       // Deterministic: recording the same job twice must not create two rows to
       // triage. Re-using the source job's id makes `add` an upsert.
-      jobId: `${entry.queue}:${entry.jobId}`,
+      //
+      // A dash, not a colon: BullMQ rejects a custom id containing `:` outright, and
+      // every rejection here used to be swallowed by a `catch` at the call site — so
+      // the dead-letter queue was silently never written.
+      jobId: `${entry.queue}-${entry.jobId}`,
       // Keep dead letters far longer than ordinary failures: they are the only
       // trace of work that was never done.
       removeOnComplete: { age: 30 * 24 * 3_600, count: 10_000 },

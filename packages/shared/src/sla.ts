@@ -82,7 +82,10 @@ export function computeDeadlines(
   policy: SlaPolicyTiming,
   multiplier: number,
 ): { responseDueAt: Date; resolutionDueAt: Date } {
-  const scale = (minutes: number): number => Math.round(minutes * multiplier) * 60_000;
+  // At least one whole minute, whatever the arithmetic says. A one-minute target
+  // with a fractional multiplier rounds to zero otherwise, and a zero-length
+  // promise is born breached: every scan pass would escalate it forever.
+  const scale = (minutes: number): number => Math.max(1, Math.round(minutes * multiplier)) * 60_000;
 
   return {
     responseDueAt: new Date(startedAt.getTime() + scale(policy.responseMinutes)),
@@ -180,6 +183,13 @@ export interface SlaStateInput {
   clock: SlaClock;
   /** The policy's resolution target in minutes, for the at-risk proportion. */
   resolutionMinutes: number;
+  /**
+   * The multiplier the instance was given at creation, so the at-risk window is
+   * measured against the window this request actually has. Omitting it is the same
+   * as `1`; a critical request is promised half the time, so its "last 20 %" is
+   * half as long in minutes.
+   */
+  multiplier?: number;
   now: Date;
 }
 
@@ -207,7 +217,10 @@ export function slaState(input: SlaStateInput): SlaState {
   // The window is the policy's target, multiplied and shifted the same way the
   // deadline was — measured from the deadline backwards, which is exact even when
   // a pause has moved it.
-  const windowMs = Math.max(1, input.resolutionMinutes * 60_000);
+  const windowMs = Math.max(
+    1,
+    Math.round(input.resolutionMinutes * (input.multiplier ?? 1)) * 60_000,
+  );
   return remaining <= windowMs * AT_RISK_THRESHOLD ? 'at_risk' : 'on_track';
 }
 
@@ -223,7 +236,10 @@ export function slaState(input: SlaStateInput): SlaState {
 export function responseMissed(clock: SlaClock, now: Date): boolean | null {
   if (clock.responseMetAt !== null) return false;
   const due = effectiveDueAt(clock, 'response', now);
-  return due.getTime() < now.getTime() ? true : null;
+  // `<=`, like `slaState`'s breach test: at the exact instant a target is due it is
+  // already missed. The scanner uses the same rule, so the badge and the escalation
+  // can never disagree about which side of the boundary a clock is on.
+  return due.getTime() <= now.getTime() ? true : null;
 }
 
 /**

@@ -12,6 +12,7 @@ import { and, desc, eq, ilike, isNull, or, sql } from 'drizzle-orm';
 
 import { DEFAULT_PAGE_SIZE, decodeCursor, paginate } from '../../lib/cursor.js';
 import { conflictOn, notFound, requirePropertyInTenant } from '../../lib/tenant-rows.js';
+import { isStaff } from '../maintenance/activity.js';
 
 import type { TenantScope } from '../../lib/tenant-scope.js';
 import type {
@@ -138,6 +139,10 @@ export class AssetService {
   async getAsset(scope: TenantScope, assetId: string): Promise<AssetDetailResponse> {
     const rows = await withTenant(this.db, scope.tenantId, async (tx) => {
       const asset = await requireAsset(tx, scope.tenantId, assetId);
+      // History is a list of *other people's* requests, and this route needs no
+      // permission. Staff see the asset's whole past; everybody else sees only what
+      // they filed themselves — the same rule the request module applies, so a
+      // resident cannot read a neighbour's complaint titles by opening an asset.
       const history = await tx
         .select({
           requestId: maintenanceRequests.id,
@@ -150,6 +155,9 @@ export class AssetService {
           and(
             eq(maintenanceRequests.tenantId, scope.tenantId),
             eq(maintenanceRequests.assetId, assetId),
+            ...(isStaff(scope.permissions)
+              ? []
+              : [eq(maintenanceRequests.requesterMemberId, scope.membershipId)]),
           ),
         )
         .orderBy(desc(maintenanceRequests.createdAt), desc(maintenanceRequests.id))
@@ -194,7 +202,6 @@ export class AssetService {
               ? { installedAt: input.installedAt === null ? null : new Date(input.installedAt) }
               : {}),
             ...(input.unitId !== undefined ? { unitId: input.unitId } : {}),
-            ...(input.status !== undefined ? { status: input.status } : {}),
             updatedAt: new Date(),
           })
           .where(and(eq(assets.tenantId, scope.tenantId), eq(assets.id, assetId)))

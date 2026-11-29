@@ -33,7 +33,7 @@ import {
   startClock,
 } from '../sla/service.js';
 
-import { recordEvent } from './activity.js';
+import { isStaff, recordEvent } from './activity.js';
 
 import type { RateLimiter } from '../../lib/rate-limiter.js';
 import type { TenantScope } from '../../lib/tenant-scope.js';
@@ -348,9 +348,7 @@ export class MaintenanceService {
         ]);
       }
       if (input.version !== undefined && input.version !== existing.version) {
-        throw new AppError('STALE_VERSION', 409, 'تم تعديل الطلب من مستخدم آخر. أعد التحميل.', [
-          { path: 'version', message: `expected ${existing.version}, received ${input.version}` },
-        ]);
+        throw staleRequestVersion(existing.version);
       }
       if (input.categoryId !== undefined && input.categoryId !== null) {
         await requireCategory(tx, scope.tenantId, input.categoryId);
@@ -376,7 +374,12 @@ export class MaintenanceService {
         return loadDetail(tx, scope, requestId);
       }
 
-      await tx
+      // Conditioned on the version that was read, not merely `id`. Checking the
+      // version in JavaScript alone is check-then-act: two writers holding the same
+      // version both pass the check under READ COMMITTED and the second silently
+      // overwrites the first, which is precisely the lost update this column exists
+      // to prevent. Zero rows written means somebody else got there first.
+      const [written] = await tx
         .update(maintenanceRequests)
         .set({
           ...(input.title !== undefined ? { title: input.title } : {}),
@@ -386,7 +389,16 @@ export class MaintenanceService {
           version: existing.version + 1,
           updatedAt: new Date(),
         })
-        .where(eq(maintenanceRequests.id, requestId));
+        .where(
+          and(
+            eq(maintenanceRequests.tenantId, scope.tenantId),
+            eq(maintenanceRequests.id, requestId),
+            eq(maintenanceRequests.version, existing.version),
+          ),
+        )
+        .returning({ id: maintenanceRequests.id });
+
+      if (!written) throw staleRequestVersion(existing.version);
 
       await recordEvent(tx, scope, requestId, 'updated', { changes });
       return loadDetail(tx, scope, requestId);
@@ -426,8 +438,17 @@ export class MaintenanceService {
       }
 
       if (input.version !== existing.version) {
-        throw new AppError('STALE_VERSION', 409, 'تم تعديل الطلب من مستخدم آخر. أعد التحميل.', [
-          { path: 'version', message: `expected ${existing.version}, received ${input.version}` },
+        throw staleRequestVersion(existing.version);
+      }
+
+      // Moving to `closed` is the settlement a manager may be denied (see
+      // `request.close`). Checking it here rather than on the route is what makes
+      // the grant mean something: `request.assign` lets a dispatcher move work
+      // around, but closing the ticket is its own decision — a custom role can hold
+      // the first without the second, which is the case the catalogue documents.
+      if (input.status === 'closed' && !scope.permissions.has('request.close')) {
+        throw new AppError('FORBIDDEN', 403, 'تحتاج صلاحية إغلاق الطلبات.', [
+          { path: 'status', message: 'closing a request requires request.close' },
         ]);
       }
 
@@ -435,16 +456,30 @@ export class MaintenanceService {
       assertTransition(existing.status as RequestStatus, input.status, actorOf(scope), options);
 
       const now = new Date();
-      await tx
+      // Same compare-and-set as `update`: the version is part of the predicate so a
+      // concurrent move cannot slip between the read and the write.
+      const [written] = await tx
         .update(maintenanceRequests)
         .set({
           status: input.status,
-          ...(input.status === 'resolved' ? { resolvedAt: now } : {}),
+          // `resolved_at` describes the state, not the history: leaving `resolved`
+          // for any other status clears it, otherwise a request sent back to
+          // `in_progress` keeps claiming it was resolved.
+          resolvedAt: input.status === 'resolved' ? now : null,
           ...(input.status === 'closed' ? { closedAt: now } : {}),
           version: existing.version + 1,
           updatedAt: now,
         })
-        .where(eq(maintenanceRequests.id, requestId));
+        .where(
+          and(
+            eq(maintenanceRequests.tenantId, scope.tenantId),
+            eq(maintenanceRequests.id, requestId),
+            eq(maintenanceRequests.version, existing.version),
+          ),
+        )
+        .returning({ id: maintenanceRequests.id });
+
+      if (!written) throw staleRequestVersion(existing.version);
 
       await recordEvent(tx, scope, requestId, 'status_changed', {
         from: existing.status,
@@ -483,7 +518,10 @@ export class MaintenanceService {
         reason: input.reason,
       });
 
-      await tx
+      // Conditioned on the status the transition was decided against: two callers
+      // cancelling at once must not both write, and the loser should be told the
+      // request moved rather than believing their cancel applied.
+      const [cancelled] = await tx
         .update(maintenanceRequests)
         .set({
           status: 'cancelled',
@@ -491,7 +529,16 @@ export class MaintenanceService {
           version: existing.version + 1,
           updatedAt: new Date(),
         })
-        .where(eq(maintenanceRequests.id, requestId));
+        .where(
+          and(
+            eq(maintenanceRequests.tenantId, scope.tenantId),
+            eq(maintenanceRequests.id, requestId),
+            eq(maintenanceRequests.status, existing.status),
+          ),
+        )
+        .returning({ id: maintenanceRequests.id });
+
+      if (!cancelled) throw staleRequestVersion(existing.version);
 
       await recordEvent(tx, scope, requestId, 'status_changed', {
         from: existing.status,
@@ -542,7 +589,7 @@ export class MaintenanceService {
 
       assertTransition('closed', 'in_progress', actorOf(scope), { reason: input.reason });
 
-      await tx
+      const [reopened] = await tx
         .update(maintenanceRequests)
         .set({
           status: 'in_progress',
@@ -552,7 +599,16 @@ export class MaintenanceService {
           version: existing.version + 1,
           updatedAt: new Date(),
         })
-        .where(eq(maintenanceRequests.id, requestId));
+        .where(
+          and(
+            eq(maintenanceRequests.tenantId, scope.tenantId),
+            eq(maintenanceRequests.id, requestId),
+            eq(maintenanceRequests.status, 'closed'),
+          ),
+        )
+        .returning({ id: maintenanceRequests.id });
+
+      if (!reopened) throw staleRequestVersion(existing.version);
 
       await recordEvent(tx, scope, requestId, 'status_changed', {
         from: 'closed',
@@ -584,18 +640,24 @@ export class MaintenanceService {
       }
       await loadVisibleRequest(tx, scope, input.relatedRequestId);
 
-      await tx
+      const [linked] = await tx
         .insert(relatedRequests)
         .values({
           tenantId: scope.tenantId,
           requestId,
           relatedRequestId: input.relatedRequestId,
         })
-        .onConflictDoNothing();
+        .onConflictDoNothing()
+        .returning({ requestId: relatedRequests.requestId });
 
-      await recordEvent(tx, scope, requestId, 'related', {
-        relatedRequestId: input.relatedRequestId,
-      });
+      // Re-posting an existing link is a no-op, so it must not append a second
+      // "related" entry: a timeline that repeats a write which did not happen is
+      // worse than a silent success.
+      if (linked) {
+        await recordEvent(tx, scope, requestId, 'related', {
+          relatedRequestId: input.relatedRequestId,
+        });
+      }
 
       return loadDetail(tx, scope, requestId);
     });
@@ -631,7 +693,13 @@ async function loadVisibleRequest(tx: Transaction, scope: TenantScope, requestId
         eq(maintenanceRequests.tenantId, scope.tenantId),
         eq(maintenanceRequests.id, requestId),
         isNull(maintenanceRequests.deletedAt),
-        ...(canSeeEverything(scope.permissions)
+        // The same predicate the comments, the timeline and the attachment list use
+        // (`isStaff`). Before this, a technician could read a request's timeline and
+        // attach a photo to it but got `404` for the request itself once they opened
+        // it — visible in one pane, invisible in the next. The list scope still
+        // requires `request.view_all`: "the whole queue" and "this request I hold a
+        // link to" are different questions.
+        ...(isStaff(scope.permissions)
           ? []
           : [eq(maintenanceRequests.requesterMemberId, scope.membershipId)]),
       ),
@@ -824,6 +892,22 @@ function mapRequest(row: RequestRow, sla?: RequestSlaBadge | null): RequestSumma
 /** Whether this caller may see the whole tenant's queue. */
 function canSeeEverything(permissions: ReadonlySet<PermissionKey>): boolean {
   return permissions.has('request.view_all');
+}
+
+/**
+ * The one `409` a losing writer gets.
+ *
+ * Shared so the message and the field path cannot drift between the four places
+ * that write a request: a client retries on the code, and a different sentence per
+ * route is how a UI ends up with four translations of one error.
+ */
+function staleRequestVersion(expected: number): AppError {
+  return new AppError('STALE_VERSION', 409, 'تم تعديل الطلب من مستخدم آخر. أعد التحميل.', [
+    {
+      path: 'version',
+      message: `expected version ${expected}; the request changed after it was read`,
+    },
+  ]);
 }
 
 /**

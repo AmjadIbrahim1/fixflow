@@ -516,4 +516,81 @@ describe('SLA scan and escalation', () => {
     expect(detectedAt).toBeGreaterThanOrEqual(before.getTime() - 1_000);
     expect(detectedAt).toBeLessThanOrEqual(after.getTime() + 1_000);
   });
+
+  it('never escalates a request the tenant has cancelled', async () => {
+    const f = await fixture('cancelled');
+    await f.adminAgent
+      .post(`/api/v1/organizations/${f.organizationId}/sla/policies`)
+      .send({ name: 'Standard', responseMinutes: 60, resolutionMinutes: 240 });
+
+    const { requestId, instanceId } = await fileRequest(f, 'Withdrawn before anyone looked');
+    await makeOverdue(instanceId, 6);
+
+    const cancelled = await f.resident.agent
+      .post(`/api/v1/organizations/${f.organizationId}/maintenance-requests/${requestId}/cancel`)
+      .send({ reason: 'no_longer_needed' });
+    expect(cancelled.status).toBe(200);
+
+    const report = await runSlaScan({ db: tdb.db, ownerDb: ownerDb() });
+
+    // The clock is still open (nobody finished the work), so without the terminal
+    // predicate the scanner would escalate a ticket the tenant withdrew — and raise
+    // its priority while doing it.
+    expect(report.breached).toBe(0);
+    expect(report.escalations).toHaveLength(0);
+  });
+
+  it('does not breach a clock that is paused waiting for parts', async () => {
+    const f = await fixture('paused');
+    await f.adminAgent.post(`/api/v1/organizations/${f.organizationId}/sla/policies`).send({
+      name: 'Standard',
+      responseMinutes: 60,
+      resolutionMinutes: 240,
+      pauseStatuses: ['waiting_parts'],
+    });
+
+    const { requestId, instanceId } = await fileRequest(f, 'On hold');
+    await makeOverdue(instanceId, 6);
+
+    const manager = f.adminAgent;
+    const moved = await manager
+      .post(`/api/v1/organizations/${f.organizationId}/maintenance-requests/${requestId}/status`)
+      .send({ status: 'assigned', version: 1 });
+    expect(moved.status).toBe(200);
+    const started = await manager
+      .post(`/api/v1/organizations/${f.organizationId}/maintenance-requests/${requestId}/status`)
+      .send({ status: 'in_progress', version: moved.body.request.version });
+    expect(started.status).toBe(200);
+    const held = await manager
+      .post(`/api/v1/organizations/${f.organizationId}/maintenance-requests/${requestId}/status`)
+      .send({ status: 'waiting_parts', version: started.body.request.version });
+    expect(held.status).toBe(200);
+
+    const [instance] = await tdb.db
+      .select({ pausedAt: slaInstances.pausedAt })
+      .from(slaInstances)
+      .where(eq(slaInstances.id, instanceId));
+    expect(instance?.pausedAt).not.toBeNull();
+
+    // The hold began six hours ago and the stored targets are an hour old, so the
+    // request is *on time* while paused: the effective deadline is the stored one
+    // pushed out by the pause. Comparing against the stored date instead — which is
+    // what the scanner used to do — breaches a request that is legitimately held.
+    const sixHoursAgo = new Date(Date.now() - 6 * 3_600_000);
+    const anHourAgo = new Date(Date.now() - 3_600_000);
+    await tdb.db
+      .update(slaInstances)
+      .set({
+        pausedAt: sixHoursAgo,
+        responseDueAt: anHourAgo,
+        resolutionDueAt: anHourAgo,
+        nextCheckAt: anHourAgo,
+      })
+      .where(eq(slaInstances.id, instanceId));
+
+    const report = await runSlaScan({ db: tdb.db, ownerDb: ownerDb() });
+
+    expect(report.breached).toBe(0);
+    expect(report.escalations).toHaveLength(0);
+  });
 });
