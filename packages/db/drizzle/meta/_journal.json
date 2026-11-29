@@ -134,6 +134,20 @@
       "when": 1795899733253,
       "tag": "0018_sla_isolation",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1795956447006,
+      "tag": "0019_nice_turbo",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1795956547006,
+      "tag": "0020_processed_jobs_isolation",
+      "breakpoints": true
     }
   ]
 }

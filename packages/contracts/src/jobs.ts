@@ -1,0 +1,126 @@
+import { z } from 'zod';
+
+/**
+ * Queue and payload contracts (P8-T1).
+ *
+ * These live in `contracts` rather than in the worker because two processes have
+ * to agree on them: the API enqueues, the worker consumes. A payload type that
+ * existed only on one side would be a comment, and the first deploy where the two
+ * drifted would be discovered through a support ticket rather than a type error.
+ *
+ * Every queue that exists is named here with the shape of the job it carries. The
+ * payload is validated on **both** sides of Redis: the producer parses before
+ * `add`, so a malformed payload fails in the request that caused it; the consumer
+ * parses again, because the copy in Redis is the one an older deploy may have
+ * written. A consumer that trusts the producer is trusting every producer that has
+ * ever run.
+ */
+
+export const QUEUE_NAMES = [
+  'email',
+  'notifications',
+  'sla',
+  'reminders',
+  'cleanup',
+  'exports',
+  'attachments',
+] as const;
+
+export type QueueName = (typeof QUEUE_NAMES)[number];
+
+/** Where jobs go when they cannot be retried into correctness. */
+export const DEAD_LETTER_QUEUE = 'dead-letter';
+
+/**
+ * Every payload carries the tenant it acts for.
+ *
+ * This is not decoration: the consumer opens its transaction with
+ * `withTenant(tenantId)`, so a payload without a tenant cannot be executed at
+ * all — row-level security would make every read return nothing and every write
+ * fail. A job that arrives without one is therefore guaranteed to be unauthorised
+ * or corrupt, and is dead-lettered on sight rather than retried.
+ */
+const tenantId = z.string().uuid('tenantId must be a UUID');
+
+/** Mirrors `EmailTemplate` in the API's email seam. */
+export const emailTemplate = z.enum([
+  'verify-email',
+  'password-reset',
+  'email-change-old',
+  'email-change-new',
+  'join-request',
+  'join-approved',
+  'join-rejected',
+]);
+
+export const jobLocale = z.enum(['ar', 'en']);
+
+export const jobPayloads = {
+  /** One outbound email. Authentication must never wait on SMTP. */
+  email: z.object({
+    tenantId,
+    to: z.string().email(),
+    template: emailTemplate,
+    locale: jobLocale,
+    // Plain strings: nothing is rendered in the API process.
+    data: z.record(z.string(), z.string()).default({}),
+  }),
+
+  /** An in-app notification for one user. */
+  notifications: z.object({
+    tenantId,
+    userId: z.string().uuid(),
+    title: z.string().min(1).max(200),
+    body: z.string().max(2_000),
+    /** Where clicking it should land, if anywhere. */
+    href: z.string().max(500).optional(),
+  }),
+
+  /** One payment clock pass, scoped to the tenant whose clock is due. */
+  sla: z.object({
+    tenantId,
+    reason: z.enum(['scheduled', 'on-create', 'on-update']).default('scheduled'),
+  }),
+
+  /** A nudge that something is still open. */
+  reminders: z.object({
+    tenantId,
+    workOrderId: z.string().uuid(),
+  }),
+
+  /** Deletes rows that have outlived their retention window. */
+  cleanup: z.object({
+    tenantId,
+    retentionDays: z.number().int().positive().max(3_650).default(30),
+  }),
+
+  /** A tenant asked for a CSV of one of its tables. */
+  exports: z.object({
+    tenantId,
+    requestedBy: z.string().uuid(),
+    resource: z.enum(['requests', 'work-orders', 'assets', 'users']),
+  }),
+
+  /** Post-upload work: thumbnails, virus scan, metadata. */
+  attachments: z.object({
+    tenantId,
+    attachmentId: z.string().uuid(),
+  }),
+} as const satisfies Record<QueueName, z.ZodTypeAny>;
+
+export type JobPayload<Q extends QueueName> = z.infer<(typeof jobPayloads)[Q]>;
+
+export function isQueueName(value: string): value is QueueName {
+  return (QUEUE_NAMES as readonly string[]).includes(value);
+}
+
+/**
+ * Validates a payload on the producer side.
+ *
+ * Returns the parsed value so callers enqueue exactly what the consumer will
+ * parse, rather than what the caller happened to pass — including defaults the
+ * caller left out.
+ */
+export function parseJobPayload<Q extends QueueName>(queue: Q, payload: unknown): JobPayload<Q> {
+  return jobPayloads[queue].parse(payload) as JobPayload<Q>;
+}

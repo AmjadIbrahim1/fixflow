@@ -13,8 +13,13 @@
     "lint": "eslint . --max-warnings 0"
   },
   "dependencies": {
+    "@fixflow/contracts": "workspace:*",
     "@fixflow/db": "workspace:*",
     "@fixflow/shared": "workspace:*",
+    "@sentry/node": "^11.20.0",
+    "bullmq": "^6.7.10",
+    "ioredis": "^6.1.0",
+    "pino": "^9.14.0",
     "zod": "^3.24.1"
   },
   "devDependencies": {
