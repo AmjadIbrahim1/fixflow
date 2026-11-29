@@ -63,7 +63,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
             event.preventDefault();
             target.focus();
           }}
-          className="fixed inset-inline-1/2 top-1/2 z-50 flex w-[min(32rem,calc(100vw-2rem))] translate-x-[-50%] translate-y-[-50%] flex-col gap-4 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-6 shadow-xl rtl:translate-x-[50%]"
+          className="fixed start-1/2 top-1/2 z-50 flex w-[min(32rem,calc(100vw-2rem))] translate-x-[-50%] translate-y-[-50%] flex-col gap-4 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-6 shadow-xl rtl:translate-x-[50%]"
         >
           <div className="flex items-start justify-between gap-4">
             <div className="flex flex-col gap-1">

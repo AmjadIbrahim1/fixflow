@@ -16,11 +16,12 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Card, Field, Input } from '@/components/ui/primitives';
 import { useActiveOrganizationId } from '@/features/auth/use-session';
+import { errorMessageKey } from '@/lib/api-errors';
 import { translateError } from '@/lib/form-errors';
 
 const createSchema = z
   .object({
-    name: z.string().trim().min(1, 'sla.form.nameRequired').max(80),
+    name: z.string().trim().min(1, 'sla.formNameRequired').max(80),
     responseMinutes: z.coerce.number().int().min(1).max(43_200),
     resolutionMinutes: z.coerce.number().int().min(1).max(129_600),
     pauseOnParts: z.boolean(),
@@ -103,8 +104,9 @@ export default function SlaPoliciesPage() {
       setDialogOpen(false);
       toast.success(t('sla.saved'));
     } catch (error) {
-      // The API is the authority; the form shows what it said rather than guessing.
-      toast.error(error instanceof Error ? error.message : t('state.error'));
+      // Mapped through the code, like every other screen: the API's prose is
+      // Arabic-only and is written for the log, not for the English interface.
+      toast.error(t(errorMessageKey(error)));
     }
   });
 
@@ -130,6 +132,15 @@ export default function SlaPoliciesPage() {
                 className="h-16 animate-pulse rounded-md bg-[var(--color-surface-raised)]"
               />
             ))}
+          </div>
+        ) : policies.isError ? (
+          // A failed read used to render the empty state, telling an operator with
+          // configured policies that they had none.
+          <div role="alert" className="flex flex-col items-center gap-3 p-8 text-center">
+            <p className="text-sm font-medium">{t('state.error')}</p>
+            <Button variant="secondary" onClick={() => void policies.refetch()}>
+              {t('actions.retry')}
+            </Button>
           </div>
         ) : rows.length === 0 ? (
           <div className="p-8 text-center">

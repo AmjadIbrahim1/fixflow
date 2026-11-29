@@ -24,6 +24,7 @@ export interface ProvidersProps {
 export function Providers({ i18n, children }: ProvidersProps) {
   const [queryClient] = useState(createQueryClient);
   const syncWithSystem = useThemeStore((state) => state.syncWithSystem);
+  const resolvedTheme = useThemeStore((state) => state.resolved);
 
   useEffect(() => {
     // Following the OS is live, not read once at load: a user who switches their
@@ -37,9 +38,10 @@ export function Providers({ i18n, children }: ProvidersProps) {
         {children}
         <Toaster
           position="bottom-center"
-          // Sonner reads the theme from its own prop, not from our CSS class,
-          // so it would otherwise stay light on a dark page.
-          theme="system"
+          // Sonner reads the theme from its own prop, not from our CSS class. It
+          // must be the *resolved* theme: `"system"` here made the toasts follow
+          // the OS, so a user who chose dark on a light machine got light toasts.
+          theme={resolvedTheme}
           toastOptions={{ className: 'text-sm' }}
         />
       </QueryClientProvider>

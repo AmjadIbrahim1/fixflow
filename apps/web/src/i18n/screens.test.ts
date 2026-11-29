@@ -33,6 +33,8 @@ const KEY_PREFIXES = [
   'auth.',
   'theme.',
   'language.',
+  // Shared API failure vocabulary: every feature maps a code to one of these.
+  'errors.',
   // P4-T4: the property hierarchy screens. Each group is a screen or a
   // resource's vocabulary, not a bucket for leftovers.
   'properties.',

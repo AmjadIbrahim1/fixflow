@@ -248,11 +248,20 @@ describe('tenant isolation on product tables', () => {
         rls_enabled: boolean;
         rls_forced: boolean;
         policies: string;
+        permissive: number;
+        current_tenant_predicates: number;
       }>(
         `select c.relname as tablename,
                 c.relrowsecurity as rls_enabled,
                 c.relforcerowsecurity as rls_forced,
-                coalesce((select string_agg(p.polname, ',') from pg_policy p where p.polrelid = c.oid), '') as policies
+                coalesce((select string_agg(p.polname, ',') from pg_policy p where p.polrelid = c.oid), '') as policies,
+                -- A policy that admits everything satisfies "a policy exists" while
+                -- isolating nothing; count the permissive ones explicitly.
+                coalesce((select count(*)::int from pg_policy p where p.polrelid = c.oid and p.polpermissive), 0) as permissive,
+                -- And the predicate must be the tenant setting, not a constant.
+                coalesce((select count(*)::int from pg_policy p
+                           where p.polrelid = c.oid
+                             and coalesce(pg_get_expr(p.polqual, p.polrelid), '') like '%current_tenant%'), 0) as current_tenant_predicates
            from pg_class c
            join pg_namespace n on n.oid = c.relnamespace
           where n.nspname = 'public'
@@ -274,6 +283,15 @@ describe('tenant isolation on product tables', () => {
         expect(row.rls_enabled, `${row.tablename} has RLS disabled`).toBe(true);
         expect(row.rls_forced, `${row.tablename} does not force RLS on its owner`).toBe(true);
         expect(row.policies, `${row.tablename} has no policy`).not.toBe('');
+        // The two assertions that make the check mean something: a permissive
+        // `USING (true)` policy would pass "has a policy" and isolate nothing, and a
+        // policy keyed on a constant instead of the session setting would let one
+        // tenant read another's rows.
+        expect(row.permissive, `${row.tablename} has no RESTRICTIVE policy`).toBeGreaterThan(0);
+        expect(
+          row.current_tenant_predicates,
+          `${row.tablename} has no policy that reads app.current_tenant`,
+        ).toBeGreaterThan(0);
       }
     });
 

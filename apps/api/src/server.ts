@@ -87,6 +87,13 @@ function buildInfrastructure(
     maxRetriesPerRequest: null,
     enableReadyCheck: false,
   });
+  // An ioredis client emits `error` on the EventEmitter, and an unhandled one takes
+  // the process down. BullMQ attaches its own listener only when the first queue is
+  // created lazily on first enqueue, so a Redis outage during boot crashed the API.
+  // The session client already did this; the queue connection did not.
+  queueConnection.on('error', (error: unknown) => {
+    logger.error({ err: error }, 'queue redis connection error');
+  });
   const jobQueue = createJobQueue(queueConnection);
   const emailQueue = createQueuedEmailQueue({
     queue: jobQueue,
@@ -129,8 +136,10 @@ function buildInfrastructure(
       assets: new AssetService({ db }),
       attachments: new AttachmentService({
         db,
-        // Local disk for development; the R2 driver replaces this at deploy time
-        // (P13) without touching a single call site above the interface.
+        // Local disk for development. `STORAGE_DRIVER=r2` is refused at startup
+        // rather than silently ignored: an operator who selects R2 and gets local
+        // uploads loses every file on the next deploy, and the env would have said
+        // otherwise.
         storage: new LocalStorageDriver({
           root: env.STORAGE_LOCAL_DIR,
           secret: env.SESSION_SECRET,
@@ -207,7 +216,10 @@ function main(): void {
       corsOrigins: env.CORS_ORIGINS,
       logLevel: env.LOG_LEVEL,
     },
-    trustProxy: true,
+    // The number of proxies actually in front of this process. `true` would tell
+    // Express to believe any `X-Forwarded-For`, and the login limiter keys on
+    // `req.ip` — so a client could reset its own bucket by inventing an address.
+    trustProxy: env.TRUST_PROXY_HOPS,
     publicBaseUrl: env.API_PUBLIC_URL,
     dependencies: infrastructure.dependencies,
     // Docs are useful in development and in a demo deployment, but should be a

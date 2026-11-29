@@ -39,7 +39,12 @@ export function readStoredTheme(): ThemePreference {
 }
 
 /**
- * Applies a resolved theme to the document and records the preference.
+ * Applies a resolved theme to the document.
+ *
+ * Deliberately **does not persist**: what is stored is the user's *preference*, and
+ * `system` is a preference. Writing the resolved value here is what used to make
+ * "System" unselectable — choosing it stored `dark` or `light`, the toggle then
+ * showed Sun/Moon, and live OS following died after one switch.
  *
  * The class lives on `<html>` so portalled content (dialogs, toasts, dropdowns)
  * inherits it — those mount outside the app's root element.
@@ -49,9 +54,12 @@ export function applyTheme(theme: ResolvedTheme): void {
   root.classList.toggle('dark', theme === 'dark');
   // Keeps native controls (scrollbars, date pickers) in the matching scheme.
   root.style.colorScheme = theme;
+}
 
+/** Records the user's choice. `system` is stored as itself, not as its result. */
+export function persistTheme(preference: ThemePreference): void {
   try {
-    localStorage.setItem(THEME_STORAGE_KEY, theme);
+    localStorage.setItem(THEME_STORAGE_KEY, preference);
   } catch {
     // Persistence is best-effort; the theme still applied for this session.
   }

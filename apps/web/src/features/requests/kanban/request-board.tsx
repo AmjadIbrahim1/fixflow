@@ -27,9 +27,9 @@ import { PriorityLabel, statusLabel } from '@/components/domain/status-badge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/primitives';
-import { errorMessageKey } from '@/features/auth/api-error-message';
 import { SlaBadge } from '@/features/sla/sla-badge';
 import { isApiError } from '@/lib/api';
+import { errorMessageKey } from '@/lib/api-errors';
 import { formatDate } from '@/lib/format';
 
 /**

@@ -4,12 +4,12 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { z } from 'zod';
 
-import { errorMessageKey } from './api-error-message';
 import { AuthLayout, BackToSite, FormError } from './auth-layout';
 import { useRegister } from './use-session';
 
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/primitives';
+import { errorMessageKey } from '@/lib/api-errors';
 import { useLanguageStore } from '@/stores/language-store';
 
 const schema = z.object({

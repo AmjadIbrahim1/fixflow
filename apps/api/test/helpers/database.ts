@@ -2,7 +2,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { createDatabase, type Database } from '@fixflow/db';
+import { applyDatabaseRoles, createDatabase, type Database } from '@fixflow/db';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
@@ -51,9 +51,13 @@ export async function startTestDatabase(): Promise<TestDatabase> {
   const ownerConnectionString = container.getConnectionUri();
 
   // Bootstrap first: roles and `uuidv7()` must exist before any migration that
-  // references them, exactly as in `pnpm migrate`.
+  // references them, exactly as in `pnpm migrate` — and the roles are created by
+  // the **same function** the product uses, so a grant narrowed there is narrowed
+  // in every suite too.
   const bootstrapPool = new Pool({ connectionString: ownerConnectionString, max: 1 });
   try {
+    await applyDatabaseRoles(bootstrapPool, { appPassword: APP_ROLE_PASSWORD });
+
     const sqlDirectory = join(DB_PACKAGE_ROOT, 'sql');
     const files = (await readdir(sqlDirectory)).filter((name) => name.endsWith('.sql')).sort();
     for (const file of files) {
@@ -67,6 +71,10 @@ export async function startTestDatabase(): Promise<TestDatabase> {
   const db = createDatabase(pool);
 
   await migrate(drizzle(pool), { migrationsFolder: join(DB_PACKAGE_ROOT, 'drizzle') });
+
+  // Again after the schema exists (the catalogue is created by a migration and
+  // inherits DML from `ALTER DEFAULT PRIVILEGES`), so the revoke bites here.
+  await applyDatabaseRoles(pool, { appPassword: APP_ROLE_PASSWORD });
 
   const { port } = new URL(ownerConnectionString);
   const appConnectionString = `postgres://fixflow_app:${APP_ROLE_PASSWORD}@${container.getHost()}:${port}/fixflow_test`;

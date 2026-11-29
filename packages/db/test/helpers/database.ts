@@ -7,11 +7,21 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Pool } from 'pg';
 
+import { applyDatabaseRoles } from '../../src/database-roles.js';
 import * as schema from '../../src/schema/index.js';
 
 import type { Database } from '../../src/tenant.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
+
+/**
+ * The runtime role's password for a Throwaway container.
+ *
+ * A literal is correct here and only here: the container is deleted when the suite
+ * ends, and the alternative — inventing a random password per run — would make the
+ * connection string untraceable in a failure. Production has no default at all.
+ */
+const APP_ROLE_PASSWORD = 'fixflow_dev_password';
 
 export interface TestDatabase {
   container: StartedPostgreSqlContainer;
@@ -66,7 +76,11 @@ export async function startTestDatabase(): Promise<TestDatabase> {
   const pool = new Pool({ connectionString: ownerUrl, max: 5, connectionTimeoutMillis: 15_000 });
   const db = drizzle(pool, { schema });
 
-  // Bootstrap SQL (roles, uuidv7) then the schema, exactly as production runs.
+  // Roles first (they have no default password any more), then the schema,
+  // exactly as production runs. A test database that skipped the role step would
+  // stop proving the grants the deployed database actually has.
+  await applyDatabaseRoles(pool, { appPassword: APP_ROLE_PASSWORD });
+
   const sqlDir = join(here, '..', '..', 'sql');
   for (const file of readdirSync(sqlDir)
     .filter((name) => name.endsWith('.sql'))
@@ -75,9 +89,13 @@ export async function startTestDatabase(): Promise<TestDatabase> {
   }
   await migrate(db, { migrationsFolder: join(here, '..', '..', 'drizzle') });
 
+  // Again after the schema exists: the catalogue is created by a migration and
+  // inherits DML from the default privileges, so the revoke only bites here.
+  await applyDatabaseRoles(pool, { appPassword: APP_ROLE_PASSWORD });
+
   const appHost = container.getHost();
   const appPort = container.getMappedPort(5432);
-  const appConnectionString = `postgresql://fixflow_app:fixflow_dev_password@${appHost}:${appPort}/fixflow_test`;
+  const appConnectionString = `postgresql://fixflow_app:${APP_ROLE_PASSWORD}@${appHost}:${appPort}/fixflow_test`;
 
   return {
     container,

@@ -2,7 +2,13 @@ import { create } from 'zustand';
 
 import type { ResolvedTheme, ThemePreference } from '@/lib/theme';
 
-import { applyTheme, readStoredTheme, resolveTheme, systemPrefersDark } from '@/lib/theme';
+import {
+  applyTheme,
+  persistTheme,
+  readStoredTheme,
+  resolveTheme,
+  systemPrefersDark,
+} from '@/lib/theme';
 
 interface ThemeState {
   /** What the user chose. */
@@ -28,12 +34,16 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
   setPreference: (preference) => {
     const resolved = resolveTheme(preference, systemPrefersDark());
     applyTheme(resolved);
+    // The preference, not the resolution: storing `dark` for a `system` choice is
+    // what made the choice impossible to come back to.
+    persistTheme(preference);
     set({ preference, resolved });
   },
 
   syncWithSystem: () => {
     if (get().preference !== 'system') return;
     const resolved = resolveTheme('system', systemPrefersDark());
+    // An OS change is not a user choice, so nothing is persisted here either.
     applyTheme(resolved);
     set({ resolved });
   },

@@ -150,6 +150,9 @@ describe('createApiClient', () => {
     await expect(client.get('/requests')).rejects.toBeInstanceOf(ApiError);
 
     expect(onUnauthorized).toHaveBeenCalledTimes(1);
+    // The path travels with the signal: the handler has to tell "nobody is signed
+    // in" (`/auth/me`) from "this screen lost its session".
+    expect(onUnauthorized).toHaveBeenCalledWith('/requests');
   });
 
   it('does not fire the unauthorized handler for other errors', async () => {

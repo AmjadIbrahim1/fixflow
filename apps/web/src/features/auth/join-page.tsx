@@ -3,13 +3,13 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useNavigate } from 'react-router';
 
-import { errorMessageKey } from './api-error-message';
 import { authApi, type OrganizationSummary } from './auth-api';
 import { AuthLayout, BackToSite, FormError } from './auth-layout';
 import { useLogout, useMe, useMembership } from './use-session';
 
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/primitives';
+import { errorMessageKey } from '@/lib/api-errors';
 import { clearDraft, readDraft, saveDraft } from '@/lib/form-draft';
 
 interface JoinDraft {

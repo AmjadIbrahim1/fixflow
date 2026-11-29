@@ -1,28 +1,35 @@
-import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { config as loadDotenv } from 'dotenv';
 import { Pool } from 'pg';
 
+import { applyDatabaseRoles, DEVELOPMENT_ROLE_PASSWORD } from './database-roles.js';
+
 /**
- * Creates the database roles and their grants.
+ * Re-applies the database roles and their grants.
  *
- * `migrate.ts` runs these files too, so this is not the path a fresh database
- * takes — it exists for the two cases the migrator cannot serve:
+ * `migrate.ts` runs this too, so this is not the path a fresh database takes — it
+ * exists for the two cases the migrator cannot serve:
  *
- *  - An environment where the schema is already migrated and only the grants
- *    need re-applying (a role recreated by hand, a new reporting user).
+ *  - An environment where the schema is already migrated and only the grants need
+ *    re-applying (a role recreated by hand, a widened grant to undo).
  *  - A deploy where DDL is handled elsewhere, and this step is run alone by an
  *    operator with just enough privilege.
  *
- * It applies only `sql/000_roles.sql`, deliberately: `001_uuidv7.sql` is part of
- * the schema, and mixing the two would make this script a hidden half-migration.
- *
- * Files are idempotent (`IF NOT EXISTS`, `ALTER ROLE ... NOBYPASSRLS` on every
- * run), so re-running is the intended behaviour rather than an accident.
+ * The read-back at the end is the point of the script: a role that exists but still
+ * carries `BYPASSRLS`, or that can still write the permission catalogue, would make
+ * a security claim false while printing "ok". It verifies the privileges it just
+ * wrote instead of trusting them.
  */
 const here = dirname(fileURLToPath(import.meta.url));
+
+interface RoleRow {
+  rolname: string;
+  rolsuper: boolean;
+  rolbypassrls: boolean;
+  rolcanlogin: boolean;
+}
 
 async function main(): Promise<void> {
   const envPath = join(here, '..', '..', '..', '.env');
@@ -33,36 +40,90 @@ async function main(): Promise<void> {
     throw new Error('DATABASE_URL is required to create roles');
   }
 
-  const sql = readFileSync(join(here, '..', 'sql', '000_roles.sql'), 'utf8');
+  const appPassword = process.env['APP_ROLE_PASSWORD'] ?? '';
+  if (appPassword === '') {
+    throw new Error(
+      'APP_ROLE_PASSWORD is required to create the runtime database role. Generate one and put it in .env (never in git).',
+    );
+  }
+
   const pool = new Pool({ connectionString, max: 1, connectionTimeoutMillis: 10_000 });
 
   try {
-    await pool.query(sql);
+    await applyDatabaseRoles(pool, {
+      appPassword,
+      ...(process.env['READONLY_ROLE_PASSWORD'] === undefined
+        ? {}
+        : { readonlyPassword: process.env['READONLY_ROLE_PASSWORD'] }),
+      production: process.env['NODE_ENV'] === 'production',
+    });
 
-    // Read back what was granted rather than trusting the script: a role that
-    // exists but still carries BYPASSRLS would make every tenant policy
-    // decorative, and that is invisible from an "ok" log line.
-    const { rows } = await pool.query<{
-      rolname: string;
-      rolsuper: boolean;
-      rolbypassrls: boolean;
-    }>(
-      `select rolname, rolsuper, rolbypassrls
+    const { rows } = await pool.query<RoleRow>(
+      `select rolname, rolsuper, rolbypassrls, rolcanlogin
          from pg_roles
         where rolname in ('fixflow_app', 'fixflow_readonly')
         order by rolname`,
     );
 
-    for (const row of rows) {
-      if (row.rolsuper || row.rolbypassrls) {
-        throw new Error(
-          `${row.rolname} has elevated attributes (superuser=${String(row.rolsuper)}, bypassrls=${String(row.rolbypassrls)}); RLS would not apply`,
-        );
-      }
+    const app = rows.find((row) => row.rolname === 'fixflow_app');
+    if (app === undefined) throw new Error('fixflow_app was not created');
+    if (app.rolsuper || app.rolbypassrls) {
+      throw new Error(
+        `fixflow_app has elevated attributes (superuser=${String(app.rolsuper)}, bypassrls=${String(app.rolbypassrls)}); RLS would not apply`,
+      );
+    }
+
+    // A runtime role that can write the permission catalogue can mint a capability.
+    const { rows: writable } = await pool.query<{ privilege_type: string }>(
+      `select privilege_type
+         from information_schema.role_table_grants
+        where grantee = 'fixflow_app'
+          and table_schema = 'public'
+          and table_name = 'permissions'
+          and privilege_type in ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE')`,
+    );
+    if (writable.length > 0) {
+      throw new Error(
+        `fixflow_app can write the permission catalogue (${writable
+          .map((row) => row.privilege_type)
+          .join(', ')}); grants come from migration only`,
+      );
+    }
+
+    // The reporting role holds nothing until a report needs it: it used to read
+    // `users` and `auth_tokens`, which is a credential dump for whoever held it.
+    const { rows: readable } = await pool.query<{ table_name: string }>(
+      `select table_name
+         from information_schema.role_table_grants
+        where grantee = 'fixflow_readonly'
+          and table_schema = 'public'`,
+    );
+    if (readable.length > 0) {
+      throw new Error(
+        `fixflow_readonly still holds table privileges (${readable
+          .map((row) => row.table_name)
+          .join(', ')}); grant reporting tables explicitly`,
+      );
+    }
+
+    // Neither role may create objects in the schema the owner manages.
+    const { rows: creators } = await pool.query<{ rolname: string }>(
+      `select r.rolname
+         from pg_roles r, aclexplode(coalesce((select nspacl from pg_namespace where nspname = 'public'), '{}'::aclitem[])) a
+        where a.grantee = r.oid
+          and a.privilege_type = 'CREATE'
+          and r.rolname in ('fixflow_app', 'fixflow_readonly')`,
+    );
+    if (creators.length > 0) {
+      throw new Error(
+        `${creators.map((row) => row.rolname).join(', ')} can CREATE in schema public`,
+      );
     }
 
     console.warn(
-      `[roles] applied; verified ${rows.map((row) => row.rolname).join(', ') || 'no roles'}`,
+      `[roles] applied; verified ${rows.map((row) => row.rolname).join(', ') || 'no roles'}${
+        appPassword === DEVELOPMENT_ROLE_PASSWORD ? ' (development password)' : ''
+      }`,
     );
   } finally {
     await pool.end();

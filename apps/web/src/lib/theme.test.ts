@@ -1,6 +1,12 @@
 import { describe, expect, it, beforeEach } from 'vitest';
 
-import { applyTheme, readStoredTheme, resolveTheme, THEME_STORAGE_KEY } from './theme.js';
+import {
+  applyTheme,
+  persistTheme,
+  readStoredTheme,
+  resolveTheme,
+  THEME_STORAGE_KEY,
+} from './theme.js';
 
 describe('resolveTheme', () => {
   it('returns the explicit preference unchanged', () => {
@@ -59,9 +65,31 @@ describe('applyTheme', () => {
     expect(document.documentElement.style.colorScheme).toBe('light');
   });
 
-  it('persists the preference', () => {
+  it('does not persist the resolved theme, only paint it', () => {
+    // The bug this pins: `applyTheme` used to write `dark`/`light`, so choosing
+    // "System" stored its *result* and the preference could never be read back.
     applyTheme('dark');
 
-    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBeNull();
+  });
+});
+
+describe('persistTheme', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('stores the preference itself, including `system`', () => {
+    persistTheme('system');
+
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('system');
+    expect(readStoredTheme()).toBe('system');
+  });
+
+  it('round-trips every preference', () => {
+    for (const preference of ['light', 'dark', 'system'] as const) {
+      persistTheme(preference);
+      expect(readStoredTheme()).toBe(preference);
+    }
   });
 });

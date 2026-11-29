@@ -144,6 +144,13 @@ async function main(): Promise<void> {
     maxRetriesPerRequest: null,
     enableReadyCheck: false,
   });
+  // ioredis emits `error` on the EventEmitter; without a listener the first blip
+  // takes the worker down with an unhandled event, mid-drain and mid-scan.
+  connection.on('error', (error: unknown) => {
+    log('queue redis connection error', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  });
 
   const deadLetterQueue = new Queue(DEAD_LETTER_QUEUE, { connection });
   const deadLetter = new BullMqDeadLetterSink(deadLetterQueue);

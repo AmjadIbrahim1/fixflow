@@ -52,8 +52,14 @@ export interface RequestOptions {
 export interface ApiClientOptions {
   /** Prefix for every path, e.g. `/api/v1`. */
   baseUrl: string;
-  /** Called once on a 401 so the app can clear state and redirect. */
-  onUnauthorized?: () => void;
+  /**
+   * Called on every 401 with the path that produced it.
+   *
+   * The path is part of the contract: `/auth/me` answering 401 is the normal
+   * "nobody is signed in" answer, while any other path answering 401 means the
+   * session ended under a signed-in screen and the app has to leave it.
+   */
+  onUnauthorized?: (path: string) => void;
 }
 
 export interface ApiClient {
@@ -131,7 +137,6 @@ async function toApiError(response: Response): Promise<ApiError> {
  */
 export function createApiClient(options: ApiClientOptions): ApiClient {
   const { baseUrl, onUnauthorized } = options;
-
   async function request<T>(
     method: string,
     path: string,
@@ -160,7 +165,10 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     }
 
     if (response.status === 401) {
-      onUnauthorized?.();
+      // The path travels with the signal: a 401 from `/auth/me` is "nobody is
+      // signed in", while a 401 from anything else means the session died
+      // mid-session. Only the caller knows which of those it is handling.
+      onUnauthorized?.(path);
     }
 
     if (!response.ok) {

@@ -33,6 +33,32 @@ const optionalString = z
   .optional()
   .transform((value) => (value === '' ? undefined : value));
 
+/**
+ * Values that ship in `.env.example` and must never reach a running process.
+ *
+ * `SESSION_SECRET` signs the session cookie and the signed storage URLs. A
+ * deployment that boots with the template value is running with a secret published
+ * in the repository — every session it creates can be forged by anyone who has read
+ * the file. Length checks cannot catch that, so the known placeholders are named.
+ */
+const PLACEHOLDER_SECRETS = new Set([
+  'replace-me-with-a-long-random-value',
+  'replace-me',
+  'changeme',
+  'change-me',
+  'secret',
+  'development-secret',
+  'test-session-secret-at-least-32-characters',
+]);
+
+const sessionSecret = z
+  .string()
+  .min(32, 'must be at least 32 characters')
+  .refine(
+    (value) => !PLACEHOLDER_SECRETS.has(value.trim().toLowerCase()),
+    'is a published placeholder; generate one with `openssl rand -base64 32`',
+  );
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
@@ -41,13 +67,22 @@ const envSchema = z.object({
   DATABASE_URL_APP: postgresUrl,
   REDIS_URL: redisUrl,
 
-  SESSION_SECRET: z.string().min(32, 'must be at least 32 characters'),
+  SESSION_SECRET: sessionSecret,
   SESSION_COOKIE_NAME: z.string().min(1).default('ff_session'),
   SESSION_TTL_SECONDS: z.coerce.number().int().positive().default(604_800),
 
   API_PORT: z.coerce.number().int().min(1).max(65_535).default(4000),
   API_PUBLIC_URL: z.string().url().default('http://127.0.0.1:4000'),
   WEB_PUBLIC_URL: z.string().url().default('http://127.0.0.1:5173'),
+  /**
+   * Reverse proxies in front of the API.
+   *
+   * `0` is "trust nobody" and is the default on purpose. `trust proxy: true`
+   * (which this used to set) makes Express believe any `X-Forwarded-For` header,
+   * and the login limiter keys on `req.ip` — so a client could invent an address
+   * per attempt and never meet the limit. Behind a real proxy, set the hop count.
+   */
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
   CORS_ORIGINS: z
     .string()
     .default('')
@@ -61,7 +96,21 @@ const envSchema = z.object({
   // Mail transport configuration is the worker's (`apps/worker/src/main.ts`).
   // The API only enqueues jobs: it has no SMTP client and holds no provider key.
 
-  STORAGE_DRIVER: z.enum(['local', 'r2']).default('local'),
+  STORAGE_DRIVER: z
+    .enum(['local', 'r2'])
+    .default('local')
+    /**
+     * Refused until the driver exists.
+     *
+     * Accepting the value and then always building `LocalStorageDriver` told an
+     * operator their uploads were going to object storage while every file landed on
+     * a disk that disappears on the next deploy. A startup failure is the honest
+     * answer; the value returns when the R2 driver does (P13).
+     */
+    .refine((value) => value === 'local', {
+      message:
+        'is not implemented yet: only "local" is available until the R2 driver lands (P13). Refusing to start rather than losing uploads to a disk nobody chose',
+    }),
   STORAGE_LOCAL_DIR: z.string().default('./uploads'),
   R2_ACCOUNT_ID: optionalString,
   R2_ACCESS_KEY_ID: optionalString,

@@ -19,14 +19,22 @@
     <script>
       (function () {
         try {
-          var stored = localStorage.getItem('ff-theme') || 'system';
+          // Mirrors `lib/theme.ts` and `lib/direction.ts` exactly — a different
+          // rule here paints one frame and then flips, which is worse than either
+          // answer alone. Junk values fall back the same way the runtime does.
+          var stored = localStorage.getItem('ff-theme');
+          if (stored !== 'light' && stored !== 'dark' && stored !== 'system') {
+            stored = 'system';
+          }
           var dark =
             stored === 'dark' ||
             (stored === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
           document.documentElement.classList.toggle('dark', dark);
           document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
 
-          var lang = localStorage.getItem('ff-lang') || 'ar';
+          // `ar-EG` must paint RTL like `ar`: the runtime clamps to the base subtag.
+          var lang = (localStorage.getItem('ff-lang') || 'ar').toLowerCase().split('-')[0];
+          if (lang !== 'ar' && lang !== 'en') lang = 'ar';
           document.documentElement.lang = lang;
           document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
         } catch (error) {

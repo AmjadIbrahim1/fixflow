@@ -3,12 +3,12 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
-import { errorMessageKey } from './api-error-message';
 import { authApi } from './auth-api';
 import { AuthLayout, BackToSite, FormError } from './auth-layout';
 
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/primitives';
+import { errorMessageKey } from '@/lib/api-errors';
 
 /**
  * Email confirmation, in three states: waiting for a click, confirming it, and

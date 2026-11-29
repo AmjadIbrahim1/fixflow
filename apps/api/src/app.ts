@@ -21,8 +21,14 @@ export interface AppOptions {
   env: AppEnv;
   /** Dependency probes for `/health/ready`. Injected so tests stay hermetic. */
   readinessChecks?: ReadinessChecks;
-  /** Trust proxy headers. Required behind a reverse proxy or load balancer. */
-  trustProxy?: boolean;
+  /**
+   * Reverse proxies in front of this process, as a hop count.
+   *
+   * `0` — the default — trusts nothing. `true` would make Express believe any
+   * `X-Forwarded-For`, and the login limiter keys on `req.ip`: a client could then
+   * reset its own bucket by inventing an address per attempt.
+   */
+  trustProxy?: number;
   /** Mount the API under this prefix. Defaults to `/api/v1`. */
   apiPrefix?: string;
   /** Public base URL recorded in the OpenAPI `servers` entry. */
@@ -50,7 +56,7 @@ export function createApp(options: AppOptions): Express {
   const {
     env,
     readinessChecks = {},
-    trustProxy = false,
+    trustProxy = 0,
     apiPrefix = '/api/v1',
     publicBaseUrl,
     enableDocs = env.nodeEnv !== 'production',
@@ -60,8 +66,11 @@ export function createApp(options: AppOptions): Express {
   const app = express();
 
   app.disable('x-powered-by');
-  if (trustProxy) {
-    app.set('trust proxy', 1);
+  if (trustProxy > 0) {
+    // The hop count, not `1` and not `true`: `app.set('trust proxy', 1)` would
+    // still trust the leftmost client-supplied header when two proxies are in
+    // front, and `true` trusts all of them.
+    app.set('trust proxy', trustProxy);
   }
 
   app.use(
@@ -74,12 +83,14 @@ export function createApp(options: AppOptions): Express {
   applySecurityMiddleware(app, {
     corsOrigins: env.corsOrigins,
     enableHsts: env.nodeEnv === 'production',
+    // Before the body parsers: a foreign origin must be refused without this
+    // process buffering its payload, and without answering a parse error for a
+    // request it was never going to serve. Read-only methods pass through, so
+    // probes and document fetches are unaffected.
+    beforeBodyParsers: (target) => {
+      target.use(originGuard(env.corsOrigins));
+    },
   });
-
-  // After CORS/parsers, before any route: a request from a foreign origin must be
-  // refused before it can reach a handler that touches state. Read-only methods
-  // pass through, so probes and document fetches are unaffected.
-  app.use(originGuard(env.corsOrigins));
 
   // Probes live outside the versioned prefix: they are infrastructure, not API.
   app.use('/health', createHealthRouter(readinessChecks));

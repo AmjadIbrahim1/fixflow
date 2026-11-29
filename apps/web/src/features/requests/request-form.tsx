@@ -4,6 +4,7 @@ import { Paperclip } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
 import { z } from 'zod';
 
 import { requestsApi, type CategoryNode } from './requests-api';
@@ -15,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/primitives';
 import { useActiveOrganizationId } from '@/features/auth/use-session';
 import { useProperties } from '@/features/properties/use-properties';
+import { errorMessageKey } from '@/lib/api-errors';
 import { readDraft, saveDraft, clearDraft } from '@/lib/form-draft';
 import { translateError } from '@/lib/form-errors';
 
@@ -69,6 +71,7 @@ export function RequestForm({
 
   const [files, setFiles] = useState<File[]>([]);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const properties = useProperties(organizationId, { limit: 100 });
   const categories = useQuery({
@@ -156,14 +159,28 @@ export function RequestForm({
       });
       const requestId = created.request.id;
 
-      for (const file of files) {
-        await mutations.attachImage.mutateAsync({ requestId, file });
-      }
-
+      // The request exists from here on, so the dialog must not stay open offering
+      // to create a second one: a failed photo upload used to be swallowed, which
+      // left a live request behind a form whose next click duplicated it. The
+      // uploads are retried from the request screen; the failure is reported.
       clearDraft(draftKey);
+      setSubmitError(null);
       onCreated(requestId);
-    } catch {
-      // The dialog stays open with the typed values; the caller shows the failure.
+
+      let uploadFailed = false;
+      for (const file of files) {
+        try {
+          await mutations.attachImage.mutateAsync({ requestId, file });
+        } catch {
+          uploadFailed = true;
+        }
+      }
+      if (uploadFailed) {
+        toast.error(t('requests.errors.photoUpload'));
+      }
+    } catch (error) {
+      // Translated from the API's code, not shown as the server's Arabic prose.
+      setSubmitError(errorMessageKey(error));
     }
   });
 
@@ -294,6 +311,11 @@ export function RequestForm({
           {t('actions.create')}
         </Button>
       </div>
+      {submitError ? (
+        <p role="alert" className="text-sm text-[var(--color-danger)]">
+          {t(submitError)}
+        </p>
+      ) : null}
     </form>
   );
 }

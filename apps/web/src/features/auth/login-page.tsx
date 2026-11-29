@@ -4,12 +4,12 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router';
 import { z } from 'zod';
 
-import { errorMessageKey } from './api-error-message';
 import { AuthLayout, BackToSite, FormError } from './auth-layout';
 import { useLogin } from './use-session';
 
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/primitives';
+import { errorMessageKey } from '@/lib/api-errors';
 
 /**
  * Sign in.

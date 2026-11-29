@@ -387,7 +387,8 @@
       "categoryRequired": "Choose a category.",
       "tooManyImages": "At most {{max}} photos.",
       "imageTooLarge": "{{name}} is larger than 5 MB.",
-      "imageType": "{{name}} is not a supported image."
+      "imageType": "{{name}} is not a supported image.",
+      "photoUpload": "The request was created, but some photos did not upload. Open the request to add them again."
     },
     "cancelWhy": {
       "duplicate": "Duplicate request",
@@ -472,6 +473,20 @@
     },
     "formName": "Name",
     "saved": "Policy saved",
-    "policiesLink": "Policies"
+    "policiesLink": "Policies",
+    "formNameRequired": "Give the policy a name."
+  },
+  "errors": {
+    "generic": "The request could not be completed. Try again.",
+    "notFound": "That item does not exist, or you do not have access to it.",
+    "conflict": "That change conflicts with something that already exists.",
+    "staleVersion": "Somebody else changed this while you were editing. Reload and try again.",
+    "illegalTransition": "That change is not allowed in the current state.",
+    "fileTooLarge": "That file is larger than the limit.",
+    "invalidFileType": "That file type is not supported.",
+    "reopenWindowExpired": "The reopen window has passed.",
+    "depthExceeded": "Categories can be nested only three levels deep.",
+    "technicianUnavailable": "That technician is not available right now.",
+    "exportTooLarge": "That export is too large. Narrow the filters and try again."
   }
 }

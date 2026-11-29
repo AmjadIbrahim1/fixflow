@@ -207,6 +207,40 @@ describe('requests', () => {
     expect(screen.queryByText('Choose a category')).not.toBeInTheDocument();
   });
 
+  it('shows a translated reason when the create fails', async () => {
+    // The form used to swallow every failure with a comment saying "the caller
+    // shows the failure" — and the caller showed nothing, so a 500 looked like a
+    // dead button.
+    mockFetch({
+      '/memberships/me': { status: 200, body: membership('resident') },
+      '/properties': {
+        status: 200,
+        body: { data: [{ id: PROPERTY_ID, name: 'Tower' }], nextCursor: null },
+      },
+      '/categories': { status: 200, body: { data: [] } },
+      '/maintenance-requests': {
+        status: 409,
+        body: { error: { code: 'STALE_VERSION', message: 'تعارض' } },
+      },
+    });
+
+    const user = userEvent.setup();
+    renderAt(<RequestsPage />);
+
+    await user.click(await screen.findByRole('button', { name: /new request/i }));
+    await user.type(await screen.findByLabelText(/^Title/), 'Leaking pipe');
+    await user.type(screen.getByLabelText(/^What is wrong/), 'Water under the sink.');
+    await user.selectOptions(screen.getByLabelText(/^Property/), PROPERTY_ID);
+    await user.click(screen.getByLabelText(/Emergency/));
+    await user.click(screen.getByRole('button', { name: 'Create' }));
+
+    const alert = await screen.findByRole('alert');
+
+    // The catalogue's sentence, not the server's Arabic prose and not the code.
+    expect(alert).toHaveTextContent(/Somebody else changed this/i);
+    expect(alert).not.toHaveTextContent('STALE_VERSION');
+  });
+
   it('caps photos at five and refuses one above five megabytes', async () => {
     const makeFile = (name: string, bytes: number): File =>
       new File([new Uint8Array(bytes)], name, { type: 'image/png' });
