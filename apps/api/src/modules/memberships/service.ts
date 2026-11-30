@@ -25,6 +25,7 @@ import { and, desc, eq } from 'drizzle-orm';
 import { requireSession } from '../../lib/require-session.js';
 
 import type { EmailQueue } from '../../lib/email-queue.js';
+import type { RealtimeEmitter } from '../../realtime/emitter.js';
 import type { SessionStore } from '../auth/session-store.js';
 import type {
   ApproveMemberRequest,
@@ -74,6 +75,15 @@ export interface MembershipServiceOptions {
   /** Where the links in membership emails point, e.g. `https://app.fixflow.test`. */
   webBaseUrl: string;
   now?: () => Date;
+  /**
+   * Drops the removed member's live sockets (P8-T4).
+   *
+   * A suspended membership is refused by every request, but a socket opened before
+   * the removal would keep receiving its tenant's events until the tab closed —
+   * a second door into the org that the cookie revocation does not close.
+   * Optional so unit tests can build the service without a socket layer.
+   */
+  realtime?: RealtimeEmitter;
 }
 
 export class MembershipService {
@@ -82,6 +92,7 @@ export class MembershipService {
   private readonly emailQueue: EmailQueue;
   private readonly webBaseUrl: string;
   private readonly now: () => Date;
+  private readonly realtime: RealtimeEmitter | undefined;
 
   constructor(options: MembershipServiceOptions) {
     this.db = options.db;
@@ -89,6 +100,7 @@ export class MembershipService {
     this.emailQueue = options.emailQueue;
     this.webBaseUrl = options.webBaseUrl.replace(/\/+$/, '');
     this.now = options.now ?? (() => new Date());
+    this.realtime = options.realtime;
   }
 
   /**
@@ -630,6 +642,8 @@ export class MembershipService {
     // case is one round-trip in which a suspended member still holds a live
     // cookie — every request in that window reads the row and refuses anyway.
     await this.sessions.destroyAllForUser(target.userId);
+    // Same reasoning for the socket: it is a second door, and it must close too.
+    this.realtime?.evictUser(target.userId);
   }
 
   /** Loads the caller's membership row *and* its effective permissions. */

@@ -34,11 +34,12 @@ import {
   startClock,
 } from '../sla/service.js';
 
-import { isStaff, recordEvent } from './activity.js';
+import { isStaff, recordEvent, requireVisibleRequest } from './activity.js';
 
 import type { RateLimiter } from '../../lib/rate-limiter.js';
 import type { TenantScope } from '../../lib/tenant-scope.js';
-import type { NotificationScheduler } from '../notifications/producer.js';
+import type { RealtimeEmitter } from '../../realtime/emitter.js';
+import type { NotificationRef, NotificationScheduler } from '../notifications/producer.js';
 import type {
   CancelRequestRequest,
   CreateRequestRequest,
@@ -146,17 +147,27 @@ export interface MaintenanceServiceOptions {
    * that must never be skipped.
    */
   notifications?: NotificationScheduler;
+  /**
+   * Publishes realtime hints after the transaction commits (P8-T4).
+   *
+   * Optional for the same reason the scheduler is: a unit test built without a
+   * socket layer should not have to invent one. Every publish is a hint — the
+   * client refetches — so a missing emitter costs freshness, never correctness.
+   */
+  realtime?: RealtimeEmitter;
 }
 
 export class MaintenanceService {
   private readonly db: Database;
   private readonly createLimiter: RateLimiter | undefined;
   private readonly notifications: NotificationScheduler | undefined;
+  private readonly realtime: RealtimeEmitter | undefined;
 
   constructor(options: MaintenanceServiceOptions) {
     this.db = options.db;
     this.createLimiter = options.createLimiter;
     this.notifications = options.notifications;
+    this.realtime = options.realtime;
   }
 
   async create(scope: TenantScope, input: CreateRequestRequest): Promise<RequestDetailResponse> {
@@ -166,7 +177,7 @@ export class MaintenanceService {
       await this.createLimiter.consume(`request-create|${scope.membershipId}`);
     }
 
-    return withTenant(this.db, scope.tenantId, async (tx) => {
+    const detail = await withTenant(this.db, scope.tenantId, async (tx) => {
       await requireProperty(tx, scope.tenantId, input.propertyId);
 
       if (input.unitId !== undefined) {
@@ -263,6 +274,20 @@ export class MaintenanceService {
 
       return loadDetail(tx, scope, row.id);
     });
+
+    // After the commit: staff see the queue move and the requester sees their own
+    // row appear, but nobody else in the tenant is told a neighbour filed a
+    // request (see `realtimeAudience`).
+    this.realtime?.publish({
+      type: 'request.created',
+      tenantId: scope.tenantId,
+      requestId: detail.request.id,
+      requesterMemberId: detail.request.requesterMemberId,
+      code: detail.request.code,
+      status: detail.request.status,
+    });
+
+    return detail;
   }
 
   async list(scope: TenantScope, query: RequestListQuery): Promise<RequestListResponse> {
@@ -346,12 +371,35 @@ export class MaintenanceService {
     return withTenant(this.db, scope.tenantId, (tx) => loadDetail(tx, scope, requestId));
   }
 
+  /**
+   * Whether this caller may see this request, as a boolean.
+   *
+   * The socket layer asks this before joining a `request:` room (P8-T4). It
+   * delegates to the same visibility loader the REST detail endpoint uses, so
+   * "visible over HTTP" and "visible over the socket" cannot drift apart; the
+   * loader's `404` becomes `false` because the socket only needs a yes/no, and the
+   * subscription ack answers the same `NOT_FOUND` the endpoint would.
+   */
+  async canView(scope: TenantScope, requestId: string): Promise<boolean> {
+    return withTenant(this.db, scope.tenantId, async (tx) => {
+      try {
+        await requireVisibleRequest(tx, scope, requestId);
+        return true;
+      } catch {
+        // Any refusal — not found, not yours, deleted — is the same answer here.
+        return false;
+      }
+    });
+  }
+
   async update(
     scope: TenantScope,
     requestId: string,
     input: UpdateRequestRequest,
   ): Promise<RequestDetailResponse> {
-    return withTenant(this.db, scope.tenantId, async (tx) => {
+    let changed = false;
+
+    const detail = await withTenant(this.db, scope.tenantId, async (tx) => {
       const existing = await loadVisibleRequest(tx, scope, requestId);
 
       if (!EDITABLE_STATUSES.has(existing.status)) {
@@ -411,10 +459,25 @@ export class MaintenanceService {
         .returning({ id: maintenanceRequests.id });
 
       if (!written) throw staleRequestVersion(existing.version);
+      changed = true;
 
       await recordEvent(tx, scope, requestId, 'updated', { changes });
       return loadDetail(tx, scope, requestId);
     });
+
+    // An edit with no diff writes nothing and announces nothing: a refetch hint
+    // for a no-op is noise in every open tab.
+    if (changed) {
+      this.realtime?.publish({
+        type: 'request.updated',
+        tenantId: scope.tenantId,
+        requestId: detail.request.id,
+        requesterMemberId: detail.request.requesterMemberId,
+        status: detail.request.status,
+      });
+    }
+
+    return detail;
   }
 
   /**
@@ -440,7 +503,10 @@ export class MaintenanceService {
     // Tracked outside the transaction because the email is scheduled *after* the
     // commit: a queued job for a transaction that rolled back would fetch nothing,
     // but a job for a request that was never saved is still a lie in the queue.
-    let notified = false;
+    // The tracked value lives in an object because TypeScript does not track
+    // assignments made inside the transaction closure: a plain `let` stays
+    // narrowed to its initial `null` at the publish site.
+    const outcome: { notified: NotificationRef | null } = { notified: null };
 
     const result = await withTenant(this.db, scope.tenantId, async (tx) => {
       const existing = await loadVisibleRequest(tx, scope, requestId);
@@ -507,7 +573,7 @@ export class MaintenanceService {
       // In-app, inside the transaction: a status change the requester cannot see
       // is a request they have to poll for. The requester is told, and never told
       // about their own action.
-      notified = await notifyStatusChange(
+      outcome.notified = await notifyStatusChange(
         tx,
         scope,
         existing,
@@ -525,7 +591,27 @@ export class MaintenanceService {
       return loadDetail(tx, scope, requestId);
     });
 
-    if (notified) await this.notifications?.schedule(scope.tenantId, requestId);
+    if (outcome.notified !== null) {
+      const notified = outcome.notified;
+      await this.notifications?.schedule(scope.tenantId, requestId);
+      // Published only once the row exists: the bell marks a notification it can
+      // then fetch. Emitting inside the transaction could announce a rollback.
+      this.realtime?.publish({
+        type: 'notification.created',
+        tenantId: scope.tenantId,
+        recipientMemberId: notified.recipientMemberId,
+        notificationId: notified.id,
+        notificationType: notified.type,
+      });
+    }
+
+    this.realtime?.publish({
+      type: 'request.updated',
+      tenantId: scope.tenantId,
+      requestId: result.request.id,
+      requesterMemberId: result.request.requesterMemberId,
+      status: result.request.status,
+    });
 
     return result;
   }
@@ -543,7 +629,7 @@ export class MaintenanceService {
     requestId: string,
     input: CancelRequestRequest,
   ): Promise<RequestDetailResponse> {
-    return withTenant(this.db, scope.tenantId, async (tx) => {
+    const detail = await withTenant(this.db, scope.tenantId, async (tx) => {
       const existing = await loadVisibleRequest(tx, scope, requestId);
       const actor = actorOf(scope);
 
@@ -587,6 +673,16 @@ export class MaintenanceService {
 
       return loadDetail(tx, scope, requestId);
     });
+
+    this.realtime?.publish({
+      type: 'request.updated',
+      tenantId: scope.tenantId,
+      requestId: detail.request.id,
+      requesterMemberId: detail.request.requesterMemberId,
+      status: detail.request.status,
+    });
+
+    return detail;
   }
 
   /**
@@ -601,7 +697,7 @@ export class MaintenanceService {
     requestId: string,
     input: ReopenRequestRequest,
   ): Promise<RequestDetailResponse> {
-    return withTenant(this.db, scope.tenantId, async (tx) => {
+    const detail = await withTenant(this.db, scope.tenantId, async (tx) => {
       const existing = await loadVisibleRequest(tx, scope, requestId);
 
       if (existing.status !== 'closed') {
@@ -655,6 +751,16 @@ export class MaintenanceService {
 
       return loadDetail(tx, scope, requestId);
     });
+
+    this.realtime?.publish({
+      type: 'request.updated',
+      tenantId: scope.tenantId,
+      requestId: detail.request.id,
+      requesterMemberId: detail.request.requesterMemberId,
+      status: detail.request.status,
+    });
+
+    return detail;
   }
 
   /** Links two requests as the same problem (edgeCases Q38). */
@@ -930,10 +1036,11 @@ function canSeeEverything(permissions: ReadonlySet<PermissionKey>): boolean {
 /**
  * Tells the requester that their request moved.
  *
- * Returns `false` when there is nobody to tell — the requester is the actor — or
- * when the same move was already recorded (a retried mutation). The caller uses it
- * to decide whether to schedule the batched email, so a duplicate event cannot
- * produce a second message.
+ * Returns `null` when there is nobody to tell — the requester is the actor — or
+ * when the same move was already recorded (a retried mutation). The caller uses the
+ * returned row to decide whether to schedule the batched email and to publish the
+ * realtime hint, so a duplicate event cannot produce a second message or a second
+ * bell entry.
  */
 async function notifyStatusChange(
   tx: Transaction,
@@ -942,8 +1049,8 @@ async function notifyStatusChange(
   requestId: string,
   status: string,
   version: number,
-): Promise<boolean> {
-  if (existing.requesterMemberId === scope.membershipId) return false;
+): Promise<NotificationRef | null> {
+  if (existing.requesterMemberId === scope.membershipId) return null;
 
   return notify(tx, {
     tenantId: scope.tenantId,

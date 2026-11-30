@@ -37,6 +37,19 @@ export type {
 export { WORK_ORDER_STATUSES, aggregateRequestStatus } from './work-order-aggregation.js';
 export type { WorkOrderStatus, WorkOrderStatusRow } from './work-order-aggregation.js';
 export {
+  REALTIME_CLIENT_EVENTS,
+  REALTIME_EVENTS,
+  realtimeAudience,
+  realtimeRooms,
+  realtimeWireEvent,
+} from './realtime.js';
+export type {
+  RealtimeClientEventName,
+  RealtimeEventName,
+  RealtimeSignal,
+  RealtimeSignalType,
+} from './realtime.js';
+export {
   NOTIFICATION_CHANNELS,
   NOTIFICATION_TYPES,
   isNotificationChannel,

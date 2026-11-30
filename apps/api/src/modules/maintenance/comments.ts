@@ -14,6 +14,7 @@ import { DEFAULT_PAGE_SIZE, decodeCursor, paginate } from '../../lib/cursor.js';
 import { isStaff, requireVisibleRequest } from './activity.js';
 
 import type { TenantScope } from '../../lib/tenant-scope.js';
+import type { RealtimeEmitter } from '../../realtime/emitter.js';
 import type {
   AddCommentRequest,
   FeedQuery,
@@ -35,13 +36,21 @@ import type { SQL } from 'drizzle-orm';
  */
 export interface CommentServiceOptions {
   db: Database;
+  /**
+   * The realtime hint publisher (P8-T4). An internal note is published to the
+   * staff room only — the audience rule lives in `@fixflow/shared`, so this class
+   * does not decide who may overhear it.
+   */
+  realtime?: RealtimeEmitter;
 }
 
 export class CommentService {
   private readonly db: Database;
+  private readonly realtime: RealtimeEmitter | undefined;
 
   constructor(options: CommentServiceOptions) {
     this.db = options.db;
+    this.realtime = options.realtime;
   }
 
   async list(
@@ -119,8 +128,8 @@ export class CommentService {
       throw new AppError('FORBIDDEN', 403, 'لا تملك صلاحية كتابة ملاحظة داخلية.');
     }
 
-    return withTenant(this.db, scope.tenantId, async (tx) => {
-      await requireVisibleRequest(tx, scope, requestId);
+    const added = await withTenant(this.db, scope.tenantId, async (tx) => {
+      const request = await requireVisibleRequest(tx, scope, requestId);
 
       const [row] = await tx
         .insert(requestComments)
@@ -152,14 +161,33 @@ export class CommentService {
         .where(eq(organizationMembers.id, scope.membershipId));
 
       return {
-        id: row.id,
-        requestId,
-        authorMemberId: row.authorMemberId,
-        authorName: author?.name ?? '',
-        body: row.body,
-        visibility: row.visibility as RequestComment['visibility'],
-        createdAt: row.createdAt.toISOString(),
+        comment: {
+          id: row.id,
+          requestId,
+          authorMemberId: row.authorMemberId,
+          authorName: author?.name ?? '',
+          body: row.body,
+          visibility: row.visibility as RequestComment['visibility'],
+          createdAt: row.createdAt.toISOString(),
+        },
+        requesterMemberId: request.requesterMemberId,
       };
     });
+
+    const comment = added.comment;
+
+    // After the commit, and to the audience the shared rule names: an internal
+    // note never reaches the resident's room, a public one reaches staff and the
+    // requester. The payload carries the comment id, not the body (Q78).
+    this.realtime?.publish({
+      type: 'comment.created',
+      tenantId: scope.tenantId,
+      requestId,
+      commentId: comment.id,
+      visibility,
+      requesterMemberId: added.requesterMemberId,
+    });
+
+    return comment;
   }
 }

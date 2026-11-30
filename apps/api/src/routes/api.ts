@@ -19,6 +19,7 @@ import { createOrganizationsRouter } from '../modules/organizations/routes.js';
 import { createPropertiesRouter } from '../modules/properties/routes.js';
 import { createSlaRouter } from '../modules/sla/routes.js';
 import { createWorkOrderRouter } from '../modules/work-orders/routes.js';
+import { createRealtimeRouter } from '../realtime/routes.js';
 
 import type { AssetService } from '../modules/assets/service.js';
 import type { AttachmentService } from '../modules/attachments/service.js';
@@ -34,6 +35,7 @@ import type { OrganizationService } from '../modules/organizations/service.js';
 import type { PropertyService } from '../modules/properties/service.js';
 import type { SlaService } from '../modules/sla/service.js';
 import type { WorkOrderService } from '../modules/work-orders/service.js';
+import type { RealtimeTicketStore } from '../realtime/tickets.js';
 
 /**
  * Services the API needs, injected at the composition root.
@@ -61,6 +63,8 @@ export interface ApiDependencies {
   workOrders?: WorkOrderService;
   sla?: SlaService;
   notifications?: NotificationService;
+  /** One-time socket tickets (P8-T4). Mounted as `POST /realtime/ticket`. */
+  realtimeTickets?: RealtimeTicketStore;
   /** Required alongside the modules: their routes set and clear the session cookie. */
   sessionCookie?: SessionCookie;
 }
@@ -110,6 +114,7 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
     workOrders,
     sla,
     notifications,
+    realtimeTickets,
     sessionCookie,
   } = dependencies;
 
@@ -146,6 +151,19 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
       ? createMembershipsRouter(memberships, { cookie: sessionCookie })
       : unconfiguredModule('memberships'),
   );
+
+  // The socket's only HTTP surface: a one-time ticket for the handshake (R14).
+  // Not nested under an organization: the tenant is the session's active one.
+  if (realtimeTickets !== undefined && memberships !== undefined && sessionCookie !== undefined) {
+    router.use(
+      '/realtime',
+      createRealtimeRouter({
+        cookie: sessionCookie,
+        members: memberships,
+        tickets: realtimeTickets,
+      }),
+    );
+  }
 
   /**
    * Everything scoped to one organization: properties, buildings, units, assets,

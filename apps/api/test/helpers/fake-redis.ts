@@ -50,6 +50,20 @@ export class FakeRedis implements SessionRedisClient, RateLimitRedisClient {
     return 'OK';
   }
 
+  /**
+   * GETDEL is a single round trip, so two racing consumers cannot both read the
+   * same one-time ticket. The fake must therefore remove the key before the
+   * caller can observe the value, exactly like the server.
+   */
+  async getdel(key: string): Promise<string | null> {
+    this.tick();
+    this.sweep();
+    const entry = this.strings.get(key);
+    if (entry === undefined) return null;
+    this.strings.delete(key);
+    return entry.value;
+  }
+
   async del(...keys: string[]): Promise<number> {
     this.tick();
     let removed = 0;

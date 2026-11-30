@@ -29,6 +29,23 @@ export default defineConfig({
         target: process.env['VITE_API_PROXY_TARGET'] ?? 'http://127.0.0.1:4000',
         changeOrigin: false,
       },
+      /**
+       * The realtime channel (P8-T4).
+       *
+       * Socket.IO lives at its own path, not under `/api`, so it needs its own
+       * entry. `ws: true` is the whole point: the HTTP polling fallback would
+       * work without it, but the websocket upgrade would be refused and every
+       * connection would degrade to long polling forever.
+       *
+       * Proxying it also keeps the handshake same-origin in development, which is
+       * how it will run in production behind the host rewrite — so a CORS problem
+       * cannot appear for the first time in production.
+       */
+      '/socket.io': {
+        target: process.env['VITE_API_PROXY_TARGET'] ?? 'http://127.0.0.1:4000',
+        changeOrigin: false,
+        ws: true,
+      },
       // Probes are not proxied: the frontend never calls them, and a health
       // check that hits the API through the web server would be misleading.
     },

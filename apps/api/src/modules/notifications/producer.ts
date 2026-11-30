@@ -37,13 +37,30 @@ export interface NotifyInput {
 }
 
 /**
- * Inserts one notification, returning `true` only when it is new.
+ * What a created notification is worth to the code that has to announce it.
  *
- * `false` means the same event was already recorded for this recipient — a retry,
- * or a producer called twice — and the caller must not schedule another email.
+ * The id is needed because the realtime event tells the recipient's bell *which*
+ * row appeared, so it can mark it unread without refetching the page. Returning a
+ * record rather than a bare id keeps the recipient (the membership, not the user)
+ * travelling with the row it belongs to, so the publisher cannot announce an id to
+ * the wrong inbox.
  */
-export async function notify(tx: Transaction, input: NotifyInput): Promise<boolean> {
-  const inserted = await tx
+export interface NotificationRef {
+  id: string;
+  recipientMemberId: string;
+  type: NotificationType;
+  requestId: string;
+}
+
+/**
+ * Inserts one notification, returning its id only when it is new.
+ *
+ * `null` means the same event was already recorded for this recipient — a retry,
+ * or a producer called twice — and the caller must not schedule another email or
+ * publish a second realtime event for a row that already existed.
+ */
+export async function notify(tx: Transaction, input: NotifyInput): Promise<NotificationRef | null> {
+  const [inserted] = await tx
     .insert(notifications)
     .values({
       tenantId: input.tenantId,
@@ -60,7 +77,14 @@ export async function notify(tx: Transaction, input: NotifyInput): Promise<boole
     .onConflictDoNothing()
     .returning({ id: notifications.id });
 
-  return inserted.length > 0;
+  if (inserted === undefined) return null;
+
+  return {
+    id: inserted.id,
+    recipientMemberId: input.recipientMemberId,
+    type: input.type,
+    requestId: input.requestId,
+  };
 }
 
 /** How long the email side waits, so a burst becomes one message (edge Q76). */

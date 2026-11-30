@@ -1,4 +1,7 @@
+import { createServer } from 'node:http';
+
 import { openDatabase, pingDatabase, type Database } from '@fixflow/db';
+import { createAdapter } from '@socket.io/redis-adapter';
 import { Redis } from 'ioredis';
 
 import { createApp } from './app.js';
@@ -25,6 +28,9 @@ import { OrganizationService } from './modules/organizations/service.js';
 import { PropertyService } from './modules/properties/service.js';
 import { SlaService } from './modules/sla/service.js';
 import { WorkOrderService } from './modules/work-orders/service.js';
+import { noopRealtimeEmitter, type RealtimeEmitter } from './realtime/emitter.js';
+import { attachRealtime } from './realtime/socket-server.js';
+import { RealtimeTicketStore } from './realtime/tickets.js';
 
 import type { ApiDependencies } from './routes/api.js';
 
@@ -67,6 +73,37 @@ interface Infrastructure {
   /** Producer-side queue handles; closed on shutdown after HTTP drains. */
   jobQueue: JobQueue;
   queueConnection: Redis;
+  /** Socket.IO adapter connections: a subscriber cannot issue normal commands. */
+  realtimePub: Redis;
+  realtimeSub: Redis;
+  /** Concrete handles, so the socket server is wired without optional-chain casts. */
+  maintenance: MaintenanceService;
+  realtimeTickets: RealtimeTicketStore;
+}
+
+/**
+ * A stable emitter whose target is installed after the socket server exists.
+ *
+ * The services are built before the HTTP server (the app needs the services), but
+ * the emitter only exists once that server does. This forwarder closes the cycle
+ * without a service holding a mutable field: services keep one reference for their
+ * lifetime, and the composition root swaps what it points at exactly once. Until
+ * then it is the no-op emitter, so an early publish is dropped rather than thrown.
+ */
+function createRealtimeForwarder(): {
+  emitter: RealtimeEmitter;
+  install: (target: RealtimeEmitter) => void;
+} {
+  let current: RealtimeEmitter = noopRealtimeEmitter;
+  return {
+    emitter: {
+      publish: (signal) => current.publish(signal),
+      evictUser: (userId) => current.evictUser(userId),
+    },
+    install: (target) => {
+      current = target;
+    },
+  };
 }
 
 /**
@@ -80,6 +117,7 @@ function buildInfrastructure(
   env: Env,
   db: Database,
   logger: ReturnType<typeof createLogger>,
+  realtime: RealtimeEmitter,
 ): Infrastructure {
   // The worker owns SMTP and rendering. The API only validates and enqueues, so
   // an auth response never waits for a mail server. A dedicated connection is
@@ -127,10 +165,45 @@ function buildInfrastructure(
     maxAgeSeconds: env.SESSION_TTL_SECONDS,
   });
 
+  const maintenance = new MaintenanceService({
+    db,
+    createLimiter: new RateLimiter(redis, {
+      name: 'request.create',
+      limit: REQUEST_CREATE_LIMIT,
+      windowMs: REQUEST_CREATE_WINDOW_MS,
+    }),
+    // The email half of a notification is debounced; the in-app row was
+    // already written inside the mutation's transaction.
+    notifications: notificationScheduler,
+    realtime,
+  });
+
+  // One-time tickets for the socket handshake (R14). Shares the session Redis
+  // client: tickets are 60-second keys, not a second failure surface.
+  const realtimeTickets = new RealtimeTicketStore(redis);
+
+  // The Socket.IO Redis adapter needs a pub and a sub connection of its own: a
+  // client in subscriber mode cannot issue ordinary commands. They are created
+  // here so shutdown can quit them alongside the rest.
+  const realtimePub = redis.duplicate();
+  const realtimeSub = redis.duplicate();
+  for (const [name, client] of [
+    ['realtime-pub', realtimePub],
+    ['realtime-sub', realtimeSub],
+  ] as const) {
+    client.on('error', (error: unknown) => {
+      logger.error({ err: error, client: name }, 'realtime redis connection error');
+    });
+  }
+
   return {
     redis,
     jobQueue,
     queueConnection,
+    realtimePub,
+    realtimeSub,
+    maintenance,
+    realtimeTickets,
     dependencies: {
       sessionCookie,
       organizations: new OrganizationService({ db, sessions }),
@@ -139,6 +212,7 @@ function buildInfrastructure(
         sessions,
         emailQueue,
         webBaseUrl: env.WEB_PUBLIC_URL,
+        realtime,
       }),
       properties: new PropertyService({ db }),
       assets: new AssetService({ db }),
@@ -155,24 +229,15 @@ function buildInfrastructure(
         }),
       }),
       categories: new CategoryService({ db }),
-      workOrders: new WorkOrderService({ db, notifications: notificationScheduler }),
+      workOrders: new WorkOrderService({ db, notifications: notificationScheduler, realtime }),
       sla: new SlaService({ db }),
       // The inbox has no scheduler here yet: the producer that batches email is
       // wired with the mutation sites in the next step.
       notifications: new NotificationService({ db }),
-      comments: new CommentService({ db }),
+      comments: new CommentService({ db, realtime }),
       activity: new ActivityService({ db }),
-      maintenance: new MaintenanceService({
-        db,
-        createLimiter: new RateLimiter(redis, {
-          name: 'request.create',
-          limit: REQUEST_CREATE_LIMIT,
-          windowMs: REQUEST_CREATE_WINDOW_MS,
-        }),
-        // The email half of a notification is debounced; the in-app row was
-        // already written inside the mutation's transaction.
-        notifications: notificationScheduler,
-      }),
+      maintenance,
+      realtimeTickets,
       auth: new AuthService({
         db,
         emailQueue,
@@ -209,6 +274,7 @@ function buildInfrastructure(
 function main(): void {
   const env = bootstrapEnv();
   const logger = createLogger({ level: env.LOG_LEVEL });
+  const realtimeForwarder = createRealtimeForwarder();
 
   // The runtime role, not the owner: `fixflow_app` is NOSUPERUSER NOBYPASSRLS,
   // so every query it makes is subject to row-level security.
@@ -222,7 +288,7 @@ function main(): void {
     },
   });
 
-  const infrastructure = buildInfrastructure(env, database.db, logger);
+  const infrastructure = buildInfrastructure(env, database.db, logger, realtimeForwarder.emitter);
 
   const app = createApp({
     env: {
@@ -251,7 +317,31 @@ function main(): void {
     },
   });
 
-  const server = app.listen(env.API_PORT, () => {
+  // Socket.IO upgrades the same HTTP server the REST API listens on: one port,
+  // one TLS certificate, and `/socket.io` cannot drift from the API's origin.
+  const server = createServer(app);
+
+  const realtime = attachRealtime({
+    httpServer: server,
+    tickets: infrastructure.realtimeTickets,
+    // The socket's request-room authorisation is the REST visibility rule.
+    canViewRequest: (principal, requestId) =>
+      infrastructure.maintenance.canView(principal, requestId),
+    logger,
+    corsOrigins: env.CORS_ORIGINS,
+    // Cross-process delivery: the worker's `sla.breached` reaches this server's
+    // clients through the shared Redis channel, and an eviction issued by one API
+    // instance disconnects sockets held by another.
+    configureAdapter: (io) => {
+      io.adapter(createAdapter(infrastructure.realtimePub, infrastructure.realtimeSub));
+    },
+  });
+
+  // From here on, a service publish reaches a socket. Before this line it was
+  // dropped by the no-op emitter, which is why a boot-time publish is not an error.
+  realtimeForwarder.install(realtime.emitter);
+
+  server.listen(env.API_PORT, () => {
     logger.info({ port: env.API_PORT, nodeEnv: env.NODE_ENV }, 'api listening');
   });
 
@@ -270,8 +360,14 @@ function main(): void {
     shuttingDown = true;
     logger.info({ signal }, 'shutdown started');
 
-    // Stop accepting new connections; wait for existing ones.
-    server.close((closeError) => {
+    // Close the sockets and the HTTP server they upgraded. `io.close()` closes
+    // the server too, so it replaces `server.close()` rather than following it.
+    void (async () => {
+      const closeError = await realtime.close().then(
+        () => null,
+        (error: unknown) => error,
+      );
+
       // Close the pool, Redis sockets and queue producer even when the HTTP
       // close failed: leaving any of them open keeps the process alive and turns
       // a bad shutdown into a hang.
@@ -280,17 +376,21 @@ function main(): void {
         await infrastructure.queueConnection.quit();
       };
 
-      void Promise.allSettled([database.close(), infrastructure.redis.quit(), closeQueue()]).then(
-        () => {
-          if (closeError) {
-            logger.error({ err: closeError }, 'shutdown failed');
-            process.exit(1);
-          }
-          logger.info('shutdown complete');
-          process.exit(0);
-        },
-      );
-    });
+      await Promise.allSettled([
+        database.close(),
+        infrastructure.redis.quit(),
+        infrastructure.realtimePub.quit(),
+        infrastructure.realtimeSub.quit(),
+        closeQueue(),
+      ]);
+
+      if (closeError !== null) {
+        logger.error({ err: closeError }, 'shutdown failed');
+        process.exit(1);
+      }
+      logger.info('shutdown complete');
+      process.exit(0);
+    })();
 
     // Do not wait forever on a hung keep-alive connection.
     setTimeout(() => {

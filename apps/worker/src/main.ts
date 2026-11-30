@@ -12,6 +12,7 @@ import { cleanupProcessor } from './processors/cleanup.js';
 import { createEmailProcessor } from './processors/email.js';
 import { createNotificationDigestProcessor } from './processors/notifications.js';
 import { DEAD_LETTER_QUEUE, QUEUE_NAMES, jobOptions } from './queues.js';
+import { createRealtimePublisher } from './realtime.js';
 import { createErrorReporter } from './reporter.js';
 import { createWorkerRuntime } from './runtime.js';
 import { startScanLoop } from './scan-loop.js';
@@ -161,6 +162,14 @@ async function main(): Promise<void> {
     });
   });
 
+  /**
+   * The write-only side of the API's realtime channel.
+   *
+   * Built on the queue connection: the emitter only publishes, so it needs no
+   * subscriber client and no second connection to explain to the shutdown path.
+   */
+  const realtime = createRealtimePublisher({ redis: connection, log });
+
   const deadLetterQueue = new Queue(DEAD_LETTER_QUEUE, { connection });
   const deadLetter = new BullMqDeadLetterSink(deadLetterQueue);
 
@@ -270,6 +279,22 @@ async function main(): Promise<void> {
         db: appDatabase.db,
         // Discovery only; the tenant-scoped work itself runs through `appDatabase`.
         ownerDb: ownerDatabase.db,
+        /**
+         * A created escalation is announced on the socket the moment it exists.
+         *
+         * The scan's own catch-up rule makes this safe to run after a long outage:
+         * it writes one row per breach level and this hook fires once per row, so
+         * a restart announces each breach exactly once rather than once per scan.
+         */
+        onEscalation: (escalation) => {
+          realtime.publish({
+            type: 'sla.breached',
+            tenantId: escalation.tenantId,
+            requestId: escalation.requestId,
+            level: escalation.level,
+            reason: escalation.reason,
+          });
+        },
       }),
     log,
     onError: (error) => {

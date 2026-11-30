@@ -35,7 +35,8 @@ import { applyRequestStatus, badgeFor, badgesFor } from '../sla/service.js';
 import { pickAutoAssignee, type AutoAssignCandidate } from './auto-assign.js';
 
 import type { TenantScope } from '../../lib/tenant-scope.js';
-import type { NotificationScheduler } from '../notifications/producer.js';
+import type { RealtimeEmitter } from '../../realtime/emitter.js';
+import type { NotificationRef, NotificationScheduler } from '../notifications/producer.js';
 import type {
   AssignWorkOrderRequest,
   CreateWorkLogRequest,
@@ -163,15 +164,19 @@ export interface WorkOrderServiceOptions {
   db: Database;
   /** Queues the batched notification email (P8-T3). Optional for unit tests. */
   notifications?: NotificationScheduler;
+  /** Publishes realtime hints after commit (P8-T4). Optional for unit tests. */
+  realtime?: RealtimeEmitter;
 }
 
 export class WorkOrderService {
   private readonly db: Database;
   private readonly notifications: NotificationScheduler | undefined;
+  private readonly realtime: RealtimeEmitter | undefined;
 
   constructor(options: WorkOrderServiceOptions) {
     this.db = options.db;
     this.notifications = options.notifications;
+    this.realtime = options.realtime;
   }
 
   async create(
@@ -387,10 +392,18 @@ export class WorkOrderService {
   ): Promise<{ workOrder: WorkOrderDetail; warnings: string[] }> {
     requireDispatcher(scope);
 
-    let notified = false;
+    // Tracked in an object: TypeScript does not follow assignments made inside the
+    // transaction closure, so plain `let`s would be narrowed to their initial null
+    // at the publish site.
+    const outcome: {
+      notified: NotificationRef | null;
+      assigned: { memberId: string; role: string } | null;
+      requesterMemberId: string | null;
+    } = { notified: null, assigned: null, requesterMemberId: null };
 
     const result = await withTenant(this.db, scope.tenantId, async (tx) => {
       const existing = await loadVisibleOrder(tx, scope, workOrderId);
+      outcome.requesterMemberId = await requestRequester(tx, scope.tenantId, existing.requestId);
 
       if (existing.status === 'completed' || existing.status === 'cancelled') {
         throw new AppError('ILLEGAL_TRANSITION', 409, 'لا يمكن إسناد أمر عمل منته.', [
@@ -434,6 +447,8 @@ export class WorkOrderService {
         .returning({ id: workOrderAssignments.id });
 
       if (inserted.length > 0) {
+        outcome.assigned = { memberId: input.memberId, role: input.role };
+
         await recordEvent(tx, scope, existing.requestId, 'work_order_assigned', {
           workOrderId,
           memberId: input.memberId,
@@ -444,7 +459,7 @@ export class WorkOrderService {
         // page. Versioned by the assignee, so re-assigning the same person is the
         // same event and does not notify twice.
         if (input.memberId !== scope.membershipId) {
-          notified = await notify(tx, {
+          outcome.notified = await notify(tx, {
             tenantId: scope.tenantId,
             recipientMemberId: input.memberId,
             type: 'work_order_assigned',
@@ -462,7 +477,29 @@ export class WorkOrderService {
       return { workOrder: (await loadDetail(tx, scope, workOrderId)).workOrder, warnings };
     });
 
-    if (notified) await this.notifications?.schedule(scope.tenantId, result.workOrder.requestId);
+    if (outcome.notified !== null) {
+      const notified = outcome.notified;
+      await this.notifications?.schedule(scope.tenantId, result.workOrder.requestId);
+      this.realtime?.publish({
+        type: 'notification.created',
+        tenantId: scope.tenantId,
+        recipientMemberId: notified.recipientMemberId,
+        notificationId: notified.id,
+        notificationType: notified.type,
+      });
+    }
+
+    if (outcome.assigned !== null) {
+      const { assigned } = outcome;
+      this.realtime?.publish({
+        type: 'workorder.assigned',
+        tenantId: scope.tenantId,
+        requestId: result.workOrder.requestId,
+        workOrderId: result.workOrder.id,
+        memberId: assigned.memberId,
+        role: assigned.role,
+      });
+    }
 
     return result;
   }
@@ -534,8 +571,14 @@ export class WorkOrderService {
     workOrderId: string,
     input: WorkOrderStatusRequest,
   ): Promise<WorkOrderDetailResponse> {
-    return withTenant(this.db, scope.tenantId, async (tx) => {
+    // An object holder rather than a `let`: TypeScript does not track assignments
+    // made inside the transaction closure, so a bare `let` would still be `null`
+    // (and therefore `never`) at the publish site below.
+    const outcome: { requesterMemberId: string | null } = { requesterMemberId: null };
+
+    const result = await withTenant(this.db, scope.tenantId, async (tx) => {
       const existing = await loadVisibleOrder(tx, scope, workOrderId);
+      outcome.requesterMemberId = await requestRequester(tx, scope.tenantId, existing.requestId);
       const from = existing.status as WorkOrderStatus;
       const to = input.status;
       const dispatcher = canDispatch(scope.permissions);
@@ -619,6 +662,23 @@ export class WorkOrderService {
 
       return loadDetail(tx, scope, workOrderId);
     });
+
+    // After the commit: staff see the board move, the technician sees the order
+    // they are working, and the requester sees their own request's promise move.
+    // `null` can only mean the request row is gone, in which case there is no
+    // audience to name and no request to point an event at.
+    if (outcome.requesterMemberId !== null) {
+      this.realtime?.publish({
+        type: 'workorder.status_changed',
+        tenantId: scope.tenantId,
+        requestId: result.workOrder.requestId,
+        workOrderId: result.workOrder.id,
+        requesterMemberId: outcome.requesterMemberId,
+        status: result.workOrder.status,
+      });
+    }
+
+    return result;
   }
 
   async addTask(
@@ -1213,6 +1273,26 @@ async function autoAssignInTx(
   }
 
   return picked;
+}
+
+/**
+ * The requester of a work order's parent request.
+ *
+ * Only the realtime audience needs it: `workorder.status_changed` names the
+ * requester's room so the person waiting on the job sees the state move without
+ * polling. `null` means the request row is gone, which the order's join already
+ * makes impossible — the caller treats it as "nobody to name" regardless.
+ */
+async function requestRequester(
+  tx: Transaction,
+  tenantId: string,
+  requestId: string,
+): Promise<string | null> {
+  const [row] = await tx
+    .select({ requesterMemberId: maintenanceRequests.requesterMemberId })
+    .from(maintenanceRequests)
+    .where(and(eq(maintenanceRequests.tenantId, tenantId), eq(maintenanceRequests.id, requestId)));
+  return row?.requesterMemberId ?? null;
 }
 
 /**

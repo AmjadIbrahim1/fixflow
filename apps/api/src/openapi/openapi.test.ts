@@ -233,6 +233,26 @@ describe('OpenAPI document', () => {
     }
   });
 
+  const realtimeOperations: [string, 'post'][] = [['/api/v1/realtime/ticket', 'post']];
+
+  it('documents the one-time realtime ticket as a cookie-authenticated route', () => {
+    // The socket is not an HTTP contract, so it is absent from the document — but
+    // the ticket is. A browser cannot open an authenticated socket without first
+    // asking the API for one, so the endpoint a client has to call belongs here.
+    for (const [path, method] of realtimeOperations) {
+      const operation = document.paths?.[path]?.[method];
+      expect(
+        operation,
+        `${method.toUpperCase()} ${path} is missing from the document`,
+      ).toBeDefined();
+      expect(operation?.tags).toContain('Realtime');
+      // It issues a credential, so it must never look callable anonymously.
+      expect(operation?.security).toEqual([{ sessionCookie: [] }]);
+      // 201 with the ticket, not 200: nothing was created that a GET could read back.
+      expect(operation?.responses).toHaveProperty('201');
+    }
+  });
+
   it('documents every property route under the Properties tag', () => {
     for (const [path, method] of propertyOperations) {
       const operation = document.paths?.[path]?.[method];
@@ -322,6 +342,7 @@ describe('OpenAPI document', () => {
       ...workOrderOperations.map(([path]) => path),
       ...slaOperations.map(([path]) => path),
       ...notificationOperations.map(([path]) => path),
+      ...realtimeOperations.map(([path]) => path),
     ]);
 
     expect(documented.filter((path) => !implemented.has(path))).toEqual([]);
