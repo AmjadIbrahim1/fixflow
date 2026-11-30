@@ -3,6 +3,10 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
 
+import type { RealtimeClient } from '@/lib/socket';
+
+import { setRealtimeClientFactory } from '@/hooks/use-socket';
+
 /**
  * jsdom does not implement `matchMedia`, which the theme resolver calls. A stub
  * returning "no preference" keeps tests deterministic; a test that cares about
@@ -33,6 +37,35 @@ class ResizeObserverStub {
   disconnect(): void {}
 }
 globalThis.ResizeObserver ??= ResizeObserverStub as unknown as typeof ResizeObserver;
+
+/**
+ * No test opens a socket.
+ *
+ * Any render of the app shell mounts the realtime hook, and the real factory would
+ * have `io()` reach for a server from jsdom, retry in the background and keep the
+ * process alive after the test finished. This stub is disconnected and delivers
+ * nothing; a test that needs real client behaviour installs its own factory with
+ * `setRealtimeClientFactory` and drives a fake socket through `createRealtimeClient`.
+ */
+const offlineClient: RealtimeClient = {
+  status: 'disconnected',
+  on() {
+    return () => {};
+  },
+  onStatusChange(handler) {
+    handler('disconnected');
+    return () => {};
+  },
+  async subscribeRequest() {
+    return { ok: false, code: 'INTERNAL_ERROR' };
+  },
+  async unsubscribeRequest() {
+    return { ok: false, code: 'INTERNAL_ERROR' };
+  },
+  disconnect() {},
+};
+
+setRealtimeClientFactory(() => offlineClient);
 
 afterEach(() => {
   cleanup();

@@ -54,3 +54,4 @@ Thumbs.db
 # local dev logs (never committed)
 .dev-logs/
 .tmp-build/
+.tmp/

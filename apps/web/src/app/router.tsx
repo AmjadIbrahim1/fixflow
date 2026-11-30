@@ -34,6 +34,10 @@ const AssetsPage = lazy(() => import('@/features/assets/assets-page'));
 const SlaOverduePage = lazy(() => import('@/features/sla/overdue-page'));
 const SlaPoliciesPage = lazy(() => import('@/features/sla/policies-page'));
 const SettingsPage = lazy(() => import('@/features/settings/settings-page'));
+const NotificationsPage = lazy(() => import('@/features/notifications/notifications-page'));
+const NotificationPreferencesPage = lazy(
+  () => import('@/features/notifications/notification-preferences-page'),
+);
 
 function withSuspense(node: React.ReactNode) {
   return <Suspense fallback={<LoadingScreen />}>{node}</Suspense>;
@@ -116,7 +120,14 @@ export const routes: RouteObject[] = [
       { path: 'assets', element: withSuspense(<AssetsPage />) },
       { path: 'sla', element: withSuspense(<SlaOverduePage />) },
       { path: 'sla/policies', element: withSuspense(<SlaPoliciesPage />) },
+      // The bell's panel shows the last few rows; this is the full inbox. Both
+      // live behind the same guard as the rest of `/app`.
+      { path: 'notifications', element: withSuspense(<NotificationsPage />) },
       { path: 'settings', element: withSuspense(<SettingsPage />) },
+      {
+        path: 'settings/notifications',
+        element: withSuspense(<NotificationPreferencesPage />),
+      },
     ],
   },
   {

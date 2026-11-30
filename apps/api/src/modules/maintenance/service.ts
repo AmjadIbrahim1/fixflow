@@ -155,6 +155,15 @@ export interface MaintenanceServiceOptions {
    * client refetches — so a missing emitter costs freshness, never correctness.
    */
   realtime?: RealtimeEmitter;
+  /**
+   * Reports a failure that happens *after* the business write committed.
+   *
+   * The in-app row is the durable half of a notification; the emailed digest is a
+   * queue away. A queue outage must not turn a committed status change into a 500
+   * (the caller would retry into `409 STALE_VERSION`), so this is where the
+   * operator hears about the email half that could not be scheduled.
+   */
+  onBackgroundError?: (error: unknown, context: string) => void;
 }
 
 export class MaintenanceService {
@@ -162,12 +171,14 @@ export class MaintenanceService {
   private readonly createLimiter: RateLimiter | undefined;
   private readonly notifications: NotificationScheduler | undefined;
   private readonly realtime: RealtimeEmitter | undefined;
+  private readonly onBackgroundError: ((error: unknown, context: string) => void) | undefined;
 
   constructor(options: MaintenanceServiceOptions) {
     this.db = options.db;
     this.createLimiter = options.createLimiter;
     this.notifications = options.notifications;
     this.realtime = options.realtime;
+    this.onBackgroundError = options.onBackgroundError;
   }
 
   async create(scope: TenantScope, input: CreateRequestRequest): Promise<RequestDetailResponse> {
@@ -593,7 +604,13 @@ export class MaintenanceService {
 
     if (outcome.notified !== null) {
       const notified = outcome.notified;
-      await this.notifications?.schedule(scope.tenantId, requestId);
+      try {
+        await this.notifications?.schedule(scope.tenantId, requestId);
+      } catch (error) {
+        // The transaction is already committed. Failing here would report a 500
+        // for a change that happened, and the retry would be refused as stale.
+        this.onBackgroundError?.(error, 'notification digest scheduling');
+      }
       // Published only once the row exists: the bell marks a notification it can
       // then fetch. Emitting inside the transaction could announce a rollback.
       this.realtime?.publish({

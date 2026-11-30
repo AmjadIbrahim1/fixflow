@@ -44,6 +44,12 @@ export interface SlaClock {
   /** Non-null while paused: when the current pause began. */
   pausedAt: Date | null;
   completedAt: Date | null;
+  /**
+   * Set by the scanner when any target is missed (edge Q60). Optional because the
+   * pure arithmetic does not need it; a badge or queue that receives it must show
+   * the breach even when the *resolution* deadline is still ahead.
+   */
+  breachedAt?: Date | null;
 }
 
 /**
@@ -205,10 +211,17 @@ export function slaState(input: SlaStateInput): SlaState {
   const { clock, now } = input;
 
   if (clock.completedAt !== null) {
+    // A recorded breach does not disappear because work finished later: the
+    // promise was missed, and edge Q60 requires the flag to remain visible.
+    if (clock.breachedAt != null) return 'breached';
     // Completed late is still breached: finishing does not erase the miss.
     const due = clock.resolutionDueAt;
     return clock.completedAt.getTime() > due.getTime() ? 'breached' : 'completed';
   }
+
+  // A missed *response* is a breach even while the resolution deadline is still
+  // ahead; the badge used to read "on track" between the two deadlines.
+  if (clock.breachedAt != null) return 'breached';
 
   const due = effectiveDueAt(clock, 'resolution', now);
   const remaining = due.getTime() - now.getTime();
@@ -234,8 +247,13 @@ export function slaState(input: SlaStateInput): SlaState {
  * Progress.
  */
 export function responseMissed(clock: SlaClock, now: Date): boolean | null {
-  if (clock.responseMetAt !== null) return false;
   const due = effectiveDueAt(clock, 'response', now);
+  if (clock.responseMetAt !== null) {
+    // A response that landed after the target is a miss, not a success. The old
+    // `false` for every recorded response made a late start read as "Responded
+    // within the target" in the badge.
+    return clock.responseMetAt.getTime() > due.getTime();
+  }
   // `<=`, like `slaState`'s breach test: at the exact instant a target is due it is
   // already missed. The scanner uses the same rule, so the badge and the escalation
   // can never disagree about which side of the boundary a clock is on.

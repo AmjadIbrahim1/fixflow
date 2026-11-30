@@ -103,7 +103,7 @@ describe('email processor', () => {
 
   it('flags a hard bounce and suppresses every later send to that address', async () => {
     const { processor, send, markInvalid, logged } = harness();
-    send.mockRejectedValueOnce(new MailDeliveryError('550 5.1.1 mailbox unavailable', true));
+    send.mockRejectedValueOnce(new MailDeliveryError('550 5.1.1 mailbox unavailable', true, true));
 
     // The first attempt fails permanently. It is swallowed on purpose: retrying a
     // rejected mailbox cannot succeed, and five attempts is how a sender earns a
@@ -143,7 +143,7 @@ describe('email processor', () => {
     // An invitation may be sent to somebody who has not registered. There is no
     // row to flip, so the send is logged and the job is done rather than retried.
     const { processor, send, markInvalid, logged } = harness({ markable: false });
-    send.mockRejectedValueOnce(new MailDeliveryError('550 unknown recipient', true));
+    send.mockRejectedValueOnce(new MailDeliveryError('550 unknown recipient', true, true));
 
     await expect(
       processor.run({ payload: payload(), tx, jobId: 'job-6', attempt: 1 }),
@@ -152,6 +152,22 @@ describe('email processor', () => {
     expect(markInvalid).toHaveBeenCalledTimes(1);
     // Logged as "nothing was flagged", which is the honest record for a stranger.
     expect(logged.some((line) => line.detail?.['marked'] === false)).toBe(true);
+  });
+
+  it('does not blacklist a valid address when the sender or API key is refused', async () => {
+    const { processor, send, markInvalid, logged } = harness();
+    // 401 from Resend / a wrong sender domain: permanent for this attempt, but the
+    // recipient's mailbox is fine and every later message must still try.
+    send.mockRejectedValueOnce(new MailDeliveryError('Resend rejected (401)', true, false));
+
+    await expect(
+      processor.run({ payload: payload(), tx, jobId: 'job-8', attempt: 1 }),
+    ).resolves.toBeUndefined();
+
+    expect(markInvalid).not.toHaveBeenCalled();
+    expect(logged.map((line) => line.message)).toContain(
+      'permanent mail failure; address left untouched',
+    );
   });
 
   it('fails before the transport when a template variable is missing', async () => {

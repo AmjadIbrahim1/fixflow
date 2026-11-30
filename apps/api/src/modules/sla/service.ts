@@ -7,6 +7,7 @@ import {
   pauseClock,
   pausesClock,
   priorityMultiplier,
+  restartForReopen,
   responseMissed,
   resumeClock,
   slaState,
@@ -118,6 +119,7 @@ function clockOf(instance: SlaInstance) {
     pausedTotalSeconds: instance.pausedTotalSeconds,
     pausedAt: instance.pausedAt,
     completedAt: instance.completedAt,
+    breachedAt: instance.breachedAt,
   };
 }
 
@@ -273,6 +275,21 @@ export async function applyRequestStatus(
   };
 
   let next = clock;
+  let reopened = false;
+
+  // Leaving a completed state is a new resolution cycle, not a status change on a
+  // frozen clock. Without this, `Resolved → In Progress` kept `completedAt` set:
+  // the badge stayed "Completed", no new deadline existed, and the scanner skipped
+  // the request forever.
+  if (current.completedAt !== null && status !== 'resolved' && status !== 'closed') {
+    next = restartForReopen(
+      { ...next, reopenCount: current.reopenCount },
+      now,
+      timing,
+      Number(current.priorityMultiplier),
+    );
+    reopened = true;
+  }
 
   // Two independent facts, applied in order rather than as one four-way branch:
   //
@@ -314,6 +331,15 @@ export async function applyRequestStatus(
       completedAt: next.completedAt,
       nextCheckAt,
       updatedAt: now,
+      ...(reopened
+        ? {
+            // A new cycle gets its own ladder and a clean breach flag; keeping the
+            // old level would make the reopened request impossible to escalate.
+            reopenCount: current.reopenCount + 1,
+            escalationLevel: 0,
+            breachedAt: null,
+          }
+        : {}),
     })
     .where(and(eq(slaInstances.tenantId, tenantId), eq(slaInstances.id, current.id)))
     .returning();
@@ -358,8 +384,11 @@ export async function restartClockForReopen(
       pausedAt: null,
       pausedTotalSeconds: 0,
       reopenCount: current.reopenCount + 1,
-      // A reopen gets a new resolution promise, so the scanner must watch it again.
+      // A reopen gets a new resolution promise, so the scanner must watch it again
+      // — and a fresh escalation ladder. Keeping the old level made a fully
+      // escalated request impossible to escalate in its second cycle.
       breachedAt: null,
+      escalationLevel: 0,
       nextCheckAt: resolutionDueAt,
       updatedAt: now,
     })

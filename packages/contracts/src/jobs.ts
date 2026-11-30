@@ -140,11 +140,23 @@ export const jobPayloads = {
     reason: z.enum(['scheduled', 'on-create', 'on-update']).default('scheduled'),
   }),
 
-  /** A nudge that something is still open. */
-  reminders: z.object({
-    tenantId,
-    workOrderId: z.string().uuid(),
-  }),
+  /**
+   * A nudge that something is still open (P8-T6).
+   *
+   * Two shapes share one queue because they share one consumer: a work order that
+   * nobody acknowledged or that stopped moving, and a resolved request waiting on
+   * its requester. Exactly one id is required — a job naming neither is a producer
+   * bug and is dead-lettered rather than guessed at.
+   */
+  reminders: z
+    .object({
+      tenantId,
+      workOrderId: z.string().uuid().optional(),
+      requestId: z.string().uuid().optional(),
+    })
+    .refine((payload) => payload.workOrderId !== undefined || payload.requestId !== undefined, {
+      message: 'a reminder job needs a workOrderId or a requestId',
+    }),
 
   /** Deletes rows that have outlived their retention window. */
   cleanup: z.object({

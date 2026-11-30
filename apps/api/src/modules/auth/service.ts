@@ -6,6 +6,7 @@ import { and, desc, eq, isNull, or, sql } from 'drizzle-orm';
 
 import { RateLimitExceededError, type RateLimiter } from '../../lib/rate-limiter.js';
 import { requireSession as requireLiveSession } from '../../lib/require-session.js';
+import { noopRealtimeEmitter, type RealtimeEmitter } from '../../realtime/emitter.js';
 
 import { assertPasswordStrength, hashPassword, verifyPassword } from './password.js';
 import { SESSION_TOUCH_INTERVAL_MS, type Session, type SessionStore } from './session-store.js';
@@ -155,6 +156,11 @@ export interface AuthServiceOptions {
   emailQueue: EmailQueue;
   /** Session storage: login writes to it, logout and `getMe` read from it. */
   sessions: SessionStore;
+  /**
+   * Closes live sockets when sessions are revoked. Optional so the many tests that
+   * never open a socket need no emitter; production wires the real one.
+   */
+  realtime?: RealtimeEmitter;
   /** Where the verification link points, e.g. `https://app.fixflow.example`. */
   webBaseUrl: string;
   /**
@@ -187,6 +193,7 @@ export class AuthService {
   private readonly db: Database;
   private readonly emailQueue: EmailQueue;
   private readonly sessions: SessionStore;
+  private readonly realtime: RealtimeEmitter;
   private readonly webBaseUrl: string;
   private readonly loginLimiter: RateLimiter | undefined;
   private readonly resetLimiter: RateLimiter | undefined;
@@ -203,6 +210,7 @@ export class AuthService {
     this.db = options.db;
     this.emailQueue = options.emailQueue;
     this.sessions = options.sessions;
+    this.realtime = options.realtime ?? noopRealtimeEmitter;
     this.webBaseUrl = options.webBaseUrl.replace(/\/+$/, '');
     this.loginLimiter = options.loginLimiter;
     this.resetLimiter = options.resetLimiter;
@@ -729,6 +737,10 @@ export class AuthService {
     // commit: the worst case is a password that changed while a session outlived
     // it by one round-trip.
     await this.sessions.destroyAllForUser(user.id);
+    // The socket authenticated with a ticket derived from the session. Without
+    // eviction it keeps its principal and rooms after every session is gone — a
+    // second door left open by the one action meant to close all of them.
+    this.realtime.evictUser(user.id);
 
     return { reset: true };
   }

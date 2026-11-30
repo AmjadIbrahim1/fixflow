@@ -62,12 +62,16 @@ export function createResendMailDriver(options: ResendMailDriverOptions): MailDr
 
       const detail = await response.text().catch(() => '');
       // 429 is a rate limit and 5xx is Resend's problem: both are retryable.
-      // Every other 4xx rejects this message or this address.
+      // Every other 4xx rejects this message, but only 422 is Resend saying the
+      // *address* is invalid; 401/403 are the API key or the sending domain, and
+      // blacklisting a good recipient for those would silence it forever.
       const permanent = response.status >= 400 && response.status < 500 && response.status !== 429;
+      const recipientRejected = response.status === 422;
 
       throw new MailDeliveryError(
         `Resend rejected the message (${response.status}): ${detail.slice(0, 200)}`,
         permanent,
+        recipientRejected,
       );
     },
   };

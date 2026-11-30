@@ -19,6 +19,20 @@ export const NOTIFICATION_TYPES = [
   'request_comment',
   'work_order_assigned',
   'work_order_status_changed',
+  /**
+   * A nudge that a job is waiting on somebody (P8-T6): the technician has not
+   * acknowledged the assignment, the order has gone stale, or a dispatcher is
+   * being told the nudge was ignored. One type rather than three because the
+   * recipient, the channel, and the opt-out are identical; the sentence in the
+   * interface is chosen from `payload.stage`.
+   */
+  'work_order_reminder',
+  /**
+   * "Was it actually fixed?" — the resident's follow-up on a resolved request
+   * (edge Q46). Separate from `request_status_changed` because it asks for an
+   * action rather than reporting one.
+   */
+  'request_resolution_reminder',
   'sla_breached',
 ] as const;
 

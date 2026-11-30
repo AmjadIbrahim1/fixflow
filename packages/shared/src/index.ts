@@ -4,6 +4,7 @@ export {
   MailDeliveryError,
   emailIdempotencyKey,
   isPermanentMailError,
+  isRecipientRejectedMailError,
   renderEmail,
 } from './email/index.js';
 export type {
@@ -57,6 +58,27 @@ export {
   notificationDedupeKey,
 } from './notifications.js';
 export type { NotificationChannel, NotificationType } from './notifications.js';
+export {
+  AUTO_CLOSE_MS,
+  DAY_MS,
+  ORGANIZATION_GRACE_MS,
+  PENDING_UPLOAD_TTL_MS,
+  RESOLUTION_REMINDER_MS,
+  RESPONSE_TIMEOUT_MS,
+  SOFT_DELETE_RETENTION_MS,
+  STALE_IN_PROGRESS_MS,
+  evaluateResolutionFollowUp,
+  evaluateWorkOrderReminder,
+  reminderBucketKey,
+  reminderDayKey,
+} from './reminders.js';
+export type {
+  ResolutionFollowUp,
+  ResolutionFollowUpInput,
+  WorkOrderReminder,
+  WorkOrderReminderInput,
+  WorkOrderReminderStage,
+} from './reminders.js';
 export {
   AT_RISK_THRESHOLD,
   completeClock,

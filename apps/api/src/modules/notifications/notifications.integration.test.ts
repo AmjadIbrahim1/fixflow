@@ -1,4 +1,5 @@
-import { notifications } from '@fixflow/db';
+import { notifications, withTenant } from '@fixflow/db';
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { createTestApp } from '../../../test/helpers/app.js';
@@ -18,6 +19,7 @@ import { MembershipService } from '../memberships/service.js';
 import { OrganizationService } from '../organizations/service.js';
 import { PropertyService } from '../properties/service.js';
 
+import { notify } from './producer.js';
 import { NotificationService } from './service.js';
 
 /**
@@ -39,6 +41,8 @@ describe('notifications', () => {
   let flow: ReturnType<typeof createTenantFlow>;
   /** Every call the maintenance service made to the batcher. */
   let scheduled: { tenantId: string; requestId: string }[];
+  /** When true, the batcher behaves like a queue that cannot reach Redis. */
+  let schedulingFails: boolean;
 
   beforeAll(async () => {
     tdb = await startTestDatabase();
@@ -51,6 +55,7 @@ describe('notifications', () => {
   beforeEach(async () => {
     await tdb.truncateAll();
     scheduled = [];
+    schedulingFails = false;
     emailQueue = new InMemoryEmailQueue();
     const sessions = new SessionStore(new FakeRedis(), { ttlSeconds: 3_600 });
     const organizations = new OrganizationService({ db: tdb.db, sessions });
@@ -85,6 +90,7 @@ describe('notifications', () => {
           notifications: {
             async schedule(tenantId, requestId) {
               scheduled.push({ tenantId, requestId });
+              if (schedulingFails) throw new Error('redis unavailable');
             },
           },
         }),
@@ -243,9 +249,10 @@ describe('notifications', () => {
     );
 
     expect(response.status).toBe(200);
-    // Six event types × two channels, all on: the table stores decisions, not a
-    // full matrix, so the API is where the default becomes visible.
-    expect(response.body.data).toHaveLength(12);
+    // Every event type × two channels, all on: the table stores decisions, not a
+    // full matrix, so the API is where the default becomes visible. The count is
+    // derived from `NOTIFICATION_TYPES` (eight since the P8-T6 reminders).
+    expect(response.body.data).toHaveLength(16);
     expect(response.body.data.every((row: { enabled: boolean }) => row.enabled)).toBe(true);
   });
 
@@ -279,6 +286,85 @@ describe('notifications', () => {
     // …and every other event is untouched on both channels.
     expect(emailOff.filter((row: { enabled: boolean }) => !row.enabled)).toHaveLength(1);
     expect(inApp.every((row: { enabled: boolean }) => row.enabled)).toBe(true);
+  });
+
+  it('hides the rows and the badge for a type turned off in-app', async () => {
+    const { organizationId, resident } = await tenant('prefs-in-app');
+
+    await insert(organizationId, resident.membershipId, {
+      type: 'request_comment',
+      dedupeKey: 'comment-1',
+    });
+    await insert(organizationId, resident.membershipId, {
+      type: 'request_status_changed',
+      dedupeKey: 'status-1',
+    });
+
+    const patched = await resident.agent
+      .patch(`/api/v1/organizations/${organizationId}/me/notification-preferences`)
+      .send({ preferences: [{ type: 'request_comment', channel: 'in_app', enabled: false }] });
+    expect(patched.status).toBe(200);
+
+    const list = await resident.agent.get(
+      `/api/v1/organizations/${organizationId}/me/notifications`,
+    );
+    expect(list.body.data).toHaveLength(1);
+    expect(list.body.data[0].type).toBe('request_status_changed');
+
+    const count = await resident.agent.get(
+      `/api/v1/organizations/${organizationId}/me/notifications/unread-count`,
+    );
+    // The badge is the list's count: a hidden row must not be counted.
+    expect(count.body).toEqual({ count: 1 });
+
+    // Turning it back on restores the existing row; it was hidden, not deleted.
+    await resident.agent
+      .patch(`/api/v1/organizations/${organizationId}/me/notification-preferences`)
+      .send({ preferences: [{ type: 'request_comment', channel: 'in_app', enabled: true }] });
+
+    const restored = await resident.agent.get(
+      `/api/v1/organizations/${organizationId}/me/notifications`,
+    );
+    expect(restored.body.data).toHaveLength(2);
+  });
+
+  it('pages rows that share a millisecond without dropping one', async () => {
+    const { organizationId, resident } = await tenant('cursor-ms');
+
+    // The API cursor is an ISO string (milliseconds), while `timestamptz` used to
+    // store microseconds. A row in the same millisecond but an earlier microsecond
+    // satisfied neither branch of the keyset predicate and vanished from page two.
+    await tdb.pool.query(
+      `insert into notifications
+         (tenant_id, recipient_member_id, type, payload, dedupe_key, created_at)
+       values
+         ($1, $2, 'request_status_changed', '{}', 'ms-1', '2026-01-01T00:00:00.123100Z'),
+         ($1, $2, 'request_status_changed', '{}', 'ms-2', '2026-01-01T00:00:00.123900Z'),
+         ($1, $2, 'request_status_changed', '{}', 'ms-3', '2026-01-01T00:00:00.123000Z')`,
+      [organizationId, resident.membershipId],
+    );
+
+    const all = await resident.agent.get(
+      `/api/v1/organizations/${organizationId}/me/notifications?limit=10`,
+    );
+    expect(all.body.data).toHaveLength(3);
+    const expected = all.body.data.map((row: { id: string }) => row.id);
+
+    const paged: string[] = [];
+    let cursor: string | null = null;
+    for (let page = 0; page < 3; page += 1) {
+      const url =
+        `/api/v1/organizations/${organizationId}/me/notifications?limit=1` +
+        (cursor === null ? '' : `&cursor=${encodeURIComponent(cursor)}`);
+      const response = await resident.agent.get(url);
+      expect(response.status).toBe(200);
+      expect(response.body.data).toHaveLength(1);
+      paged.push(response.body.data[0].id as string);
+      cursor = response.body.nextCursor as string | null;
+    }
+
+    expect(paged).toEqual(expected);
+    expect(cursor).toBeNull();
   });
 
   it('keeps one user’s preferences out of another user’s matrix', async () => {
@@ -404,6 +490,77 @@ describe('notifications', () => {
     // Every call names the same request, which is what lets the scheduler derive
     // one job id for the window.
     expect(new Set(scheduled.map((call) => call.requestId))).toEqual(new Set([requestId]));
+  });
+
+  it('keeps the in-app notification when the email batcher cannot reach Redis', async () => {
+    // A Redis outage after commit must not turn a successful status change into a
+    // 500. The row is already in the inbox; the email half failing is an operations
+    // problem, not a reason to tell the caller the move did not happen.
+    const { admin, organizationId, resident } = await tenant('queue-down');
+
+    const property = await admin
+      .post(`/api/v1/organizations/${organizationId}/properties`)
+      .send({ name: 'Offline Tower', code: 'OT-1' });
+    const building = await admin
+      .post(`/api/v1/organizations/${organizationId}/properties/${property.body.id}/buildings`)
+      .send({ name: 'Block A' });
+    const unit = await admin
+      .post(`/api/v1/organizations/${organizationId}/buildings/${building.body.id}/units`)
+      .send({ label: 'A-1' });
+    const created = await resident.agent
+      .post(`/api/v1/organizations/${organizationId}/maintenance-requests`)
+      .send({
+        propertyId: property.body.id,
+        unitId: unit.body.id,
+        title: 'Queue down test',
+        description: 'The inbox must survive a Redis outage.',
+      });
+
+    schedulingFails = true;
+    const moved = await admin
+      .post(
+        `/api/v1/organizations/${organizationId}/maintenance-requests/${created.body.request.id}/status`,
+      )
+      .send({ status: 'assigned', version: created.body.request.version });
+
+    expect(moved.status).toBe(200);
+    expect(schedulingFails).toBe(true);
+    expect(scheduled).toHaveLength(1);
+
+    const inbox = await resident.agent.get(
+      `/api/v1/organizations/${organizationId}/me/notifications`,
+    );
+    expect(inbox.status).toBe(200);
+    expect(inbox.body.data).toHaveLength(1);
+  });
+
+  it('writes one row when the same event is produced twice', async () => {
+    // The retry guarantee is the unique key plus `on conflict do nothing`, not a
+    // counter the producer hopes it incremented once.
+    const { organizationId, resident } = await tenant('dedupe');
+    const input = {
+      tenantId: organizationId,
+      recipientMemberId: resident.membershipId,
+      type: 'request_status_changed' as const,
+      requestId: '01a22d69-abd1-7e28-829b-1cc38397b282',
+      payload: { requestId: 'r', status: 'assigned' },
+      entityId: 'r',
+      version: 2,
+    };
+
+    const [first, second] = await withTenant(tdb.db, organizationId, async (tx) => [
+      await notify(tx, input),
+      await notify(tx, input),
+    ]);
+
+    expect(first).not.toBeNull();
+    expect(second).toBeNull();
+
+    const rows = await tdb.db
+      .select({ id: notifications.id })
+      .from(notifications)
+      .where(eq(notifications.tenantId, organizationId));
+    expect(rows).toHaveLength(1);
   });
 
   it('does not notify the person who performed the change', async () => {

@@ -46,6 +46,8 @@ const KEY_PREFIXES = [
   'workOrders.',
   // P7-T5: service levels — the badge, the overdue queue, and policy settings.
   'sla.',
+  // P8-T5: the bell, the inbox page and the preference matrix.
+  'notifications.',
 ];
 
 function lookup(locale: unknown, key: string): unknown {

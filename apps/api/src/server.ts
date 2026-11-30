@@ -176,6 +176,9 @@ function buildInfrastructure(
     // already written inside the mutation's transaction.
     notifications: notificationScheduler,
     realtime,
+    onBackgroundError: (error, context) => {
+      logger.warn({ err: error, context }, 'background task failed');
+    },
   });
 
   // One-time tickets for the socket handshake (R14). Shares the session Redis
@@ -229,7 +232,14 @@ function buildInfrastructure(
         }),
       }),
       categories: new CategoryService({ db }),
-      workOrders: new WorkOrderService({ db, notifications: notificationScheduler, realtime }),
+      workOrders: new WorkOrderService({
+        db,
+        notifications: notificationScheduler,
+        realtime,
+        onBackgroundError: (error, context) => {
+          logger.warn({ err: error, context }, 'background task failed');
+        },
+      }),
       sla: new SlaService({ db }),
       // The inbox has no scheduler here yet: the producer that batches email is
       // wired with the mutation sites in the next step.
@@ -243,6 +253,7 @@ function buildInfrastructure(
         emailQueue,
         sessions,
         webBaseUrl: env.WEB_PUBLIC_URL,
+        realtime,
         loginLimiter: new RateLimiter(redis, {
           name: 'auth.login',
           limit: LOGIN_ATTEMPT_LIMIT,

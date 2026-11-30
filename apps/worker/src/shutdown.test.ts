@@ -104,6 +104,24 @@ describe('drainWorkers', () => {
     expect(closeCalls).toEqual([undefined, true]);
   });
 
+  it('starts the deadline before pause, so a hung pause cannot hang shutdown', async () => {
+    const closeCalls: (boolean | undefined)[] = [];
+    const stuck: DrainableWorker = {
+      name: 'email',
+      // A Redis client with no request timeout can retry forever.
+      pause: () => new Promise<void>(() => undefined),
+      close: (force?: boolean) => {
+        closeCalls.push(force);
+        return Promise.resolve();
+      },
+    };
+
+    const result = await drainWorkers([stuck], { timeoutMs: 20, log: vi.fn() });
+
+    expect(result).toEqual({ drained: 0, timedOut: true });
+    expect(closeCalls).toEqual([true]);
+  });
+
   it('treats an empty worker list as already drained', async () => {
     const result = await drainWorkers([], { timeoutMs: 1_000, log: vi.fn() });
     expect(result).toEqual({ drained: 0, timedOut: false });

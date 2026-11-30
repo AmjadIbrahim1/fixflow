@@ -1,5 +1,10 @@
 import { findEmailRecipient, markEmailInvalid } from '@fixflow/db';
-import { isPermanentMailError, renderEmail, type MailDriver } from '@fixflow/shared';
+import {
+  isPermanentMailError,
+  isRecipientRejectedMailError,
+  renderEmail,
+  type MailDriver,
+} from '@fixflow/shared';
 
 import { defineProcessor } from '../processor.js';
 
@@ -79,12 +84,22 @@ export function createEmailProcessor(options: EmailProcessorOptions) {
       } catch (error) {
         if (!isPermanentMailError(error)) throw error;
 
-        const marked = await store.markInvalid(payload.to);
-        log('permanent mail failure; address marked invalid', {
-          to: payload.to,
-          marked,
-          error: error instanceof Error ? error.message : String(error),
-        });
+        // Only a recipient rejection means the address is bad. A wrong API key or
+        // a refused sending domain is equally permanent, but flipping the user's
+        // `email_invalid` flag for it would suppress every future email to them.
+        const invalidRecipient = isRecipientRejectedMailError(error);
+        const marked = invalidRecipient ? await store.markInvalid(payload.to) : false;
+        log(
+          invalidRecipient
+            ? 'permanent mail failure; address marked invalid'
+            : 'permanent mail failure; address left untouched',
+          {
+            to: payload.to,
+            marked,
+            recipientRejected: invalidRecipient,
+            error: error instanceof Error ? error.message : String(error),
+          },
+        );
       }
     },
   });

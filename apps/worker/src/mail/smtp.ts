@@ -68,6 +68,12 @@ function classify(error: unknown): MailDeliveryError {
   const permanent =
     (typeof responseCode === 'number' && responseCode >= 500) || code === 'EENVELOPE';
 
+  // `550 5.1.1 User unknown` is about the mailbox; `550 relay denied` and a broken
+  // API key are permanent for this attempt but must not blacklist the address.
+  const response = (error as { response?: unknown } | null)?.response;
+  const recipientRejected =
+    code === 'EENVELOPE' || (typeof response === 'string' && /\b5\.1\.\d\b/.test(response));
+
   const message = error instanceof Error ? error.message : String(error);
-  return new MailDeliveryError(message, permanent);
+  return new MailDeliveryError(message, permanent, recipientRejected);
 }

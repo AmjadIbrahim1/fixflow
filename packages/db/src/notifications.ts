@@ -81,7 +81,11 @@ export async function pendingNotifications(
         eq(notifications.requestId, requestId),
         isNull(notifications.mailedAt),
       ),
-    );
+    )
+    // Two digest jobs from overlapping windows can run at once. Locking the rows
+    // makes the second wait, and under READ COMMITTED it re-checks `mailed_at` after
+    // the first commits, so it sees nothing left rather than emailing the same rows.
+    .for('update', { of: [notifications] });
 
   return rows.map((row) => ({ ...row, locale: row.locale as Locale }));
 }
@@ -130,5 +134,11 @@ export async function markNotificationsMailed(
   await tx
     .update(notifications)
     .set({ mailedAt: new Date() })
-    .where(and(eq(notifications.tenantId, tenantId), inArray(notifications.id, [...ids])));
+    .where(
+      and(
+        eq(notifications.tenantId, tenantId),
+        inArray(notifications.id, [...ids]),
+        isNull(notifications.mailedAt),
+      ),
+    );
 }

@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { startTestDatabase, type TestDatabase } from '../../../test/helpers/database.js';
 import { FakeRedis } from '../../../test/helpers/fake-redis.js';
 import { InMemoryEmailQueue } from '../../lib/email-queue.js';
+import { RecordingRealtimeEmitter } from '../../realtime/emitter.js';
 
 import { AuthService, hashToken } from './service.js';
 import { SessionStore } from './session-store.js';
@@ -24,6 +25,7 @@ describe('AuthService password reset', () => {
   let emailQueue: InMemoryEmailQueue;
   let sessions: SessionStore;
   let auth: AuthService;
+  let realtime: RecordingRealtimeEmitter;
   let clock: Date;
 
   beforeAll(async () => {
@@ -42,11 +44,13 @@ describe('AuthService password reset', () => {
       ttlSeconds: 3_600,
       now: () => clock,
     });
+    realtime = new RecordingRealtimeEmitter();
     auth = new AuthService({
       db: tdb.db,
       emailQueue,
       sessions,
       webBaseUrl: 'https://app.fixflow.test',
+      realtime,
       now: () => clock,
     });
   });
@@ -157,6 +161,9 @@ describe('AuthService password reset', () => {
     // person takes when they believe someone else has access.
     await expect(sessions.read(firstLogin.sessionId)).resolves.toBeNull();
     await expect(sessions.read(secondLogin.sessionId)).resolves.toBeNull();
+    // A live socket authenticated by one of those sessions must be closed too; a
+    // revoked cookie is not a revocation if the second door stays open.
+    expect(realtime.evicted).toEqual([userId]);
 
     await expect(
       auth.login({ email: 'mona@example.test', password: PASSWORD }),

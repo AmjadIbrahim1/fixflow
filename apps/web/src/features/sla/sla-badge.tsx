@@ -80,6 +80,14 @@ export function SlaBadge({ badge, compact = false, className }: SlaBadgeProps) {
   const { tone, Icon } = PRESENTATION[badge.state];
   const paused = badge.pausedAt !== null;
   const now = new Date();
+  // `pausedTotalSeconds` only holds *finished* pauses: the current one has not been
+  // resumed yet, so its elapsed time has to be added here or a clock paused two
+  // hours ago reads "paused <1m" until somebody releases it.
+  const pausedSeconds =
+    badge.pausedTotalSeconds +
+    (badge.pausedAt === null
+      ? 0
+      : Math.max(0, Math.round((now.getTime() - new Date(badge.pausedAt).getTime()) / 1000)));
 
   // A finished clock has a completion time, not "time remaining": rendering a
   // countdown beside "Completed" would be arithmetic about a race already over.
@@ -102,7 +110,7 @@ export function SlaBadge({ badge, compact = false, className }: SlaBadgeProps) {
       <span>{t(`sla.state.${camelState(badge.state)}`)}</span>
       {paused ? (
         <span className="opacity-80" dir="auto">
-          · {t('sla.pausedFor', { duration: formatPaused(badge.pausedTotalSeconds) })}
+          · {t('sla.pausedFor', { duration: formatPaused(pausedSeconds) })}
         </span>
       ) : finished || compact ? null : (
         <span className="tabular-nums opacity-80" dir="auto">

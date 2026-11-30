@@ -476,6 +476,41 @@
     "policiesLink": "السياسات",
     "formNameRequired": "أدخل اسمًا للسياسة."
   },
+  "notifications": {
+    "title": "الإشعارات",
+    "pageDescription": "كل ما أُبلغت به عن طلباتك ومهامك.",
+    "empty": "لا توجد إشعارات بعد",
+    "emptyHint": "ستظهر هنا التحديثات الخاصة بطلباتك ومهامك.",
+    "markAllRead": "تعليم الكل كمقروء",
+    "viewAll": "عرض كل الإشعارات",
+    "settings": "إعدادات الإشعارات",
+    "newUpdates": "تحديثات جديدة",
+    "newUpdatesHint": "ربما فاتتك تحديثات أثناء انقطاع الاتصال.",
+    "realtimeOffline": "التحديثات الحية متوقفة؛ جارٍ إعادة الاتصال…",
+    "filterAll": "الكل",
+    "filterUnread": "غير المقروء",
+    "loadMore": "تحميل المزيد",
+    "types": {
+      "request_created": "طلب جديد",
+      "request_status_changed": "تغيّرت حالة الطلب",
+      "request_comment": "تعليق جديد",
+      "work_order_assigned": "أُسند إليك أمر عمل",
+      "work_order_status_changed": "تحديث أمر عمل",
+      "work_order_reminder": "أمر عمل ينتظر إجراءً منك",
+      "request_resolution_reminder": "هل تم إصلاح الطلب؟",
+      "sla_breached": "تجاوز مستوى الخدمة"
+    },
+    "channels": {
+      "in_app": "داخل التطبيق",
+      "email": "البريد الإلكتروني"
+    },
+    "preferencesTitle": "تفضيلات الإشعارات",
+    "preferencesDescription": "اختر كيف يصلك كل نوع من التحديثات. تسري هذه الإعدادات على كل المؤسسات.",
+    "preferencesSaved": "تم حفظ التفضيلات",
+    "preferencesError": "تعذّر حفظ تفضيلاتك. حاول مرة أخرى.",
+    "eventColumn": "نوع التحديث",
+    "preferenceLabel": "{{event}} عبر {{channel}}"
+  },
   "errors": {
     "generic": "تعذّر تنفيذ الطلب. حاول مرة أخرى.",
     "notFound": "هذا العنصر غير موجود أو لا تملك صلاحية الوصول إليه.",

@@ -30,10 +30,37 @@ export class MailDeliveryError extends Error {
     message: string,
     /** True when retrying cannot help: the address or message is rejected. */
     readonly permanent: boolean,
+    /**
+     * True only when the *recipient* was rejected (unknown mailbox, hard bounce).
+     * A permanent sender/domain/API-key failure is also not retryable, but marking
+     * the address invalid for it would suppress every future email to a good user.
+     */
+    readonly recipientRejected = false,
   ) {
     super(message);
     this.name = 'MailDeliveryError';
   }
+}
+
+/**
+ * True only for a rejection that says the address itself is bad.
+ *
+ * The worker uses this — not `isPermanentMailError` — for `users.email_invalid`.
+ * A 401 from Resend or `550 relay denied` from a misconfigured SMTP host is
+ * permanent for this attempt but says nothing about the recipient's mailbox.
+ */
+export function isRecipientRejectedMailError(error: unknown): boolean {
+  if (error instanceof MailDeliveryError) return error.recipientRejected;
+
+  if (typeof error === 'object' && error !== null) {
+    if ((error as { code?: unknown }).code === 'EENVELOPE') return true;
+
+    const response = (error as { response?: unknown }).response;
+    // nodemailer puts the server's line here: "550 5.1.1 User unknown".
+    if (typeof response === 'string' && /\b5\.1\.\d\b/.test(response)) return true;
+  }
+
+  return false;
 }
 
 /**

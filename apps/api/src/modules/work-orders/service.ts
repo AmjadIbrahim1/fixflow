@@ -166,17 +166,21 @@ export interface WorkOrderServiceOptions {
   notifications?: NotificationScheduler;
   /** Publishes realtime hints after commit (P8-T4). Optional for unit tests. */
   realtime?: RealtimeEmitter;
+  /** Reports a post-commit queue failure without failing the mutation. */
+  onBackgroundError?: (error: unknown, context: string) => void;
 }
 
 export class WorkOrderService {
   private readonly db: Database;
   private readonly notifications: NotificationScheduler | undefined;
   private readonly realtime: RealtimeEmitter | undefined;
+  private readonly onBackgroundError: ((error: unknown, context: string) => void) | undefined;
 
   constructor(options: WorkOrderServiceOptions) {
     this.db = options.db;
     this.notifications = options.notifications;
     this.realtime = options.realtime;
+    this.onBackgroundError = options.onBackgroundError;
   }
 
   async create(
@@ -479,7 +483,13 @@ export class WorkOrderService {
 
     if (outcome.notified !== null) {
       const notified = outcome.notified;
-      await this.notifications?.schedule(scope.tenantId, result.workOrder.requestId);
+      try {
+        await this.notifications?.schedule(scope.tenantId, result.workOrder.requestId);
+      } catch (error) {
+        // Assignment committed; a queue outage is reported, not returned to the
+        // dispatcher as a failed assignment.
+        this.onBackgroundError?.(error, 'notification digest scheduling');
+      }
       this.realtime?.publish({
         type: 'notification.created',
         tenantId: scope.tenantId,

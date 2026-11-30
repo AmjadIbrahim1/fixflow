@@ -319,6 +319,55 @@ describe('SLA engine', () => {
     expect(resolved.body.request.sla.state).toBe('completed');
   });
 
+  it('restarts the resolution clock when a resolved request goes back to In Progress', async () => {
+    const f = await fixture();
+    await f.adminAgent
+      .post(`/api/v1/organizations/${f.organizationId}/sla/policies`)
+      .send(policyBody());
+
+    const created = await f.resident.agent
+      .post(`/api/v1/organizations/${f.organizationId}/maintenance-requests`)
+      .send({
+        propertyId: f.propertyId,
+        unitId: f.unitId,
+        title: 'Returning damp patch',
+        description: 'The patch came back after the first repair.',
+      });
+    const requestId = created.body.request.id as string;
+
+    const inProgress = await f.adminAgent
+      .post(`/api/v1/organizations/${f.organizationId}/maintenance-requests/${requestId}/status`)
+      .send({ status: 'in_progress', version: created.body.request.version });
+    expect(inProgress.status).toBe(200);
+
+    const resolved = await f.adminAgent
+      .post(`/api/v1/organizations/${f.organizationId}/maintenance-requests/${requestId}/status`)
+      .send({ status: 'resolved', version: inProgress.body.request.version });
+    expect(resolved.status).toBe(200);
+    expect(resolved.body.request.sla.completedAt).not.toBeNull();
+    const firstDue = resolved.body.request.sla.resolutionDueAt as string;
+
+    // A manager can send a resolved request back to work. The clock must start a
+    // new resolution cycle instead of staying frozen with `completedAt` set.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const reopened = await f.adminAgent
+      .post(`/api/v1/organizations/${f.organizationId}/maintenance-requests/${requestId}/status`)
+      .send({
+        status: 'in_progress',
+        reason: 'the damp patch returned',
+        version: resolved.body.request.version,
+      });
+
+    expect(reopened.status).toBe(200);
+    expect(reopened.body.request.sla.completedAt).toBeNull();
+    expect(new Date(reopened.body.request.sla.resolutionDueAt).getTime()).toBeGreaterThan(
+      new Date(firstDue).getTime(),
+    );
+    expect(reopened.body.request.sla.state).not.toBe('completed');
+    // A settled response result is kept; only resolution is promised again.
+    expect(reopened.body.request.sla.responseMetAt).not.toBeNull();
+  });
+
   it('does not recompute the targets when the priority changes afterwards', async () => {
     const f = await fixture();
     await f.adminAgent

@@ -248,10 +248,12 @@ describe('responseMissed and markResponded', () => {
     expect(responseMissed({ ...clock(), responseMetAt: null }, late)).toBe(true);
   });
 
-  it('reports false when a response landed, even a late one', () => {
+  it('reports true when the only response landed after the target', () => {
     const late = new Date(start.getTime() + minutes(90));
     const clockWithResponse = { ...clock(), responseMetAt: late };
-    expect(responseMissed(clockWithResponse, new Date(start.getTime() + minutes(120)))).toBe(false);
+    // The promise was still broken; the badge and the timeline must say so even
+    // though somebody eventually started the work.
+    expect(responseMissed(clockWithResponse, new Date(start.getTime() + minutes(120)))).toBe(true);
   });
 
   it('records only the first response', () => {
@@ -302,6 +304,24 @@ describe('slaState', () => {
     // the last stretch of it, which is exactly what `at_risk` means.
     expect(state({ pausedAt }, now)).toBe('at_risk');
     expect(slaState({ clock: clock({ pausedAt }), resolutionMinutes: 240, now })).not.toBe(
+      'breached',
+    );
+  });
+
+  it('shows a recorded breach even while the resolution deadline is ahead', () => {
+    const breachedAt = new Date(start.getTime() + minutes(61));
+    // The response target was missed at minute 61, resolution is due at 240 and
+    // it is only minute 120: a "on track" badge would hide a broken promise.
+    expect(state({ breachedAt }, new Date(start.getTime() + minutes(120)))).toBe('breached');
+  });
+
+  it('keeps the breach visible after a late finish', () => {
+    const breachedAt = new Date(start.getTime() + minutes(61));
+    const completedAt = new Date(start.getTime() + minutes(200));
+
+    // Finished inside the resolution window, but the response was missed: edge
+    // Q60's flag has to survive completion.
+    expect(state({ breachedAt, completedAt }, new Date(start.getTime() + minutes(300)))).toBe(
       'breached',
     );
   });

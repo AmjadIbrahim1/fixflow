@@ -10,6 +10,8 @@ import { navItemsFor } from '@/components/layout/nav-items';
 import { ThemeToggle } from '@/components/layout/theme-toggle';
 import { Button } from '@/components/ui/button';
 import { useMembership } from '@/features/auth/use-session';
+import { NotificationBell } from '@/features/notifications/notification-bell';
+import { useRealtimeInvalidation } from '@/hooks/realtime-invalidation';
 import { cn } from '@/lib/cn';
 
 /**
@@ -25,6 +27,11 @@ export function AppShell() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const membership = useMembership(true);
   const items = navItemsFor((membership.data?.roles ?? []).map((role) => role.systemKey ?? ''));
+
+  // One socket per tab, wired to the query cache here rather than per page: every
+  // screen benefits from invalidation, and this is the only component mounted on
+  // all of them.
+  useRealtimeInvalidation();
 
   return (
     <div className="flex min-h-dvh bg-[var(--color-canvas)]">
@@ -109,6 +116,7 @@ export function AppShell() {
 
           <div className="flex-1" />
 
+          <NotificationBell />
           <LanguageSwitcher />
           <ThemeToggle />
           <UserMenu />

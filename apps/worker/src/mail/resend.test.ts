@@ -66,6 +66,23 @@ describe('createResendMailDriver', () => {
     await expect(driver.send(mail)).rejects.toMatchObject({
       name: 'MailDeliveryError',
       permanent: true,
+      recipientRejected: true,
+    });
+  });
+
+  it('does not call a refused API key or sender domain a bad recipient', async () => {
+    const driver = driverWith(
+      vi
+        .fn()
+        .mockResolvedValue(
+          response(403, '{"message":"domain not verified"}'),
+        ) as unknown as typeof fetch,
+    );
+
+    await expect(driver.send(mail)).rejects.toMatchObject({
+      name: 'MailDeliveryError',
+      permanent: true,
+      recipientRejected: false,
     });
   });
 

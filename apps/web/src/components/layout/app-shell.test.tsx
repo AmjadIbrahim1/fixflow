@@ -57,6 +57,14 @@ function stubActiveMember(): void {
         { status: 200, headers: { 'Content-Type': 'application/json' } },
       );
     }
+    // The shell's bell asks for the unread count on every page. Answering it keeps
+    // the fetch spy from throwing a request the shell legitimately makes.
+    if (url.includes('/notifications/unread-count')) {
+      return new Response(JSON.stringify({ count: 0 }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
     throw new Error(`unexpected request: ${url}`);
   });
 }

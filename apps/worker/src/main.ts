@@ -1,6 +1,13 @@
 import { loadEnvFile } from 'node:process';
 
-import { openDatabase, runSlaScan } from '@fixflow/db';
+import {
+  findReminderTargets,
+  listActiveTenantIds,
+  openDatabase,
+  purgeExpiredOrganizations,
+  runSlaScan,
+} from '@fixflow/db';
+import { reminderDayKey } from '@fixflow/shared';
 import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
 import { z } from 'zod';
@@ -8,15 +15,19 @@ import { z } from 'zod';
 import { BullMqDeadLetterSink } from './dead-letter.js';
 import { createLogger } from './logger.js';
 import { createMailDriver } from './mail/index.js';
-import { cleanupProcessor } from './processors/cleanup.js';
+import { startPeriodicLoop } from './periodic-loop.js';
+import { createCleanupProcessor } from './processors/cleanup.js';
 import { createEmailProcessor } from './processors/email.js';
 import { createNotificationDigestProcessor } from './processors/notifications.js';
-import { DEAD_LETTER_QUEUE, QUEUE_NAMES, jobOptions } from './queues.js';
+import { createReminderProcessor } from './processors/reminders.js';
+import { DEAD_LETTER_QUEUE, QUEUE_NAMES, jobOptions, parseJobPayload } from './queues.js';
 import { createRealtimePublisher } from './realtime.js';
+import { runReminderSweep } from './reminder-sweep.js';
 import { createErrorReporter } from './reporter.js';
 import { createWorkerRuntime } from './runtime.js';
 import { startScanLoop } from './scan-loop.js';
 
+import type { DrainResult } from './shutdown.js';
 import type { MailDriver } from '@fixflow/shared';
 
 /**
@@ -35,6 +46,9 @@ import type { MailDriver } from '@fixflow/shared';
 
 /** How often the SLA scan looks for due clocks. */
 const SCAN_INTERVAL_MS = 60_000;
+
+/** How often the worker looks for reminders and due retention sweeps. */
+const SWEEP_INTERVAL_MS = 5 * 60_000;
 
 /** An unset variable in a `.env` file is an empty string, not an absent one. */
 const optionalString = z
@@ -209,7 +223,7 @@ async function main(): Promise<void> {
    * a worker with a stub handler would dead-letter every job the moment a producer
    * was wired up, which is not.
    */
-  const processors = [cleanupProcessor, createEmailProcessor({ mailer, log })];
+  const processors = [createCleanupProcessor({ log }), createEmailProcessor({ mailer, log })];
 
   /**
    * The digest producer, inside the worker.
@@ -253,10 +267,40 @@ async function main(): Promise<void> {
     }),
   );
 
+  /**
+   * Reminders (P8-T6).
+   *
+   * The handler is the only place a nudge is written, and it publishes the
+   * realtime hint for each row it created — the same contract the API's
+   * notification producers follow, so the bell updates without a refetch.
+   */
+  processors.push(
+    createReminderProcessor({
+      log,
+      onNotification: (notification) => {
+        realtime.publish({
+          type: 'notification.created',
+          tenantId: notification.tenantId,
+          recipientMemberId: notification.recipientMemberId,
+          notificationId: notification.id,
+          notificationType: notification.type,
+        });
+      },
+    }),
+  );
+
+  const remindersQueue = new Queue('reminders', {
+    connection,
+    defaultJobOptions: jobOptions.reminders,
+  });
+  const cleanupQueue = new Queue('cleanup', {
+    connection,
+    defaultJobOptions: jobOptions.cleanup,
+  });
+
   const deferred = QUEUE_NAMES.filter(
     (queue) => !processors.some((processor) => processor.queue === queue),
   );
-
   const runtime = createWorkerRuntime({
     connection,
     concurrency: env.WORKER_CONCURRENCY,
@@ -306,8 +350,73 @@ async function main(): Promise<void> {
   // waiting a full interval to start clearing it is a minute of avoidable overdue.
   void loop.tick();
 
+  /**
+   * The five-minute sweep (P8-T6).
+   *
+   * Three things happen here, and each is idempotent on its own:
+   *
+   *  1. **Reminders** — discovery names targets, and one deterministic job per
+   *     target per hour bucket is queued (the processor's claim is permanent, so
+   *     a daily id would swallow the escalation; the notification key still
+   *     allows one message per stage per day). The processor decides; this does not.
+   *  2. **Retention** — one cleanup job per tenant per day, so a worker restarted
+   *     five times does not run five purges.
+   *  3. **Organization grace** — the one purge that has to see every tenant, run
+   *     from the owner connection and reported by id when it removes anything.
+   */
+  const sweep = startPeriodicLoop({
+    intervalMs: SWEEP_INTERVAL_MS,
+    log,
+    run: async () => {
+      const now = new Date();
+
+      await runReminderSweep({
+        findTargets: (at) => findReminderTargets(ownerDatabase.db, at),
+        now: () => now,
+        log,
+        enqueue: async (target, jobId) => {
+          const id = target.kind === 'work_order' ? target.workOrderId : target.requestId;
+          if (id === null) return;
+
+          const payload =
+            target.kind === 'work_order'
+              ? { tenantId: target.tenantId, workOrderId: id }
+              : { tenantId: target.tenantId, requestId: id };
+
+          await remindersQueue.add('reminders', parseJobPayload('reminders', payload), {
+            jobId,
+          });
+        },
+      });
+
+      const tenantIds = await listActiveTenantIds(ownerDatabase.db);
+      for (const tenantId of tenantIds) {
+        await cleanupQueue.add(
+          'prune',
+          parseJobPayload('cleanup', { tenantId, retentionDays: 30 }),
+          { jobId: `cleanup-${tenantId}-${reminderDayKey(now)}` },
+        );
+      }
+
+      const purged = await purgeExpiredOrganizations(ownerDatabase.db, now);
+      if (purged.length > 0) {
+        log('purged organizations past their grace window', {
+          count: purged.length,
+          ids: purged,
+        });
+      }
+    },
+    onError: (error) => {
+      log('sweep failed', { error: String(error) });
+    },
+  });
+
+  // Same reasoning as the SLA scan: a worker that was down owes a sweep now.
+  void sweep.tick();
+
   log('worker started', {
     scanIntervalMs: SCAN_INTERVAL_MS,
+    sweepIntervalMs: SWEEP_INTERVAL_MS,
     consuming: runtime.consuming(),
     concurrency: env.WORKER_CONCURRENCY,
   });
@@ -324,10 +433,29 @@ async function main(): Promise<void> {
 
     // Stop the scan first: it is the only thing that can start new work on its own.
     loop.stop();
+    sweep.stop();
+
+    // A hard ceiling for the whole shutdown, not just the queue drain: a forced
+    // `close` that itself hangs must not leave an orchestrator waiting for SIGKILL.
+    const hardExit = setTimeout(() => {
+      log('shutdown hard deadline reached; exiting', { signal });
+      process.exit(1);
+    }, 30_000);
+    hardExit.unref();
 
     // Then drain the queues: pause intake, wait for in-flight jobs, force after the
-    // deadline. `drainWorkers` reports which of those happened.
-    const drained = await runtime.shutdown();
+    // deadline. `drainWorkers` reports which of those happened. A rejected drain is
+    // logged rather than thrown: skipping the cleanup below would leave Redis and
+    // Postgres connections open and the process alive.
+    let drained: DrainResult = { drained: 0, timedOut: true };
+    try {
+      drained = await runtime.shutdown();
+    } catch (error) {
+      log('queue drain failed; continuing with cleanup', {
+        signal,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
     if (drained.timedOut) {
       log('in-flight jobs were abandoned', { signal });
     }
@@ -343,12 +471,15 @@ async function main(): Promise<void> {
     await Promise.allSettled([
       deadLetterQueue.close(),
       emailQueue.close(),
+      remindersQueue.close(),
+      cleanupQueue.close(),
       connection.quit(),
       reporter.close(),
       appDatabase.close(),
       ownerDatabase.close(),
     ]);
 
+    clearTimeout(hardExit);
     log('shutdown complete', { signal, drained: drained.drained });
     process.exit(drained.timedOut ? 1 : 0);
   };

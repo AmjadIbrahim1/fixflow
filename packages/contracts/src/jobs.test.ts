@@ -44,4 +44,16 @@ describe('jobOptions', () => {
   it('declares a payload schema for every queue', () => {
     expect(Object.keys(jobPayloads).sort()).toEqual([...QUEUE_NAMES].sort());
   });
+
+  it('refuses a reminder job that names neither a work order nor a request', () => {
+    const tenantId = '01a222a6-d2fd-71be-8e69-99492fb06c51';
+
+    expect(() => jobPayloads.reminders.parse({ tenantId })).toThrow(/workOrderId or a requestId/);
+    expect(
+      jobPayloads.reminders.parse({
+        tenantId,
+        workOrderId: '01a222b0-1111-7222-8333-444455556666',
+      }),
+    ).toMatchObject({ workOrderId: '01a222b0-1111-7222-8333-444455556666' });
+  });
 });

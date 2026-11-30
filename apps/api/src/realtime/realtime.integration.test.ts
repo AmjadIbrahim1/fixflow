@@ -291,6 +291,11 @@ describe('realtime', () => {
     const publicEvent = await publicReply;
     expect(publicEvent['visibility']).toBe('public');
     expect(publicEvent['commentId']).toBe(posted.body.id);
+    // The event is a signal, not a copy of the row: a comment body must never
+    // travel on a room that other members of staff can subscribe to.
+    expect(publicEvent['body']).toBeUndefined();
+    expect(JSON.stringify(publicEvent)).not.toContain('technician will visit');
+    expect(heard['body']).toBeUndefined();
   });
 
   it('authorises request.subscribe with the REST visibility rule', async () => {

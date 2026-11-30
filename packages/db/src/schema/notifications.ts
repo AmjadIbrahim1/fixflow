@@ -69,7 +69,7 @@ export const notifications = pgTable(
     dedupeKey: text('dedupe_key').notNull(),
     readAt: timestamp('read_at', { withTimezone: true }),
     mailedAt: timestamp('emailed_at', { withTimezone: true }),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
   },
   (table) => [
     foreignKey({
@@ -99,6 +99,8 @@ export const notifications = pgTable(
         'request_comment',
         'work_order_assigned',
         'work_order_status_changed',
+        'work_order_reminder',
+        'request_resolution_reminder',
         'sla_breached'
       )`,
     ),
@@ -156,6 +158,8 @@ export const notificationPreferences = pgTable(
         'request_comment',
         'work_order_assigned',
         'work_order_status_changed',
+        'work_order_reminder',
+        'request_resolution_reminder',
         'sla_breached'
       )`,
     ),

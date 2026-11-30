@@ -47,7 +47,7 @@ export function createNotificationRouter(
     tenantGuard,
     asyncHandler(async (req, res) => {
       const query = parseQuery(notificationListQuerySchema, req.query);
-      res.status(200).json(await service.list(getTenantScope(req), query));
+      res.status(200).json(await service.list(getTenantScope(req), query, getAuth(req).userId));
     }),
   );
 
@@ -55,7 +55,7 @@ export function createNotificationRouter(
     '/me/notifications/unread-count',
     tenantGuard,
     asyncHandler(async (req, res) => {
-      res.status(200).json(await service.unreadCount(getTenantScope(req)));
+      res.status(200).json(await service.unreadCount(getTenantScope(req), getAuth(req).userId));
     }),
   );
 

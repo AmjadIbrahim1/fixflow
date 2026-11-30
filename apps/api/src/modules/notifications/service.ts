@@ -12,7 +12,7 @@ import {
   type NotificationChannel,
   type NotificationType,
 } from '@fixflow/shared';
-import { and, desc, eq, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, isNull, lt, notInArray, or, sql, type SQL } from 'drizzle-orm';
 
 import { decodeCursor, DEFAULT_PAGE_SIZE, paginate } from '../../lib/cursor.js';
 import { notFound } from '../../lib/tenant-rows.js';
@@ -62,11 +62,16 @@ export class NotificationService {
   }
 
   /** The caller's inbox, newest first, keyset-paginated. */
-  async list(scope: TenantScope, query: NotificationListQuery): Promise<NotificationListResponse> {
+  async list(
+    scope: TenantScope,
+    query: NotificationListQuery,
+    userId: string,
+  ): Promise<NotificationListResponse> {
     const limit = query.limit ?? DEFAULT_PAGE_SIZE;
     const cursor = query.cursor === undefined ? null : decodeCursor(query.cursor);
 
     return withTenant(this.db, scope.tenantId, async (tx) => {
+      const hidden = await disabledInAppTypes(tx, userId);
       const rows = await tx
         .select()
         .from(notifications)
@@ -75,6 +80,10 @@ export class NotificationService {
             eq(notifications.tenantId, scope.tenantId),
             eq(notifications.recipientMemberId, scope.membershipId),
             ...(query.unread === true ? [isNull(notifications.readAt)] : []),
+            // The in-app half of edge Q73. It is applied at read time as well as
+            // being a stored decision, so turning a type off hides the rows that
+            // already exist instead of leaving a setting that does nothing.
+            ...(hidden.length === 0 ? [] : [notInArray(notifications.type, hidden)]),
             // Keyset on (created_at, id): `id` breaks a tie between two rows written
             // in the same millisecond, which a burst of notifications does produce.
             ...(cursor === null ? [] : [afterCursor(cursor)]),
@@ -94,8 +103,9 @@ export class NotificationService {
    * be limited by a page size, and the plan's test asserts the count equals the
    * rows the list would return — which is why both use the same predicate.
    */
-  async unreadCount(scope: TenantScope): Promise<UnreadCountResponse> {
+  async unreadCount(scope: TenantScope, userId: string): Promise<UnreadCountResponse> {
     return withTenant(this.db, scope.tenantId, async (tx) => {
+      const hidden = await disabledInAppTypes(tx, userId);
       const [row] = await tx
         .select({ count: sql<number>`count(*)::int` })
         .from(notifications)
@@ -104,6 +114,7 @@ export class NotificationService {
             eq(notifications.tenantId, scope.tenantId),
             eq(notifications.recipientMemberId, scope.membershipId),
             isNull(notifications.readAt),
+            ...(hidden.length === 0 ? [] : [notInArray(notifications.type, hidden)]),
           ),
         );
 
@@ -220,6 +231,28 @@ export class NotificationService {
 
     return this.getPreferences(userId);
   }
+}
+
+/**
+ * The in-app types this person turned off.
+ *
+ * The preference matrix is global per user (edge Q73), so the subject is the session
+ * user rather than the membership. Reading is filtered by this list and so is the
+ * badge: a hidden row must not be counted, or the bell would point at an inbox entry
+ * its own list refuses to show.
+ */
+async function disabledInAppTypes(tx: Transaction, userId: string): Promise<NotificationType[]> {
+  const rows = await tx
+    .select({ type: notificationPreferences.type })
+    .from(notificationPreferences)
+    .where(
+      and(
+        eq(notificationPreferences.userId, userId),
+        eq(notificationPreferences.channel, 'in_app'),
+        eq(notificationPreferences.enabled, false),
+      ),
+    );
+  return rows.map((row) => row.type as NotificationType);
 }
 
 /**

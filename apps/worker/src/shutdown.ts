@@ -1,4 +1,4 @@
-import type { LogFn } from './logger.js';
+﻿import type { LogFn } from './logger.js';
 
 /**
  * Graceful shutdown (P8-T1).
@@ -52,24 +52,9 @@ export async function drainWorkers(
     return { drained: 0, timedOut: false };
   }
 
-  // 1. Stop intake. A failure to pause is not fatal — closing still waits for
-  //    in-flight work — but it does mean one more job may be picked up.
-  await Promise.all(
-    workers.map(async (worker) => {
-      try {
-        await worker.pause();
-      } catch (error) {
-        options.log('failed to pause worker during shutdown', {
-          queue: worker.name ?? 'unknown',
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
-    }),
-  );
-
-  options.log('workers paused; waiting for in-flight jobs', { count: workers.length });
-
-  // 2. Close, which resolves once in-flight jobs have settled.
+  // The deadline starts **before** `pause()`. A paused worker on a dead Redis can
+  // retry forever (the clients deliberately use `maxRetriesPerRequest: null`), so
+  // starting the timer after pausing means the timer never starts at all.
   let timer: NodeJS.Timeout | undefined;
   const deadline = new Promise<'timeout'>((resolve) => {
     timer = setTimeout(() => {
@@ -79,18 +64,7 @@ export async function drainWorkers(
     timer.unref?.();
   });
 
-  const closing = Promise.all(workers.map((worker) => worker.close())).then(
-    () => 'closed' as const,
-  );
-
-  const outcome = await Promise.race([closing, deadline]);
-  if (timer !== undefined) clearTimeout(timer);
-
-  if (outcome === 'timeout') {
-    options.log('shutdown deadline reached; forcing workers closed', {
-      timeoutMs: options.timeoutMs,
-      count: workers.length,
-    });
+  const forceClose = async (): Promise<void> => {
     await Promise.all(
       workers.map(async (worker) => {
         try {
@@ -100,8 +74,51 @@ export async function drainWorkers(
         }
       }),
     );
-    return { drained: 0, timedOut: true };
-  }
+  };
 
-  return { drained: workers.length, timedOut: false };
+  try {
+    // 1. Stop intake. A failure to pause is not fatal — closing still waits for
+    //    in-flight work — but it does mean one more job may be picked up.
+    const paused = Promise.all(
+      workers.map(async (worker) => {
+        try {
+          await worker.pause();
+        } catch (error) {
+          options.log('failed to pause worker during shutdown', {
+            queue: worker.name ?? 'unknown',
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }),
+    ).then(() => 'paused' as const);
+
+    if ((await Promise.race([paused, deadline])) === 'timeout') {
+      options.log('shutdown deadline reached while pausing; forcing workers closed', {
+        timeoutMs: options.timeoutMs,
+        count: workers.length,
+      });
+      await forceClose();
+      return { drained: 0, timedOut: true };
+    }
+
+    options.log('workers paused; waiting for in-flight jobs', { count: workers.length });
+
+    // 2. Close, which resolves once in-flight jobs have settled.
+    const closing = Promise.all(workers.map((worker) => worker.close())).then(
+      () => 'closed' as const,
+    );
+
+    if ((await Promise.race([closing, deadline])) === 'timeout') {
+      options.log('shutdown deadline reached; forcing workers closed', {
+        timeoutMs: options.timeoutMs,
+        count: workers.length,
+      });
+      await forceClose();
+      return { drained: 0, timedOut: true };
+    }
+
+    return { drained: workers.length, timedOut: false };
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
 }

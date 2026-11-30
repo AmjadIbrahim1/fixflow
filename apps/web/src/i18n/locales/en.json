@@ -476,6 +476,41 @@
     "policiesLink": "Policies",
     "formNameRequired": "Give the policy a name."
   },
+  "notifications": {
+    "title": "Notifications",
+    "pageDescription": "Everything you have been told about your requests and assignments.",
+    "empty": "No notifications yet",
+    "emptyHint": "Updates about your requests and assignments will appear here.",
+    "markAllRead": "Mark all as read",
+    "viewAll": "View all notifications",
+    "settings": "Notification settings",
+    "newUpdates": "New updates",
+    "newUpdatesHint": "You may have missed updates while the connection was down.",
+    "realtimeOffline": "Live updates are paused; reconnecting…",
+    "filterAll": "All",
+    "filterUnread": "Unread",
+    "loadMore": "Load more",
+    "types": {
+      "request_created": "New request",
+      "request_status_changed": "Request status changed",
+      "request_comment": "New comment",
+      "work_order_assigned": "Work order assigned",
+      "work_order_status_changed": "Work order updated",
+      "work_order_reminder": "Work order needs your attention",
+      "request_resolution_reminder": "Was the request fixed?",
+      "sla_breached": "Service level breached"
+    },
+    "channels": {
+      "in_app": "In app",
+      "email": "Email"
+    },
+    "preferencesTitle": "Notification preferences",
+    "preferencesDescription": "Choose how each kind of update reaches you. These settings follow you across organizations.",
+    "preferencesSaved": "Preferences saved",
+    "preferencesError": "Your preferences could not be saved. Try again.",
+    "eventColumn": "Update",
+    "preferenceLabel": "{{event}} by {{channel}}"
+  },
   "errors": {
     "generic": "The request could not be completed. Try again.",
     "notFound": "That item does not exist, or you do not have access to it.",

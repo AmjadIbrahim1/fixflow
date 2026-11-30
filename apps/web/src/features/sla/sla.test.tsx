@@ -197,13 +197,25 @@ describe('SlaBadge', () => {
   });
 
   it('says a paused clock is paused instead of showing a frozen countdown', () => {
+    const now = new Date('2026-03-01T12:00:00.000Z');
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+
     render(
       <I18nextProvider i18n={i18n}>
-        <SlaBadge badge={badge({ pausedAt: new Date().toISOString(), pausedTotalSeconds: 7200 })} />
+        <SlaBadge
+          badge={badge({
+            // The pause began two hours ago and has not been resumed: `pausedTotal`
+            // only counts *finished* pauses, so the running one must be added.
+            pausedAt: new Date(now.getTime() - 2 * 3_600_000).toISOString(),
+            pausedTotalSeconds: 0,
+          })}
+        />
       </I18nextProvider>,
     );
 
     expect(screen.getByText(/paused 2h/)).toBeInTheDocument();
+    vi.useRealTimers();
   });
 
   it('shows no countdown once the work is finished', () => {
