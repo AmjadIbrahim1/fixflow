@@ -235,6 +235,10 @@ describe('OpenAPI document', () => {
 
   const realtimeOperations: [string, 'post'][] = [['/api/v1/realtime/ticket', 'post']];
 
+  const reportOperations: [string, 'get'][] = [
+    ['/api/v1/organizations/{organizationId}/dashboard', 'get'],
+  ];
+
   it('documents the one-time realtime ticket as a cookie-authenticated route', () => {
     // The socket is not an HTTP contract, so it is absent from the document — but
     // the ticket is. A browser cannot open an authenticated socket without first
@@ -343,9 +347,21 @@ describe('OpenAPI document', () => {
       ...slaOperations.map(([path]) => path),
       ...notificationOperations.map(([path]) => path),
       ...realtimeOperations.map(([path]) => path),
+      ...reportOperations.map(([path]) => path),
     ]);
 
     expect(documented.filter((path) => !implemented.has(path))).toEqual([]);
+  });
+
+  it('documents the dashboard under the Reports tag', () => {
+    for (const [path, method] of reportOperations) {
+      const operation = document.paths?.[path]?.[method];
+      expect(
+        operation,
+        `${method.toUpperCase()} ${path} is missing from the document`,
+      ).toBeDefined();
+      expect(operation?.tags).toContain('Reports');
+    }
   });
 
   it('documents every category route under the Categories tag', () => {

@@ -11,6 +11,7 @@ import { createJobQueue, type JobQueue } from './lib/queue.js';
 import { RateLimiter } from './lib/rate-limiter.js';
 import { createRedisClient } from './lib/redis.js';
 import { LocalStorageDriver } from './lib/storage.js';
+import { TenantCache } from './lib/tenant-cache.js';
 import { AssetService } from './modules/assets/service.js';
 import { AttachmentService } from './modules/attachments/service.js';
 import { AuthService } from './modules/auth/service.js';
@@ -26,6 +27,7 @@ import { createNotificationScheduler } from './modules/notifications/producer.js
 import { NotificationService } from './modules/notifications/service.js';
 import { OrganizationService } from './modules/organizations/service.js';
 import { PropertyService } from './modules/properties/service.js';
+import { DashboardService } from './modules/reports/dashboard.js';
 import { SlaService } from './modules/sla/service.js';
 import { WorkOrderService } from './modules/work-orders/service.js';
 import { noopRealtimeEmitter, type RealtimeEmitter } from './realtime/emitter.js';
@@ -156,6 +158,18 @@ function buildInfrastructure(
 
   const sessions = new SessionStore(redis, { ttlSeconds: env.SESSION_TTL_SECONDS });
 
+  /**
+   * The tenant-scoped read cache (P9-T1).
+   *
+   * Built on the session client: it is already required for every authenticated
+   * request, and a second connection would only double the failure surface for a
+   * cache that must degrade anyway. A cache error is logged and the dashboard
+   * computes, so Redis is never a hard dependency of a read.
+   */
+  const dashboardCache = new TenantCache(redis, {
+    onError: (error) => logger.warn({ err: error }, 'dashboard cache unavailable'),
+  });
+
   const sessionCookie = new SessionCookie({
     name: env.SESSION_COOKIE_NAME,
     secret: env.SESSION_SECRET,
@@ -176,6 +190,7 @@ function buildInfrastructure(
     // already written inside the mutation's transaction.
     notifications: notificationScheduler,
     realtime,
+    dashboardCache,
     onBackgroundError: (error, context) => {
       logger.warn({ err: error, context }, 'background task failed');
     },
@@ -236,11 +251,14 @@ function buildInfrastructure(
         db,
         notifications: notificationScheduler,
         realtime,
+        dashboardCache,
         onBackgroundError: (error, context) => {
           logger.warn({ err: error, context }, 'background task failed');
         },
       }),
       sla: new SlaService({ db }),
+      // One statement, cached for a minute and invalidated by the writes above.
+      reports: new DashboardService({ db, cache: dashboardCache }),
       // The inbox itself is a read surface; the producers that write to it are
       // wired at their mutation sites (request created, status change, comments,
       // assignments, reminders and the worker's SLA scan).

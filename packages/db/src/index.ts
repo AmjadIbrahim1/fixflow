@@ -38,3 +38,4 @@ export {
   purgePendingAttachments,
 } from './cleanup.js';
 export { membersWithPermission, workOrderAssigneeMemberIds } from './recipients.js';
+export { rowsOf } from './rows.js';

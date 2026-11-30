@@ -12,3 +12,4 @@ export * from './sla.js';
 export * from './jobs.js';
 export * from './notifications.js';
 export * from './realtime.js';
+export * from './reports.js';

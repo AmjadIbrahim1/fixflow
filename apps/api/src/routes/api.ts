@@ -17,6 +17,7 @@ import {
 import { createNotificationRouter } from '../modules/notifications/routes.js';
 import { createOrganizationsRouter } from '../modules/organizations/routes.js';
 import { createPropertiesRouter } from '../modules/properties/routes.js';
+import { createReportsRouter } from '../modules/reports/routes.js';
 import { createSlaRouter } from '../modules/sla/routes.js';
 import { createWorkOrderRouter } from '../modules/work-orders/routes.js';
 import { createRealtimeRouter } from '../realtime/routes.js';
@@ -33,6 +34,7 @@ import type { MembershipService } from '../modules/memberships/service.js';
 import type { NotificationService } from '../modules/notifications/service.js';
 import type { OrganizationService } from '../modules/organizations/service.js';
 import type { PropertyService } from '../modules/properties/service.js';
+import type { DashboardService } from '../modules/reports/dashboard.js';
 import type { SlaService } from '../modules/sla/service.js';
 import type { WorkOrderService } from '../modules/work-orders/service.js';
 import type { RealtimeTicketStore } from '../realtime/tickets.js';
@@ -62,6 +64,8 @@ export interface ApiDependencies {
   activity?: ActivityService;
   workOrders?: WorkOrderService;
   sla?: SlaService;
+  /** The operations dashboard (P9-T1). */
+  reports?: DashboardService;
   notifications?: NotificationService;
   /** One-time socket tickets (P8-T4). Mounted as `POST /realtime/ticket`. */
   realtimeTickets?: RealtimeTicketStore;
@@ -113,6 +117,7 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
     activity,
     workOrders,
     sla,
+    reports,
     notifications,
     realtimeTickets,
     sessionCookie,
@@ -245,6 +250,13 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
     router.use(
       '/organizations/:organizationId',
       createSlaRouter(sla, { cookie: sessionCookie, members: memberships }),
+    );
+  }
+
+  if (reports !== undefined && memberships !== undefined && sessionCookie !== undefined) {
+    router.use(
+      '/organizations/:organizationId',
+      createReportsRouter(reports, { cookie: sessionCookie, members: memberships }),
     );
   }
 

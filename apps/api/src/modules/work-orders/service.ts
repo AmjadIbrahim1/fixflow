@@ -32,6 +32,7 @@ import { applyRequestStatus, badgeFor, badgesFor } from '../sla/service.js';
 
 import { pickAutoAssignee, type AutoAssignCandidate } from './auto-assign.js';
 
+import type { TenantCache } from '../../lib/tenant-cache.js';
 import type { TenantScope } from '../../lib/tenant-scope.js';
 import type { RealtimeEmitter } from '../../realtime/emitter.js';
 import type { NotificationRef, NotificationScheduler } from '../notifications/producer.js';
@@ -165,6 +166,8 @@ export interface WorkOrderServiceOptions {
   notifications?: NotificationScheduler;
   /** Publishes realtime hints after commit (P8-T4). Optional for unit tests. */
   realtime?: RealtimeEmitter;
+  /** Invalidates the tenant's cached dashboard (P9-T1). Optional for unit tests. */
+  dashboardCache?: TenantCache;
   /** Reports a post-commit queue failure without failing the mutation. */
   onBackgroundError?: (error: unknown, context: string) => void;
 }
@@ -173,12 +176,14 @@ export class WorkOrderService {
   private readonly db: Database;
   private readonly notifications: NotificationScheduler | undefined;
   private readonly realtime: RealtimeEmitter | undefined;
+  private readonly dashboardCache: TenantCache | undefined;
   private readonly onBackgroundError: ((error: unknown, context: string) => void) | undefined;
 
   constructor(options: WorkOrderServiceOptions) {
     this.db = options.db;
     this.notifications = options.notifications;
     this.realtime = options.realtime;
+    this.dashboardCache = options.dashboardCache;
     this.onBackgroundError = options.onBackgroundError;
   }
 
@@ -241,6 +246,8 @@ export class WorkOrderService {
       realtime: this.realtime,
       onBackgroundError: this.onBackgroundError,
     });
+
+    await this.dashboardCache?.touch(scope.tenantId);
 
     return detail;
   }
@@ -519,6 +526,9 @@ export class WorkOrderService {
       });
     }
 
+    // Assignment changes the unassigned count and the technician's load.
+    await this.dashboardCache?.touch(scope.tenantId);
+
     return result;
   }
 
@@ -529,7 +539,7 @@ export class WorkOrderService {
   ): Promise<WorkOrderDetailResponse> {
     requireDispatcher(scope);
 
-    return withTenant(this.db, scope.tenantId, async (tx) => {
+    const detail = await withTenant(this.db, scope.tenantId, async (tx) => {
       const existing = await loadVisibleOrder(tx, scope, workOrderId);
 
       const removed = await tx
@@ -554,6 +564,11 @@ export class WorkOrderService {
 
       return loadDetail(tx, scope, workOrderId);
     });
+
+    // Unassigning changes the unassigned count and that technician's load.
+    await this.dashboardCache?.touch(scope.tenantId);
+
+    return detail;
   }
 
   /**
@@ -597,6 +612,8 @@ export class WorkOrderService {
       realtime: this.realtime,
       onBackgroundError: this.onBackgroundError,
     });
+
+    await this.dashboardCache?.touch(scope.tenantId);
 
     return result;
   }
@@ -724,6 +741,9 @@ export class WorkOrderService {
         status: result.workOrder.status,
       });
     }
+
+    // The order moved, and the parent's derived status may have moved with it.
+    await this.dashboardCache?.touch(scope.tenantId);
 
     return result;
   }

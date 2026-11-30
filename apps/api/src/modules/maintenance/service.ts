@@ -41,6 +41,7 @@ import {
 import { isStaff, recordEvent, requireVisibleRequest } from './activity.js';
 
 import type { RateLimiter } from '../../lib/rate-limiter.js';
+import type { TenantCache } from '../../lib/tenant-cache.js';
 import type { TenantScope } from '../../lib/tenant-scope.js';
 import type { RealtimeEmitter } from '../../realtime/emitter.js';
 import type { NotificationScheduler } from '../notifications/producer.js';
@@ -160,6 +161,15 @@ export interface MaintenanceServiceOptions {
    */
   realtime?: RealtimeEmitter;
   /**
+   * Invalidates the tenant's cached dashboard (P9-T1).
+   *
+   * A request that appears, moves, or is withdrawn changes numbers the dashboard
+   * serves from cache, so every committed write that does one of those things bumps
+   * the tenant's cache generation. Optional: a service built for a unit test simply
+   * has no dashboard to invalidate.
+   */
+  dashboardCache?: TenantCache;
+  /**
    * Reports a failure that happens *after* the business write committed.
    *
    * The in-app row is the durable half of a notification; the emailed digest is a
@@ -175,6 +185,7 @@ export class MaintenanceService {
   private readonly createLimiter: RateLimiter | undefined;
   private readonly notifications: NotificationScheduler | undefined;
   private readonly realtime: RealtimeEmitter | undefined;
+  private readonly dashboardCache: TenantCache | undefined;
   private readonly onBackgroundError: ((error: unknown, context: string) => void) | undefined;
 
   constructor(options: MaintenanceServiceOptions) {
@@ -182,6 +193,7 @@ export class MaintenanceService {
     this.createLimiter = options.createLimiter;
     this.notifications = options.notifications;
     this.realtime = options.realtime;
+    this.dashboardCache = options.dashboardCache;
     this.onBackgroundError = options.onBackgroundError;
   }
 
@@ -311,6 +323,8 @@ export class MaintenanceService {
       realtime: this.realtime,
       onBackgroundError: this.onBackgroundError,
     });
+
+    await this.dashboardCache?.touch(scope.tenantId);
 
     // After the commit: staff see the queue move and the requester sees their own
     // row appear, but nobody else in the tenant is told a neighbour filed a
@@ -512,6 +526,10 @@ export class MaintenanceService {
         requesterMemberId: detail.request.requesterMemberId,
         status: detail.request.status,
       });
+
+      // A priority edit changes the critical-open count; a title edit changes
+      // nothing, but one extra INCR on a rare write is cheaper than a stale card.
+      await this.dashboardCache?.touch(scope.tenantId);
     }
 
     return detail;
@@ -647,6 +665,8 @@ export class MaintenanceService {
       status: result.request.status,
     });
 
+    await this.dashboardCache?.touch(scope.tenantId);
+
     return result;
   }
 
@@ -715,6 +735,8 @@ export class MaintenanceService {
       requesterMemberId: detail.request.requesterMemberId,
       status: detail.request.status,
     });
+
+    await this.dashboardCache?.touch(scope.tenantId);
 
     return detail;
   }
@@ -793,6 +815,8 @@ export class MaintenanceService {
       requesterMemberId: detail.request.requesterMemberId,
       status: detail.request.status,
     });
+
+    await this.dashboardCache?.touch(scope.tenantId);
 
     return detail;
   }
