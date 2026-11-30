@@ -58,6 +58,8 @@ export {
   notificationDedupeKey,
 } from './notifications.js';
 export type { NotificationChannel, NotificationType } from './notifications.js';
+export { NOTIFICATION_DIGEST_WINDOW_MS, notificationDigestJobId } from './notification-digest.js';
+export type { NotificationDigestJobInput } from './notification-digest.js';
 export {
   AUTO_CLOSE_MS,
   DAY_MS,

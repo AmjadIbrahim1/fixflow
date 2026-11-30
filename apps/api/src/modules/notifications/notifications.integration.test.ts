@@ -1,4 +1,4 @@
-import { notifications, withTenant } from '@fixflow/db';
+import { memberRoles, notifications, rolePermissions, roles, withTenant } from '@fixflow/db';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -18,6 +18,7 @@ import { MaintenanceService } from '../maintenance/service.js';
 import { MembershipService } from '../memberships/service.js';
 import { OrganizationService } from '../organizations/service.js';
 import { PropertyService } from '../properties/service.js';
+import { WorkOrderService } from '../work-orders/service.js';
 
 import { notify } from './producer.js';
 import { NotificationService } from './service.js';
@@ -66,6 +67,15 @@ describe('notifications', () => {
       webBaseUrl: APP_ORIGIN,
     });
 
+    // The real scheduler is unit-tested in `producer.test.ts`; here we record
+    // that each mutation asked for a batch at all.
+    const scheduler = {
+      async schedule(tenantId: string, requestId: string) {
+        scheduled.push({ tenantId, requestId });
+        if (schedulingFails) throw new Error('redis unavailable');
+      },
+    };
+
     app = createTestApp({
       env: { corsOrigins: [APP_ORIGIN] },
       dependencies: {
@@ -76,7 +86,7 @@ describe('notifications', () => {
         categories: new CategoryService({ db: tdb.db }),
         // The maintenance router mounts only when its siblings exist; without them
         // every request route answers 404 and the burst test cannot run.
-        comments: new CommentService({ db: tdb.db }),
+        comments: new CommentService({ db: tdb.db, notifications: scheduler }),
         activity: new ActivityService({ db: tdb.db }),
         maintenance: new MaintenanceService({
           db: tdb.db,
@@ -85,14 +95,12 @@ describe('notifications', () => {
             limit: 50,
             windowMs: 60_000,
           }),
-          // The real scheduler is unit-tested in `producer.test.ts`; here we record
-          // that the mutation asked for a batch at all.
-          notifications: {
-            async schedule(tenantId, requestId) {
-              scheduled.push({ tenantId, requestId });
-              if (schedulingFails) throw new Error('redis unavailable');
-            },
-          },
+          notifications: scheduler,
+        }),
+        // The derived-status test drives a real work order through completion.
+        workOrders: new WorkOrderService({
+          db: tdb.db,
+          notifications: scheduler,
         }),
         notifications: new NotificationService({ db: tdb.db }),
         sessionCookie: new SessionCookie({
@@ -119,6 +127,90 @@ describe('notifications', () => {
 
     return { admin, organizationId, resident };
   }
+
+  /** An agent type, borrowed from the flow so the helper stays typed. */
+  type Agent = Parameters<typeof flow.getMembershipId>[0];
+
+  /**
+   * A second staff member with an explicit role.
+   *
+   * `addResident` approves with the permissionless default role; a test that needs
+   * "another dispatcher" or "the technician working this job" grants the missing
+   * permission the way the product does — a role row plus its grants — rather than
+   * stubbing the recipient query.
+   */
+  async function addStaff(
+    admin: Agent,
+    organizationId: string,
+    email: string,
+    permissionKeys: string[],
+  ): Promise<{ agent: Agent; membershipId: string }> {
+    const { agent, membershipId } = await flow.addResident(admin, organizationId, email);
+
+    const [role] = await tdb.db
+      .insert(roles)
+      .values({ tenantId: organizationId, name: `Role ${email}` })
+      .returning();
+    if (!role) throw new Error('addStaff: role insert returned no row');
+
+    for (const permissionKey of permissionKeys) {
+      await tdb.db
+        .insert(rolePermissions)
+        .values({ tenantId: organizationId, roleId: role.id, permissionKey });
+    }
+    await tdb.db
+      .insert(memberRoles)
+      .values({ tenantId: organizationId, memberId: membershipId, roleId: role.id });
+
+    return { agent, membershipId };
+  }
+
+  /** A property with one unit, so a resident can file a request. */
+  async function location(
+    admin: Agent,
+    organizationId: string,
+    name = 'Tower',
+  ): Promise<{ propertyId: string; unitId: string }> {
+    const property = await admin
+      .post(`/api/v1/organizations/${organizationId}/properties`)
+      .send({ name, code: `${name}-1` });
+    const building = await admin
+      .post(`/api/v1/organizations/${organizationId}/properties/${property.body.id}/buildings`)
+      .send({ name: 'Block A' });
+    const unit = await admin
+      .post(`/api/v1/organizations/${organizationId}/buildings/${building.body.id}/units`)
+      .send({ label: 'A-1' });
+
+    return { propertyId: property.body.id as string, unitId: unit.body.id as string };
+  }
+
+  /** Every notification row in the tenant, newest first. */
+  async function allNotifications(organizationId: string) {
+    return tdb.db.select().from(notifications).where(eq(notifications.tenantId, organizationId));
+  }
+
+  it('tells the dispatchers when a resident files a request, and not the resident', async () => {
+    const { admin, organizationId, resident } = await tenant('created-a');
+    const adminMembershipId = await flow.getMembershipId(admin);
+    const { propertyId } = await location(admin, organizationId, 'New');
+
+    const created = await resident.agent
+      .post(`/api/v1/organizations/${organizationId}/maintenance-requests`)
+      .send({ propertyId, title: 'Leak', description: 'Water under the sink.' });
+    expect(created.status).toBe(201);
+
+    const rows = await allNotifications(organizationId);
+    const raised = rows.filter((row) => row.type === 'request_created');
+    expect(raised).toHaveLength(1);
+    expect(raised[0]?.recipientMemberId).toBe(adminMembershipId);
+    expect(raised[0]?.payload).toMatchObject({ requestId: created.body.request.id });
+
+    // The person who filed it is never told about their own request.
+    const inbox = await resident.agent.get(
+      `/api/v1/organizations/${organizationId}/me/notifications`,
+    );
+    expect(inbox.body.data).toEqual([]);
+  });
 
   /** Inserts a notification for a membership, as the owner (setup only). */
   async function insert(
@@ -486,9 +578,10 @@ describe('notifications', () => {
       inbox.body.data.every((row: { type: string }) => row.type === 'request_status_changed'),
     ).toBe(true);
 
-    expect(scheduled).toHaveLength(5);
-    // Every call names the same request, which is what lets the scheduler derive
-    // one job id for the window.
+    // One call for the creation (the dispatchers' inbox got `request_created`)
+    // and one per status change. Every call names the same request, which is what
+    // lets the scheduler derive one job id per window for each of them.
+    expect(scheduled).toHaveLength(6);
     expect(new Set(scheduled.map((call) => call.requestId))).toEqual(new Set([requestId]));
   });
 
@@ -525,7 +618,10 @@ describe('notifications', () => {
 
     expect(moved.status).toBe(200);
     expect(schedulingFails).toBe(true);
-    expect(scheduled).toHaveLength(1);
+    // Two attempts: the creation succeeded before the outage was simulated, and
+    // the status change failed after it. The second failure must not reach the
+    // caller, and the row must still exist.
+    expect(scheduled).toHaveLength(2);
 
     const inbox = await resident.agent.get(
       `/api/v1/organizations/${organizationId}/me/notifications`,
@@ -597,5 +693,112 @@ describe('notifications', () => {
 
     const ownInbox = await admin.get(`/api/v1/organizations/${organizationId}/me/notifications`);
     expect(ownInbox.body.data).toEqual([]);
+  });
+
+  it('sends a public reply to the requester and an internal note to the other staff', async () => {
+    const { admin, organizationId, resident } = await tenant('comment-audience');
+    const other = await addStaff(admin, organizationId, 'second-ops@example.test', [
+      'request.assign',
+    ]);
+    const { propertyId } = await location(admin, organizationId, 'Comment');
+
+    const created = await resident.agent
+      .post(`/api/v1/organizations/${organizationId}/maintenance-requests`)
+      .send({ propertyId, title: 'Noisy fan', description: 'It rattles at night.' });
+    const requestId = created.body.request.id as string;
+
+    const replied = await admin
+      .post(`/api/v1/organizations/${organizationId}/maintenance-requests/${requestId}/comments`)
+      .send({ body: 'We will send somebody tomorrow.', visibility: 'public' });
+    expect(replied.status).toBe(201);
+
+    let rows = (await allNotifications(organizationId)).filter(
+      (row) => row.type === 'request_comment',
+    );
+    // Staff replying publicly are answering the requester — and only them.
+    expect(rows.map((row) => row.recipientMemberId)).toEqual([resident.membershipId]);
+
+    const noted = await admin
+      .post(`/api/v1/organizations/${organizationId}/maintenance-requests/${requestId}/comments`)
+      .send({ body: 'Bring the spare bracket.', visibility: 'internal' });
+    expect(noted.status).toBe(201);
+
+    rows = (await allNotifications(organizationId)).filter((row) => row.type === 'request_comment');
+    const internal = rows.filter(
+      (row) => (row.payload as Record<string, string>)['visibility'] === 'internal',
+    );
+    // The author never hears their own note, and the resident is never told that
+    // staff discussed something they cannot read (edge Q78).
+    expect(internal.map((row) => row.recipientMemberId)).toEqual([other.membershipId]);
+  });
+
+  it('tells the operations side when the requester replies', async () => {
+    const { admin, organizationId, resident } = await tenant('comment-requester');
+    const other = await addStaff(admin, organizationId, 'ops@example.test', ['request.assign']);
+    const { propertyId } = await location(admin, organizationId, 'Reply');
+
+    const created = await resident.agent
+      .post(`/api/v1/organizations/${organizationId}/maintenance-requests`)
+      .send({ propertyId, title: 'Cracked tile', description: 'In the hallway.' });
+    const requestId = created.body.request.id as string;
+
+    const commented = await resident.agent
+      .post(`/api/v1/organizations/${organizationId}/maintenance-requests/${requestId}/comments`)
+      .send({ body: 'It is getting worse.', visibility: 'public' });
+    expect(commented.status).toBe(201);
+
+    const rows = (await allNotifications(organizationId)).filter(
+      (row) => row.type === 'request_comment',
+    );
+    const recipients = new Set(rows.map((row) => row.recipientMemberId));
+    const adminMembershipId = await flow.getMembershipId(admin);
+
+    expect(recipients).toEqual(new Set([adminMembershipId, other.membershipId]));
+    // The author is not told about their own comment.
+    expect(recipients.has(resident.membershipId)).toBe(false);
+  });
+
+  it('resolves the request and tells the requester when the last work order completes', async () => {
+    const { admin, organizationId, resident } = await tenant('derived');
+    const adminMembershipId = await flow.getMembershipId(admin);
+    const { propertyId } = await location(admin, organizationId, 'Derived');
+
+    const created = await resident.agent
+      .post(`/api/v1/organizations/${organizationId}/maintenance-requests`)
+      .send({ propertyId, title: 'Broken lock', description: 'The front door will not latch.' });
+    const requestId = created.body.request.id as string;
+
+    const order = await admin
+      .post(`/api/v1/organizations/${organizationId}/maintenance-requests/${requestId}/work-orders`)
+      .send({ title: 'Replace the lock' });
+    expect(order.status).toBe(201);
+    const workOrderId = order.body.workOrder.id as string;
+
+    const assigned = await admin
+      .post(`/api/v1/organizations/${organizationId}/work-orders/${workOrderId}/assign`)
+      .send({ memberId: adminMembershipId, role: 'lead' });
+    expect(assigned.status).toBe(200);
+
+    for (const status of ['in_progress', 'completed']) {
+      const moved = await admin
+        .post(`/api/v1/organizations/${organizationId}/work-orders/${workOrderId}/status`)
+        .send({ status });
+      expect(moved.status).toBe(200);
+    }
+
+    // The request followed its orders, and the requester was told — the gap the
+    // audit recorded was that this path resolved the request silently.
+    const detail = await resident.agent.get(
+      `/api/v1/organizations/${organizationId}/maintenance-requests/${requestId}`,
+    );
+    expect(detail.body.request.status).toBe('resolved');
+
+    const rows = (await allNotifications(organizationId)).filter(
+      (row) => row.type === 'request_status_changed',
+    );
+    const resolved = rows.filter(
+      (row) => (row.payload as Record<string, string>)['status'] === 'resolved',
+    );
+    expect(resolved.map((row) => row.recipientMemberId)).toEqual([resident.membershipId]);
   });
 });

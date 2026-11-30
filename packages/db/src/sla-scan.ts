@@ -1,6 +1,7 @@
 import { effectiveDueAt, TERMINAL_STATUSES } from '@fixflow/shared';
 import { and, eq, inArray, isNull, lte, notExists, sql } from 'drizzle-orm';
 
+import { notifySlaBreach, type CreatedNotification } from './notifications.js';
 import {
   activityEvents,
   maintenanceRequests,
@@ -99,6 +100,16 @@ interface TenantScanResult extends ScanOutcome {
     instanceId: string;
     level: number;
     reason: EscalationReason;
+    /**
+     * The in-app rows written in the same transaction as the escalation.
+     *
+     * They travel with the escalation because both halves describe one event: a
+     * caller that publishes `sla.breached` must also announce each recipient's
+     * notification, and the digest job that emails them is scheduled per request.
+     * Returning them here keeps the process that ran the scan from having to
+     * guess who was told.
+     */
+    notifications: CreatedNotification[];
   }>;
 }
 
@@ -214,6 +225,17 @@ export async function scanTenant(
       result.escalated += 1;
       const created = inserted[0];
       if (created !== undefined) {
+        // One escalation, one message per person who can act on it: the
+        // dispatchers and whoever is already working the request. The insert lives
+        // beside the recipient queries (`notifySlaBreach`) and runs in this same
+        // transaction, so a caller cannot announce a breach the database never wrote.
+        const notifications = await notifySlaBreach(tx, {
+          tenantId,
+          requestId: row.requestId,
+          level: nextLevel,
+          reason,
+        });
+
         result.created.push({
           id: created.id,
           tenantId,
@@ -221,6 +243,7 @@ export async function scanTenant(
           instanceId: row.id,
           level: nextLevel,
           reason,
+          notifications,
         });
       }
 
@@ -459,6 +482,7 @@ export interface ScanReport extends ScanOutcome {
     instanceId: string;
     level: number;
     reason: string;
+    notifications: CreatedNotification[];
   }>;
 }
 

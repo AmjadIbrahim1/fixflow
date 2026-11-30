@@ -1,6 +1,7 @@
 import {
   activityEvents,
   maintenanceRequests,
+  notifications,
   slaEscalations,
   scanTenant,
   slaInstances,
@@ -243,6 +244,29 @@ describe('SLA scan and escalation', () => {
       );
     expect(events.length).toBeGreaterThan(0);
     expect(events[0]?.actorMemberId).toBeNull();
+
+    // The breach is also an inbox row for the people who can act: the dispatcher
+    // in this fixture, and nobody else. The resident filed the request but is not
+    // told about an internal service failure.
+    const adminMembershipId = await flow.getMembershipId(f.adminAgent);
+    const notified = await tdb.db
+      .select()
+      .from(notifications)
+      .where(
+        and(eq(notifications.tenantId, f.organizationId), eq(notifications.type, 'sla_breached')),
+      );
+
+    expect(notified.map((row) => row.recipientMemberId)).toEqual([
+      adminMembershipId,
+      adminMembershipId,
+    ]);
+    expect(notified.map((row) => (row.payload as Record<string, string>)['level']).sort()).toEqual([
+      '1',
+      '2',
+    ]);
+    expect(
+      notified.every((row) => (row.payload as Record<string, string>)['requestId'] === requestId),
+    ).toBe(true);
   });
 
   it('claims a breach once when two scan passes run on the same clock', async () => {

@@ -241,10 +241,18 @@ function buildInfrastructure(
         },
       }),
       sla: new SlaService({ db }),
-      // The inbox has no scheduler here yet: the producer that batches email is
-      // wired with the mutation sites in the next step.
+      // The inbox itself is a read surface; the producers that write to it are
+      // wired at their mutation sites (request created, status change, comments,
+      // assignments, reminders and the worker's SLA scan).
       notifications: new NotificationService({ db }),
-      comments: new CommentService({ db, realtime }),
+      comments: new CommentService({
+        db,
+        realtime,
+        notifications: notificationScheduler,
+        onBackgroundError: (error, context) => {
+          logger.warn({ err: error, context }, 'background task failed');
+        },
+      }),
       activity: new ActivityService({ db }),
       maintenance,
       realtimeTickets,

@@ -1,4 +1,4 @@
-import { memberRoles, organizationMembers, organizations, roles } from '@fixflow/db';
+import { memberRoles, notifications, organizationMembers, organizations, roles } from '@fixflow/db';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -452,6 +452,14 @@ describe('work orders', () => {
     expect(picked.status).toBe(200);
     expect(picked.body.assignedTo).toBe(f.technician.membershipId);
     expect(picked.body.workOrder.assignments[0].memberId).toBe(f.technician.membershipId);
+
+    // The technician is told, exactly as a manual assignment tells them — the
+    // auto-assign path used to staff the order silently.
+    const assignedRows = await tdb.db
+      .select()
+      .from(notifications)
+      .where(eq(notifications.recipientMemberId, f.technician.membershipId));
+    expect(assignedRows.filter((row) => row.type === 'work_order_assigned')).toHaveLength(1);
 
     // Cap 1: the technician now holds one open order, so the next one has nobody.
     await tdb.db

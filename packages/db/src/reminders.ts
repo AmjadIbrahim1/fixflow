@@ -3,17 +3,17 @@ import {
   RESOLUTION_REMINDER_MS,
   evaluateResolutionFollowUp,
   evaluateWorkOrderReminder,
-  notificationDedupeKey,
   reminderDayKey,
-  type NotificationType,
   type RequestPriority,
 } from '@fixflow/shared';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 
+import { notifyMembers, type CreatedNotification } from './notifications.js';
+import { membersWithPermission } from './recipients.js';
+import { rowsOf } from './rows.js';
 import {
   activityEvents,
   maintenanceRequests,
-  notifications,
   workOrderAssignments,
   workOrders,
 } from './schema/index.js';
@@ -45,13 +45,7 @@ import type { Database, Transaction } from './tenant.js';
  */
 
 /** A nudge that was actually created, so the caller can publish it. */
-export interface ReminderNotification {
-  id: string;
-  tenantId: string;
-  recipientMemberId: string;
-  type: NotificationType;
-  requestId: string;
-}
+export type ReminderNotification = CreatedNotification;
 
 /** One thing worth looking at, discovered without tenant context. */
 export interface ReminderTarget {
@@ -68,12 +62,6 @@ interface IdRow {
   kind: string;
   work_order_id: string | null;
   request_id: string | null;
-}
-
-/** `pg` returns `{ rows }`; drizzle's `execute` has changed shape before. */
-function rowsOf<T>(result: unknown): T[] {
-  if (Array.isArray(result)) return result as T[];
-  return ((result as { rows?: T[] }).rows ?? []) as T[];
 }
 
 /**
@@ -136,77 +124,6 @@ export async function findReminderTargets(ownerDb: Database, now: Date): Promise
     workOrderId: row.work_order_id,
     requestId: row.request_id,
   }));
-}
-
-/** Inserts one notification, returning it only when the row is new. */
-async function insertNotification(
-  tx: Transaction,
-  input: {
-    tenantId: string;
-    recipientMemberId: string;
-    type: NotificationType;
-    requestId: string;
-    payload: Record<string, string>;
-    entityId: string;
-    version: string;
-  },
-): Promise<ReminderNotification | null> {
-  const [inserted] = await tx
-    .insert(notifications)
-    .values({
-      tenantId: input.tenantId,
-      recipientMemberId: input.recipientMemberId,
-      type: input.type,
-      requestId: input.requestId,
-      payload: input.payload,
-      dedupeKey: notificationDedupeKey({
-        type: input.type,
-        entityId: input.entityId,
-        version: input.version,
-      }),
-    })
-    .onConflictDoNothing()
-    .returning({ id: notifications.id });
-
-  if (inserted === undefined) return null;
-
-  return {
-    id: inserted.id,
-    tenantId: input.tenantId,
-    recipientMemberId: input.recipientMemberId,
-    type: input.type,
-    requestId: input.requestId,
-  };
-}
-
-/**
- * The members who may hand work to somebody, which is who a failed nudge is for.
- *
- * Read through SQL rather than three joins in the query builder because the rule
- * is "deny wins": a member is a dispatcher when at least one of their roles
- * allows `request.assign` **and** none denies it. That is the same precedence the
- * permission evaluator applies at request time (edge Q19), and stating it once in
- * `having` is clearer than re-deriving it in TypeScript.
- */
-async function dispatcherMemberIds(tx: Transaction, tenantId: string): Promise<string[]> {
-  const result = await tx.execute(sql`
-    select m.id as member_id
-      from organization_members m
-      join member_roles mr
-        on mr.member_id = m.id and mr.tenant_id = m.tenant_id
-      join roles ro
-        on ro.id = mr.role_id and ro.tenant_id = m.tenant_id and ro.is_disabled = false
-      join role_permissions rp
-        on rp.role_id = ro.id
-       and rp.tenant_id = m.tenant_id
-       and rp.permission_key = 'request.assign'
-     where m.tenant_id = ${tenantId}
-       and m.status = 'active'
-     group by m.id
-    having bool_or(rp.effect = 'allow') and not bool_or(rp.effect = 'deny')
-  `);
-
-  return rowsOf<{ member_id: string }>(result).map((row) => row.member_id);
 }
 
 /**
@@ -291,26 +208,20 @@ export async function applyWorkOrderReminder(
   // many: whoever can hand it to somebody else.
   const recipients =
     stage === 'escalate'
-      ? await dispatcherMemberIds(tx, tenantId)
+      ? await membersWithPermission(tx, tenantId, 'request.assign')
       : assignee === undefined
         ? []
         : [assignee.memberId];
 
-  const created: ReminderNotification[] = [];
-  for (const recipientMemberId of recipients) {
-    const notification = await insertNotification(tx, {
-      tenantId,
-      recipientMemberId,
-      type: 'work_order_reminder',
-      requestId: order.requestId,
-      payload,
-      entityId: workOrderId,
-      version: `${stage}:${day}`,
-    });
-    if (notification !== null) created.push(notification);
-  }
-
-  return created;
+  return notifyMembers(tx, {
+    tenantId,
+    recipientMemberIds: recipients,
+    type: 'work_order_reminder',
+    requestId: order.requestId,
+    payload,
+    entityId: workOrderId,
+    version: `${stage}:${day}`,
+  });
 }
 
 /** What a resolution follow-up did, for the sweep's log line. */
@@ -360,16 +271,16 @@ export async function applyResolutionFollowUp(
   if (action.kind === 'none') return { reminder: null, closed: null };
 
   if (action.kind === 'remind') {
-    const reminder = await insertNotification(tx, {
+    const [reminder] = await notifyMembers(tx, {
       tenantId,
-      recipientMemberId: request.requesterMemberId,
+      recipientMemberIds: [request.requesterMemberId],
       type: 'request_resolution_reminder',
       requestId,
       payload: { requestId },
       entityId: requestId,
       version: `remind:${reminderDayKey(now)}`,
     });
-    return { reminder, closed: null };
+    return { reminder: reminder ?? null, closed: null };
   }
 
   const closedRows = await tx
@@ -400,9 +311,9 @@ export async function applyResolutionFollowUp(
     },
   });
 
-  const closed = await insertNotification(tx, {
+  const [closed] = await notifyMembers(tx, {
     tenantId,
-    recipientMemberId: request.requesterMemberId,
+    recipientMemberIds: [request.requesterMemberId],
     type: 'request_status_changed',
     requestId,
     payload: { requestId, status: 'closed', reason: 'auto_closed' },
@@ -413,5 +324,5 @@ export async function applyResolutionFollowUp(
     version: `auto-closed:${(request.resolvedAt ?? now).toISOString()}`,
   });
 
-  return { reminder: null, closed };
+  return { reminder: null, closed: closed ?? null };
 }

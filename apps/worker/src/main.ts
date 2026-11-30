@@ -7,7 +7,11 @@ import {
   purgeExpiredOrganizations,
   runSlaScan,
 } from '@fixflow/db';
-import { reminderDayKey } from '@fixflow/shared';
+import {
+  NOTIFICATION_DIGEST_WINDOW_MS,
+  notificationDigestJobId,
+  reminderDayKey,
+} from '@fixflow/shared';
 import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
 import { z } from 'zod';
@@ -297,6 +301,19 @@ async function main(): Promise<void> {
     connection,
     defaultJobOptions: jobOptions.cleanup,
   });
+  /**
+   * The worker's own digest producer (P8-T6).
+   *
+   * An SLA escalation writes its in-app rows inside the scan's tenant transaction;
+   * the email half is a scheduled job, and the worker is the process that knows an
+   * escalation just happened. Sharing the job-id helper with the API means the
+   * request's notifications collapse into one message per window no matter which
+   * process produced them.
+   */
+  const notificationsQueue = new Queue('notifications', {
+    connection,
+    defaultJobOptions: jobOptions.notifications,
+  });
 
   const deferred = QUEUE_NAMES.filter(
     (queue) => !processors.some((processor) => processor.queue === queue),
@@ -330,7 +347,7 @@ async function main(): Promise<void> {
          * it writes one row per breach level and this hook fires once per row, so
          * a restart announces each breach exactly once rather than once per scan.
          */
-        onEscalation: (escalation) => {
+        onEscalation: async (escalation) => {
           realtime.publish({
             type: 'sla.breached',
             tenantId: escalation.tenantId,
@@ -338,6 +355,49 @@ async function main(): Promise<void> {
             level: escalation.level,
             reason: escalation.reason,
           });
+
+          // The scan wrote one in-app row per person who can act. Each row is a
+          // hint for that person's bell, and the request's pending rows collapse
+          // into one email after the shared window.
+          for (const notification of escalation.notifications) {
+            realtime.publish({
+              type: 'notification.created',
+              tenantId: notification.tenantId,
+              recipientMemberId: notification.recipientMemberId,
+              notificationId: notification.id,
+              notificationType: notification.type,
+            });
+          }
+
+          if (escalation.notifications.length > 0) {
+            // Best-effort, like every post-commit queue call: the rows are already
+            // durable, and a Redis blip must not make the scan look failed. The
+            // failure is logged because a batch that never got scheduled means the
+            // email waits for the next event on this request.
+            try {
+              await notificationsQueue.add(
+                'digest',
+                parseJobPayload('notifications', {
+                  tenantId: escalation.tenantId,
+                  requestId: escalation.requestId,
+                }),
+                {
+                  jobId: notificationDigestJobId({
+                    tenantId: escalation.tenantId,
+                    requestId: escalation.requestId,
+                    at: new Date(),
+                  }),
+                  delay: NOTIFICATION_DIGEST_WINDOW_MS,
+                },
+              );
+            } catch (error) {
+              log('failed to queue the notification digest', {
+                tenantId: escalation.tenantId,
+                requestId: escalation.requestId,
+                error: error instanceof Error ? error.message : String(error),
+              });
+            }
+          }
         },
       }),
     log,
@@ -473,6 +533,7 @@ async function main(): Promise<void> {
       emailQueue.close(),
       remindersQueue.close(),
       cleanupQueue.close(),
+      notificationsQueue.close(),
       connection.quit(),
       reporter.close(),
       appDatabase.close(),

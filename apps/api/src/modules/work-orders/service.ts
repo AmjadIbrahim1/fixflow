@@ -12,8 +12,6 @@ import {
   workOrderAssignments,
   workOrders,
   workOrderTasks,
-  type Database,
-  type Transaction,
 } from '@fixflow/db';
 import {
   AppError,
@@ -29,7 +27,7 @@ import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { DEFAULT_PAGE_SIZE, decodeCursor, paginate } from '../../lib/cursor.js';
 import { notFound } from '../../lib/tenant-rows.js';
 import { recordEvent } from '../maintenance/activity.js';
-import { notify } from '../notifications/producer.js';
+import { announceNotifications, notify, notifyStatusChange } from '../notifications/producer.js';
 import { applyRequestStatus, badgeFor, badgesFor } from '../sla/service.js';
 
 import { pickAutoAssignee, type AutoAssignCandidate } from './auto-assign.js';
@@ -55,6 +53,7 @@ import type {
   WorkOrderSummary,
   WorkOrderTask,
 } from '@fixflow/contracts';
+import type { CreatedNotification, Database, Transaction } from '@fixflow/db';
 import type { SQL } from 'drizzle-orm';
 
 /** Live orders occupy a technician's capacity; settled ones do not. */
@@ -190,7 +189,9 @@ export class WorkOrderService {
   ): Promise<WorkOrderDetailResponse> {
     requireDispatcher(scope);
 
-    return withTenant(this.db, scope.tenantId, async (tx) => {
+    const created: CreatedNotification[] = [];
+
+    const detail = await withTenant(this.db, scope.tenantId, async (tx) => {
       const request = await requireOpenRequest(tx, scope.tenantId, requestId);
 
       const [order] = await tx
@@ -225,11 +226,23 @@ export class WorkOrderService {
       // An org may ask new orders to be staffed immediately (P6-T4). Best-effort:
       // no candidate is a valid outcome that leaves the order in the queue.
       if (await autoAssignEnabled(tx, scope.tenantId)) {
-        await autoAssignInTx(tx, scope, order.id, requestId);
+        const auto = await autoAssignInTx(tx, scope, order.id, requestId);
+        created.push(...auto.created);
       }
 
       return loadDetail(tx, scope, order.id);
     });
+
+    await announceNotifications({
+      created,
+      tenantId: scope.tenantId,
+      requestId,
+      notifications: this.notifications,
+      realtime: this.realtime,
+      onBackgroundError: this.onBackgroundError,
+    });
+
+    return detail;
   }
 
   async list(scope: TenantScope, query: WorkOrderListQuery): Promise<WorkOrderListResponse> {
@@ -403,7 +416,8 @@ export class WorkOrderService {
       notified: NotificationRef | null;
       assigned: { memberId: string; role: string } | null;
       requesterMemberId: string | null;
-    } = { notified: null, assigned: null, requesterMemberId: null };
+      created: CreatedNotification[];
+    } = { notified: null, assigned: null, requesterMemberId: null, created: [] };
 
     const result = await withTenant(this.db, scope.tenantId, async (tx) => {
       const existing = await loadVisibleOrder(tx, scope, workOrderId);
@@ -475,29 +489,23 @@ export class WorkOrderService {
         }
       }
 
-      // A first assignment moves the request from triage to `assigned` (P6-T2).
-      await syncRequestStatus(tx, scope, existing.requestId, workOrderId);
+      // A first assignment moves the request from triage to `assigned` (P6-T2),
+      // and that derived move tells the requester just like a manual one.
+      outcome.created = await syncRequestStatus(tx, scope, existing.requestId, workOrderId);
 
       return { workOrder: (await loadDetail(tx, scope, workOrderId)).workOrder, warnings };
     });
 
-    if (outcome.notified !== null) {
-      const notified = outcome.notified;
-      try {
-        await this.notifications?.schedule(scope.tenantId, result.workOrder.requestId);
-      } catch (error) {
-        // Assignment committed; a queue outage is reported, not returned to the
-        // dispatcher as a failed assignment.
-        this.onBackgroundError?.(error, 'notification digest scheduling');
-      }
-      this.realtime?.publish({
-        type: 'notification.created',
-        tenantId: scope.tenantId,
-        recipientMemberId: notified.recipientMemberId,
-        notificationId: notified.id,
-        notificationType: notified.type,
-      });
-    }
+    if (outcome.notified !== null) outcome.created.push(outcome.notified);
+
+    await announceNotifications({
+      created: outcome.created,
+      tenantId: scope.tenantId,
+      requestId: result.workOrder.requestId,
+      notifications: this.notifications,
+      realtime: this.realtime,
+      onBackgroundError: this.onBackgroundError,
+    });
 
     if (outcome.assigned !== null) {
       const { assigned } = outcome;
@@ -561,7 +569,9 @@ export class WorkOrderService {
   ): Promise<{ workOrder: WorkOrderDetail; assignedTo: string | null }> {
     requireDispatcher(scope);
 
-    return withTenant(this.db, scope.tenantId, async (tx) => {
+    const outcome: { created: CreatedNotification[] } = { created: [] };
+
+    const result = await withTenant(this.db, scope.tenantId, async (tx) => {
       const existing = await loadVisibleOrder(tx, scope, workOrderId);
 
       if (existing.status === 'completed' || existing.status === 'cancelled') {
@@ -570,10 +580,25 @@ export class WorkOrderService {
         ]);
       }
 
-      const assignedTo = await autoAssignInTx(tx, scope, workOrderId, existing.requestId);
+      const auto = await autoAssignInTx(tx, scope, workOrderId, existing.requestId);
+      outcome.created = auto.created;
 
-      return { workOrder: (await loadDetail(tx, scope, workOrderId)).workOrder, assignedTo };
+      return {
+        workOrder: (await loadDetail(tx, scope, workOrderId)).workOrder,
+        assignedTo: auto.memberId,
+      };
     });
+
+    await announceNotifications({
+      created: outcome.created,
+      tenantId: scope.tenantId,
+      requestId: result.workOrder.requestId,
+      notifications: this.notifications,
+      realtime: this.realtime,
+      onBackgroundError: this.onBackgroundError,
+    });
+
+    return result;
   }
 
   async setStatus(
@@ -584,7 +609,10 @@ export class WorkOrderService {
     // An object holder rather than a `let`: TypeScript does not track assignments
     // made inside the transaction closure, so a bare `let` would still be `null`
     // (and therefore `never`) at the publish site below.
-    const outcome: { requesterMemberId: string | null } = { requesterMemberId: null };
+    const outcome: { requesterMemberId: string | null; created: CreatedNotification[] } = {
+      requesterMemberId: null,
+      created: [],
+    };
 
     const result = await withTenant(this.db, scope.tenantId, async (tx) => {
       const existing = await loadVisibleOrder(tx, scope, workOrderId);
@@ -668,9 +696,18 @@ export class WorkOrderService {
         ...(input.note !== undefined ? { note: input.note } : {}),
       });
 
-      await syncRequestStatus(tx, scope, existing.requestId, workOrderId);
+      outcome.created = await syncRequestStatus(tx, scope, existing.requestId, workOrderId);
 
       return loadDetail(tx, scope, workOrderId);
+    });
+
+    await announceNotifications({
+      created: outcome.created,
+      tenantId: scope.tenantId,
+      requestId: result.workOrder.requestId,
+      notifications: this.notifications,
+      realtime: this.realtime,
+      onBackgroundError: this.onBackgroundError,
     });
 
     // After the commit: staff see the board move, the technician sees the order
@@ -1152,14 +1189,14 @@ async function autoAssignInTx(
   scope: TenantScope,
   workOrderId: string,
   requestId: string,
-): Promise<string | null> {
+): Promise<{ memberId: string | null; created: CreatedNotification[] }> {
   const [request] = await tx
     .select({ propertyId: maintenanceRequests.propertyId })
     .from(maintenanceRequests)
     .where(
       and(eq(maintenanceRequests.tenantId, scope.tenantId), eq(maintenanceRequests.id, requestId)),
     );
-  if (!request) return null;
+  if (!request) return { memberId: null, created: [] };
 
   const members = await tx
     .select({ id: organizationMembers.id, availability: organizationMembers.availability })
@@ -1176,7 +1213,7 @@ async function autoAssignInTx(
       workOrderId,
       reason: 'NO_ACTIVE_MEMBERS',
     });
-    return null;
+    return { memberId: null, created: [] };
   }
 
   const grantRows = await tx
@@ -1265,7 +1302,7 @@ async function autoAssignInTx(
       workOrderId,
       reason: 'NO_ELIGIBLE_TECHNICIAN',
     });
-    return null;
+    return { memberId: null, created: [] };
   }
 
   const inserted = await tx
@@ -1274,15 +1311,34 @@ async function autoAssignInTx(
     .onConflictDoNothing()
     .returning({ id: workOrderAssignments.id });
 
+  let created: CreatedNotification[] = [];
+
   if (inserted.length > 0) {
     await recordEvent(tx, scope, requestId, 'work_order_auto_assigned', {
       workOrderId,
       memberId: picked,
     });
-    await syncRequestStatus(tx, scope, requestId, workOrderId);
+
+    // The picked technician is told exactly as a manual assignment tells them.
+    // Auto-assignment used to be silent, which made "the system staffed it" and
+    // "nobody knows they have work" the same event on the technician's phone.
+    if (picked !== scope.membershipId) {
+      const assigned = await notify(tx, {
+        tenantId: scope.tenantId,
+        recipientMemberId: picked,
+        type: 'work_order_assigned',
+        requestId,
+        payload: { requestId, workOrderId, role: 'lead' },
+        entityId: workOrderId,
+        version: picked,
+      });
+      if (assigned !== null) created.push(assigned);
+    }
+
+    created = [...created, ...(await syncRequestStatus(tx, scope, requestId, workOrderId))];
   }
 
-  return picked;
+  return { memberId: picked, created };
 }
 
 /**
@@ -1317,14 +1373,18 @@ async function syncRequestStatus(
   scope: TenantScope,
   requestId: string,
   workOrderId: string,
-): Promise<void> {
+): Promise<CreatedNotification[]> {
   const [request] = await tx
-    .select({ status: maintenanceRequests.status, version: maintenanceRequests.version })
+    .select({
+      status: maintenanceRequests.status,
+      version: maintenanceRequests.version,
+      requesterMemberId: maintenanceRequests.requesterMemberId,
+    })
     .from(maintenanceRequests)
     .where(
       and(eq(maintenanceRequests.tenantId, scope.tenantId), eq(maintenanceRequests.id, requestId)),
     );
-  if (!request) return;
+  if (!request) return [];
 
   const rows = await tx
     .select({ status: workOrders.status })
@@ -1340,7 +1400,7 @@ async function syncRequestStatus(
   const derived = aggregateRequestStatus(
     rows.map((row) => ({ status: row.status as WorkOrderStatus })),
   );
-  if (derived === null || derived === request.status) return;
+  if (derived === null || derived === request.status) return [];
 
   const now = new Date();
   await tx
@@ -1366,6 +1426,18 @@ async function syncRequestStatus(
   // must stop the resolution clock, or every job completed through this path would
   // breach later for no reason.
   await applyRequestStatus(tx, scope.tenantId, requestId, derived, now);
+
+  // …and the requester is told, exactly as a manual move tells them. This is the
+  // gap the P8 audit recorded: a technician completing the last work order used to
+  // resolve the request silently.
+  return notifyStatusChange(tx, {
+    tenantId: scope.tenantId,
+    actorMemberId: scope.membershipId,
+    requesterMemberId: request.requesterMemberId,
+    requestId,
+    status: derived,
+    version: request.version + 1,
+  });
 }
 
 function mapOrder(row: OrderRow, sla?: WorkOrderSummary['sla']): WorkOrderSummary {

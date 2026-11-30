@@ -10,11 +10,13 @@ import { AppError } from '@fixflow/shared';
 import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 
 import { DEFAULT_PAGE_SIZE, decodeCursor, paginate } from '../../lib/cursor.js';
+import { announceNotifications, notifyComment } from '../notifications/producer.js';
 
 import { isStaff, requireVisibleRequest } from './activity.js';
 
 import type { TenantScope } from '../../lib/tenant-scope.js';
 import type { RealtimeEmitter } from '../../realtime/emitter.js';
+import type { NotificationScheduler } from '../notifications/producer.js';
 import type {
   AddCommentRequest,
   FeedQuery,
@@ -42,15 +44,23 @@ export interface CommentServiceOptions {
    * does not decide who may overhear it.
    */
   realtime?: RealtimeEmitter;
+  /** Queues the batched notification email (P8-T3). Optional for unit tests. */
+  notifications?: NotificationScheduler;
+  /** Reports a post-commit queue failure without failing the mutation. */
+  onBackgroundError?: (error: unknown, context: string) => void;
 }
 
 export class CommentService {
   private readonly db: Database;
   private readonly realtime: RealtimeEmitter | undefined;
+  private readonly notifications: NotificationScheduler | undefined;
+  private readonly onBackgroundError: ((error: unknown, context: string) => void) | undefined;
 
   constructor(options: CommentServiceOptions) {
     this.db = options.db;
     this.realtime = options.realtime;
+    this.notifications = options.notifications;
+    this.onBackgroundError = options.onBackgroundError;
   }
 
   async list(
@@ -160,6 +170,18 @@ export class CommentService {
         .innerJoin(users, eq(users.id, organizationMembers.userId))
         .where(eq(organizationMembers.id, scope.membershipId));
 
+      // Inside the transaction: a rolled-back comment must not leave a
+      // notification pointing at a thread that never changed.
+      const created = await notifyComment(tx, {
+        tenantId: scope.tenantId,
+        actorMemberId: scope.membershipId,
+        requesterMemberId: request.requesterMemberId,
+        requestId,
+        commentId: row.id,
+        visibility: row.visibility as 'public' | 'internal',
+        authorIsStaff: isStaff(scope.permissions),
+      });
+
       return {
         comment: {
           id: row.id,
@@ -171,10 +193,22 @@ export class CommentService {
           createdAt: row.createdAt.toISOString(),
         },
         requesterMemberId: request.requesterMemberId,
+        created,
       };
     });
 
     const comment = added.comment;
+
+    // Committed. One digest per request, one hint per new inbox row; a queue
+    // outage is reported and swallowed because the comment already exists.
+    await announceNotifications({
+      created: added.created,
+      tenantId: scope.tenantId,
+      requestId,
+      notifications: this.notifications,
+      realtime: this.realtime,
+      onBackgroundError: this.onBackgroundError,
+    });
 
     // After the commit, and to the audience the shared rule names: an internal
     // note never reaches the resident's room, a public one reaches staff and the

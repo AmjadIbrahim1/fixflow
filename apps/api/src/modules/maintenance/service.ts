@@ -25,7 +25,11 @@ import { and, asc, desc, eq, gte, ilike, isNull, lte, or, sql } from 'drizzle-or
 
 import { DEFAULT_PAGE_SIZE, decodeCursor, paginate } from '../../lib/cursor.js';
 import { notFound } from '../../lib/tenant-rows.js';
-import { notify } from '../notifications/producer.js';
+import {
+  announceNotifications,
+  notifyRequestCreated,
+  notifyStatusChange,
+} from '../notifications/producer.js';
 import {
   applyRequestStatus,
   badgeFor,
@@ -39,7 +43,7 @@ import { isStaff, recordEvent, requireVisibleRequest } from './activity.js';
 import type { RateLimiter } from '../../lib/rate-limiter.js';
 import type { TenantScope } from '../../lib/tenant-scope.js';
 import type { RealtimeEmitter } from '../../realtime/emitter.js';
-import type { NotificationRef, NotificationScheduler } from '../notifications/producer.js';
+import type { NotificationScheduler } from '../notifications/producer.js';
 import type {
   CancelRequestRequest,
   CreateRequestRequest,
@@ -188,6 +192,11 @@ export class MaintenanceService {
       await this.createLimiter.consume(`request-create|${scope.membershipId}`);
     }
 
+    // Post-commit work is tracked outside the transaction; see `setStatus`.
+    const outcome: { created: Awaited<ReturnType<typeof notifyRequestCreated>> } = {
+      created: [],
+    };
+
     const detail = await withTenant(this.db, scope.tenantId, async (tx) => {
       await requireProperty(tx, scope.tenantId, input.propertyId);
 
@@ -283,7 +292,24 @@ export class MaintenanceService {
           : {}),
       });
 
+      // Inside the transaction: a request that rolled back must not leave the
+      // dispatchers' inboxes claiming it exists.
+      outcome.created = await notifyRequestCreated(tx, {
+        tenantId: scope.tenantId,
+        actorMemberId: scope.membershipId,
+        requestId: row.id,
+      });
+
       return loadDetail(tx, scope, row.id);
+    });
+
+    await announceNotifications({
+      created: outcome.created,
+      tenantId: scope.tenantId,
+      requestId: detail.request.id,
+      notifications: this.notifications,
+      realtime: this.realtime,
+      onBackgroundError: this.onBackgroundError,
     });
 
     // After the commit: staff see the queue move and the requester sees their own
@@ -516,8 +542,8 @@ export class MaintenanceService {
     // but a job for a request that was never saved is still a lie in the queue.
     // The tracked value lives in an object because TypeScript does not track
     // assignments made inside the transaction closure: a plain `let` stays
-    // narrowed to its initial `null` at the publish site.
-    const outcome: { notified: NotificationRef | null } = { notified: null };
+    // narrowed to its initial `[]` at the publish site.
+    const outcome: { created: Awaited<ReturnType<typeof notifyStatusChange>> } = { created: [] };
 
     const result = await withTenant(this.db, scope.tenantId, async (tx) => {
       const existing = await loadVisibleRequest(tx, scope, requestId);
@@ -584,14 +610,14 @@ export class MaintenanceService {
       // In-app, inside the transaction: a status change the requester cannot see
       // is a request they have to poll for. The requester is told, and never told
       // about their own action.
-      outcome.notified = await notifyStatusChange(
-        tx,
-        scope,
-        existing,
+      outcome.created = await notifyStatusChange(tx, {
+        tenantId: scope.tenantId,
+        actorMemberId: scope.membershipId,
+        requesterMemberId: existing.requesterMemberId,
         requestId,
-        input.status,
-        existing.version + 1,
-      );
+        status: input.status,
+        version: existing.version + 1,
+      });
 
       // The clock follows the status: In Progress answers, a pausing status stops
       // it, Resolved/Closed freezes it, Rejected/Cancelled leaves it open for the
@@ -602,25 +628,16 @@ export class MaintenanceService {
       return loadDetail(tx, scope, requestId);
     });
 
-    if (outcome.notified !== null) {
-      const notified = outcome.notified;
-      try {
-        await this.notifications?.schedule(scope.tenantId, requestId);
-      } catch (error) {
-        // The transaction is already committed. Failing here would report a 500
-        // for a change that happened, and the retry would be refused as stale.
-        this.onBackgroundError?.(error, 'notification digest scheduling');
-      }
-      // Published only once the row exists: the bell marks a notification it can
-      // then fetch. Emitting inside the transaction could announce a rollback.
-      this.realtime?.publish({
-        type: 'notification.created',
-        tenantId: scope.tenantId,
-        recipientMemberId: notified.recipientMemberId,
-        notificationId: notified.id,
-        notificationType: notified.type,
-      });
-    }
+    // Committed. The helper reports a queue outage instead of failing the
+    // mutation, and publishes a hint per row that actually exists.
+    await announceNotifications({
+      created: outcome.created,
+      tenantId: scope.tenantId,
+      requestId,
+      notifications: this.notifications,
+      realtime: this.realtime,
+      onBackgroundError: this.onBackgroundError,
+    });
 
     this.realtime?.publish({
       type: 'request.updated',
@@ -1048,36 +1065,6 @@ function mapRequest(row: RequestRow, sla?: RequestSlaBadge | null): RequestSumma
 /** Whether this caller may see the whole tenant's queue. */
 function canSeeEverything(permissions: ReadonlySet<PermissionKey>): boolean {
   return permissions.has('request.view_all');
-}
-
-/**
- * Tells the requester that their request moved.
- *
- * Returns `null` when there is nobody to tell — the requester is the actor — or
- * when the same move was already recorded (a retried mutation). The caller uses the
- * returned row to decide whether to schedule the batched email and to publish the
- * realtime hint, so a duplicate event cannot produce a second message or a second
- * bell entry.
- */
-async function notifyStatusChange(
-  tx: Transaction,
-  scope: TenantScope,
-  existing: { requesterMemberId: string },
-  requestId: string,
-  status: string,
-  version: number,
-): Promise<NotificationRef | null> {
-  if (existing.requesterMemberId === scope.membershipId) return null;
-
-  return notify(tx, {
-    tenantId: scope.tenantId,
-    recipientMemberId: existing.requesterMemberId,
-    type: 'request_status_changed',
-    requestId,
-    payload: { requestId, status },
-    entityId: requestId,
-    version,
-  });
 }
 
 /**
