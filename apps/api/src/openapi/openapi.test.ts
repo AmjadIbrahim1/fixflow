@@ -239,6 +239,17 @@ describe('OpenAPI document', () => {
     ['/api/v1/organizations/{organizationId}/dashboard', 'get'],
   ];
 
+  /**
+   * The download route (P9-T3 CSV, extended in P9-T4).
+   *
+   * One path serves both shapes, so it is listed once and asserted by media type
+   * below — a document that promised only `text/csv` would leave the PDF a caller
+   * cannot discover from Swagger.
+   */
+  const exportOperations: [string, 'get'][] = [
+    ['/api/v1/organizations/{organizationId}/exports/{file}', 'get'],
+  ];
+
   it('documents the one-time realtime ticket as a cookie-authenticated route', () => {
     // The socket is not an HTTP contract, so it is absent from the document — but
     // the ticket is. A browser cannot open an authenticated socket without first
@@ -348,6 +359,7 @@ describe('OpenAPI document', () => {
       ...notificationOperations.map(([path]) => path),
       ...realtimeOperations.map(([path]) => path),
       ...reportOperations.map(([path]) => path),
+      ...exportOperations.map(([path]) => path),
     ]);
 
     expect(documented.filter((path) => !implemented.has(path))).toEqual([]);
@@ -361,6 +373,25 @@ describe('OpenAPI document', () => {
         `${method.toUpperCase()} ${path} is missing from the document`,
       ).toBeDefined();
       expect(operation?.tags).toContain('Reports');
+    }
+  });
+
+  it('documents the report download in both of its shapes', () => {
+    for (const [path, method] of exportOperations) {
+      const operation = document.paths?.[path]?.[method];
+      expect(
+        operation,
+        `${method.toUpperCase()} ${path} is missing from the document`,
+      ).toBeDefined();
+      expect(operation?.tags).toContain('Reports');
+      // A session, always: an export is one tenant's rows.
+      expect(operation?.security).toEqual([{ sessionCookie: [] }]);
+
+      const success = operation?.responses?.[200] as
+        { content?: Record<string, unknown> } | undefined;
+      const media = Object.keys(success?.content ?? {});
+      expect(media).toContain('text/csv');
+      expect(media).toContain('application/pdf');
     }
   });
 

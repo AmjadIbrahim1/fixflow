@@ -76,6 +76,15 @@ export const ERROR_CODES = {
   INVALID_FILE_TYPE: 400,
   FILE_TOO_LARGE: 413,
   UPLOAD_NOT_FOUND: 404,
+  /**
+   * The PDF renderer is not usable right now.
+   *
+   * A separate code from `SERVICE_UNAVAILABLE` because the answer to the client is
+   * specific ("the report cannot be produced"), and the answer to the operator is
+   * specific too ("the browser is missing, or it died"): one is a retry, the other
+   * is a deployment fact.
+   */
+  PDF_UNAVAILABLE: 503,
 
   // billing
   INVOICE_ALREADY_ISSUED: 409,

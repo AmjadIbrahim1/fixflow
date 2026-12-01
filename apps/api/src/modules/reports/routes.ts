@@ -1,5 +1,5 @@
 import { EXPORT_RESOURCES, type ExportResource } from '@fixflow/db';
-import { AppError } from '@fixflow/shared';
+import { AppError, DEFAULT_LOCALE, LOCALES } from '@fixflow/shared';
 import { Router } from 'express';
 import { z } from 'zod';
 
@@ -13,6 +13,7 @@ import type { SessionCookie } from '../auth/session-cookie.js';
 import type { MembershipService } from '../memberships/service.js';
 import type { DashboardService } from './dashboard.js';
 import type { CsvExportService } from './export-csv.js';
+import type { PdfExportService } from './export-pdf.js';
 
 /**
  * Reports over HTTP (P9-T1, extended in P9-T3).
@@ -55,6 +56,17 @@ const exportQuerySchema = z
 
 const resourceSchema = z.enum(EXPORT_RESOURCES);
 
+/**
+ * The filters, plus the language a printed document is worded in.
+ *
+ * Separate from `exportQuerySchema` because a CSV has no language: it carries the
+ * stored values, and the header row is a column name rather than a sentence. A
+ * report is read by a person, so the caller says which language they read.
+ */
+const pdfQuerySchema = exportQuerySchema.extend({
+  lang: z.enum(LOCALES).optional(),
+});
+
 const FILENAME_HEADER = 'Content-Disposition';
 
 /**
@@ -76,7 +88,7 @@ const exportSignatureQuerySchema = z
 
 export function createReportsRouter(
   service: DashboardService,
-  options: ReportsRouterOptions & { exports?: CsvExportService },
+  options: ReportsRouterOptions & { exports?: CsvExportService; pdf?: PdfExportService },
 ): Router {
   const router = Router({ mergeParams: true });
   const tenantGuard = requireTenant(options.members, {
@@ -93,27 +105,60 @@ export function createReportsRouter(
     }),
   );
 
-  if (options.exports !== undefined) {
+  /**
+   * One route, two documents.
+   *
+   * `/exports/requests.csv` and `/exports/requests.pdf` are the same data in the two
+   * shapes a person uses it in, so they share a URL family, the tenant guard, and
+   * the filter schema. Mounted when **either** exporter is configured: a deployment
+   * that renders PDFs but stores no CSV files still has a reports module.
+   */
+  if (options.exports !== undefined || options.pdf !== undefined) {
     const exports = options.exports;
+    const pdf = options.pdf;
 
     /**
      * The inline download.
      *
      * `GET`, because it has no side effect and a browser must be able to follow it
      * with a session cookie. The cap is the service's: above it, the answer is
-     * `413` naming the job endpoint, not a truncated file that looks complete.
+     * `413` naming the other format, not a truncated file that looks complete.
      */
     router.get(
       /**
        * `:resource.csv` is not a valid Express 5 pattern — path-to-regexp v8 dropped
        * a static suffix after a parameter — so the whole segment arrives as `file`
-       * and the extension is stripped here. A `.csv` URL is what a browser and a
-       * spreadsheet expect from a download, so the shape is kept.
+       * and the extension is stripped here. A `.csv`/`.pdf` URL is what a browser and
+       * a spreadsheet expect from a download, so the shape is kept.
        */
       '/exports/:file',
       tenantGuard,
       asyncHandler(async (req, res) => {
-        const resource = parseResourceFile(req.params['file']);
+        const { resource, format } = parseExportFile(req.params['file']);
+
+        if (format === 'pdf') {
+          if (pdf === undefined)
+            throw new AppError('NOT_FOUND', 404, 'That export does not exist.');
+
+          const { lang, ...filters } = parseQuery(pdfQuerySchema, req.query);
+          const result = await pdf.report(
+            getTenantScope(req),
+            resource,
+            filters,
+            lang ?? DEFAULT_LOCALE,
+          );
+
+          res.setHeader('Content-Type', 'application/pdf');
+          res.setHeader(FILENAME_HEADER, `attachment; filename="${result.filename}"`);
+          res.setHeader('Cache-Control', 'no-store');
+          res.status(200).end(Buffer.from(result.body));
+          return;
+        }
+
+        if (exports === undefined) {
+          throw new AppError('NOT_FOUND', 404, 'That export does not exist.');
+        }
+
         const filters = parseQuery(exportQuerySchema, req.query);
 
         const result = await exports.inline(getTenantScope(req), resource, filters);
@@ -136,47 +181,51 @@ export function createReportsRouter(
      * exists to keep slow work off the request path — not to add a round trip to
      * work that already fits.
      */
-    router.post(
-      '/exports/:resource/csv',
-      tenantGuard,
-      asyncHandler(async (req, res) => {
-        const resource = parseResource(parseParam(z.string().max(40), req.params['resource']));
-        const filters = parseQuery(exportQuerySchema, req.body ?? {});
+    if (exports !== undefined) {
+      const csv = exports;
 
-        const result = await exports.store(getTenantScope(req), resource, filters);
+      router.post(
+        '/exports/:resource/csv',
+        tenantGuard,
+        asyncHandler(async (req, res) => {
+          const resource = parseResource(parseParam(z.string().max(40), req.params['resource']));
+          const filters = parseQuery(exportQuerySchema, req.body ?? {});
 
-        if (result.kind === 'queued') {
-          /**
-           * The file is too large to build in a request. `202` and a mail when it
-           * exists (edge Q95) — not a `413` that leaves the caller with nothing to
-           * do, and not a request handler that spends the export's duration.
-           */
-          res.status(202).json({
-            export: { kind: 'queued', jobId: result.jobId, rowCount: result.rowCount },
-          });
-          return;
-        }
+          const result = await csv.store(getTenantScope(req), resource, filters);
 
-        res.status(202).json({
-          export: {
-            kind: result.kind,
-            filename: result.filename,
+          if (result.kind === 'queued') {
             /**
-             * The storage key is returned as well as the URL.
-             *
-             * The URL is what a person clicks; the key is what makes the record
-             * checkable — a support question "was that export ever written?" is
-             * answered from it, and a test can prove the file exists without
-             * guessing a filename from a timestamp.
+             * The file is too large to build in a request. `202` and a mail when it
+             * exists (edge Q95) — not a `413` that leaves the caller with nothing to
+             * do, and not a request handler that spends the export's duration.
              */
-            storageKey: result.storageKey,
-            url: result.url,
-            expiresAt: result.expiresAt.toISOString(),
-            rowCount: result.rowCount,
-          },
-        });
-      }),
-    );
+            res.status(202).json({
+              export: { kind: 'queued', jobId: result.jobId, rowCount: result.rowCount },
+            });
+            return;
+          }
+
+          res.status(202).json({
+            export: {
+              kind: result.kind,
+              filename: result.filename,
+              /**
+               * The storage key is returned as well as the URL.
+               *
+               * The URL is what a person clicks; the key is what makes the record
+               * checkable — a support question "was that export ever written?" is
+               * answered from it, and a test can prove the file exists without
+               * guessing a filename from a timestamp.
+               */
+              storageKey: result.storageKey,
+              url: result.url,
+              expiresAt: result.expiresAt.toISOString(),
+              rowCount: result.rowCount,
+            },
+          });
+        }),
+      );
+    }
   }
 
   return router;
@@ -217,18 +266,29 @@ export function createExportDownloadRouter(exports: CsvExportService): Router {
   return router;
 }
 
+/** The two shapes a document can be downloaded in. */
+type ExportFormat = 'csv' | 'pdf';
+
 /**
- * Reads `requests.csv` into `requests`.
+ * Reads `requests.pdf` into `{ resource: 'requests', format: 'pdf' }`.
  *
  * The extension is required for the download shape and stripped here; anything
- * else is a resource the exporter never produces, which is a missing route (404)
- * rather than a malformed request (400) — the URL names a document that does not
- * exist.
+ * else is a document the exporter never produces, which is a missing route (404)
+ * rather than a malformed request (400) — the URL names a file that does not exist.
  */
-function parseResourceFile(value: string | string[] | undefined): ExportResource {
+function parseExportFile(value: string | string[] | undefined): {
+  resource: ExportResource;
+  format: ExportFormat;
+} {
   const raw = Array.isArray(value) ? value[0] : value;
-  const withoutExtension = raw?.endsWith('.csv') === true ? raw.slice(0, -4) : null;
-  return parseResource(withoutExtension ?? undefined);
+
+  const match = /^(requests|work-orders)\.(csv|pdf)$/.exec(raw ?? '');
+  if (match === null) throw new AppError('NOT_FOUND', 404, 'That export does not exist.');
+
+  return {
+    resource: parseResource(match[1]),
+    format: match[2] === 'pdf' ? 'pdf' : 'csv',
+  };
 }
 
 /** Rejects a resource the exporter does not produce, as a 404 rather than a 400. */

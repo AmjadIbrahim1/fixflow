@@ -120,6 +120,24 @@ const envSchema = z.object({
         'is not implemented yet: only "local" is available until the R2 driver lands (P13). Refusing to start rather than losing uploads to a disk nobody chose',
     }),
   STORAGE_LOCAL_DIR: z.string().default('./uploads'),
+  /**
+   * The Chromium-family binary behind PDF reports (P9-T4).
+   *
+   * Empty means "search the places each platform installs one". A development
+   * machine with Chrome or Edge needs no configuration at all; a container that
+   * installs Chromium at a known path says so, and that is what makes the image
+   * reproducible instead of dependent on a search order.
+   */
+  PDF_BROWSER_PATH: optionalString,
+  /**
+   * Pages rendered at once.
+   *
+   * Each open page is a renderer process and a report is a page of A4, so this is a
+   * memory bound rather than a throughput dial: two is enough to keep a report
+   * responsive without letting five concurrent clicks start five browsers' worth of
+   * work on a small container.
+   */
+  PDF_MAX_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(2),
   R2_ACCOUNT_ID: optionalString,
   R2_ACCESS_KEY_ID: optionalString,
   R2_SECRET_ACCESS_KEY: optionalString,

@@ -7,6 +7,7 @@ import { Redis } from 'ioredis';
 import { createApp } from './app.js';
 import { bootstrapEnv, type Env } from './config/index.js';
 import { createLogger } from './lib/logger.js';
+import { PdfBrowser } from './lib/pdf-browser.js';
 import { createJobQueue, type JobQueue } from './lib/queue.js';
 import { RateLimiter } from './lib/rate-limiter.js';
 import { createRedisClient } from './lib/redis.js';
@@ -29,6 +30,7 @@ import { OrganizationService } from './modules/organizations/service.js';
 import { PropertyService } from './modules/properties/service.js';
 import { DashboardService } from './modules/reports/dashboard.js';
 import { CsvExportService } from './modules/reports/export-csv.js';
+import { PdfExportService } from './modules/reports/export-pdf.js';
 import { SlaService } from './modules/sla/service.js';
 import { WorkOrderService } from './modules/work-orders/service.js';
 import { noopRealtimeEmitter, type RealtimeEmitter } from './realtime/emitter.js';
@@ -82,6 +84,13 @@ interface Infrastructure {
   /** Concrete handles, so the socket server is wired without optional-chain casts. */
   maintenance: MaintenanceService;
   realtimeTickets: RealtimeTicketStore;
+  /**
+   * The PDF renderer, held so shutdown can close the browser.
+   *
+   * A Chromium left running after SIGTERM keeps the container alive until the
+   * orchestrator kills it, which turns a clean shutdown into a timeout.
+   */
+  pdf: PdfBrowser;
 }
 
 /**
@@ -234,6 +243,22 @@ function buildInfrastructure(
     baseUrl: env.API_PUBLIC_URL,
   });
 
+  /**
+   * The PDF renderer (P9-T4).
+   *
+   * Built here but not started: Chromium launches on the first report, so a server
+   * that never prints one pays nothing, and `PDF_BROWSER_PATH` is only consulted at
+   * that moment. A deployment with no browser answers `503 PDF_UNAVAILABLE` and
+   * logs why, instead of failing at boot for a feature nobody asked for yet.
+   */
+  const pdf = new PdfBrowser({
+    executablePath: env.PDF_BROWSER_PATH,
+    maxConcurrent: env.PDF_MAX_CONCURRENCY,
+    onError: (error, context) => {
+      logger.warn({ err: error, context }, 'pdf renderer unavailable');
+    },
+  });
+
   return {
     redis,
     jobQueue,
@@ -242,6 +267,7 @@ function buildInfrastructure(
     realtimeSub,
     maintenance,
     realtimeTickets,
+    pdf,
 
     dependencies: {
       sessionCookie,
@@ -286,6 +312,9 @@ function buildInfrastructure(
          */
         enqueue: async (payload) => jobQueue.enqueue('exports', payload),
       }),
+      // The same data as a printable sheet: one page of context rather than a file
+      // a spreadsheet opens.
+      pdf: new PdfExportService({ db, renderer: pdf }),
       // The inbox itself is a read surface; the producers that write to it are
       // wired at their mutation sites (request created, status change, comments,
       // assignments, reminders and the worker's SLA scan).
@@ -446,6 +475,7 @@ function main(): void {
         infrastructure.realtimePub.quit(),
         infrastructure.realtimeSub.quit(),
         closeQueue(),
+        infrastructure.pdf.close(),
       ]);
 
       if (closeError !== null) {

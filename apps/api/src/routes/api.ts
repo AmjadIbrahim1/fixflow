@@ -36,6 +36,7 @@ import type { OrganizationService } from '../modules/organizations/service.js';
 import type { PropertyService } from '../modules/properties/service.js';
 import type { DashboardService } from '../modules/reports/dashboard.js';
 import type { CsvExportService } from '../modules/reports/export-csv.js';
+import type { PdfExportService } from '../modules/reports/export-pdf.js';
 import type { SlaService } from '../modules/sla/service.js';
 import type { WorkOrderService } from '../modules/work-orders/service.js';
 import type { RealtimeTicketStore } from '../realtime/tickets.js';
@@ -69,6 +70,8 @@ export interface ApiDependencies {
   reports?: DashboardService;
   /** CSV exports, inline and stored (P9-T3). */
   exports?: CsvExportService;
+  /** Printable reports through a headless browser (P9-T4). */
+  pdf?: PdfExportService;
   notifications?: NotificationService;
   /** One-time socket tickets (P8-T4). Mounted as `POST /realtime/ticket`. */
   realtimeTickets?: RealtimeTicketStore;
@@ -122,6 +125,7 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
     sla,
     reports,
     exports,
+    pdf,
     notifications,
     realtimeTickets,
     sessionCookie,
@@ -264,6 +268,7 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
         cookie: sessionCookie,
         members: memberships,
         ...(exports === undefined ? {} : { exports }),
+        ...(pdf === undefined ? {} : { pdf }),
       }),
     );
   }
