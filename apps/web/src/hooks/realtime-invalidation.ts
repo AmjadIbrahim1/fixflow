@@ -45,11 +45,18 @@ export function queryKeysForEvent(
 
   switch (event) {
     case 'request.created':
-      return [['requests', organizationId, 'list']];
+      return [
+        ['requests', organizationId, 'list'],
+        // A new request changes the dashboard's counts, and the API caches them for
+        // a minute — invalidating the key is what makes the numbers card catch up
+        // without waiting for that window to lapse.
+        ['dashboard', organizationId],
+      ];
 
     case 'request.updated':
       return [
         ['requests', organizationId, 'list'],
+        ['dashboard', organizationId],
         ...(requestId === null
           ? []
           : [
@@ -70,6 +77,8 @@ export function queryKeysForEvent(
     case 'workorder.status_changed':
       return [
         ['work-orders'],
+        // Assignment and status change the unassigned count and the workload bars.
+        ['dashboard', organizationId],
         // Both paths call `syncRequestStatus`, which can change the parent
         // request's status and always appends an activity event — so the queue and
         // the timeline are stale too, not just the detail card.
@@ -88,6 +97,7 @@ export function queryKeysForEvent(
     case 'sla.breached':
       return [
         ['sla'],
+        ['dashboard', organizationId],
         ['requests', organizationId, 'list'],
         ...(requestId === null
           ? []
@@ -121,6 +131,7 @@ export function reconnectQueryKeys(organizationId: string): readonly (readonly u
     ['requests', organizationId],
     ['work-orders'],
     ['sla'],
+    ['dashboard', organizationId],
   ];
 }
 

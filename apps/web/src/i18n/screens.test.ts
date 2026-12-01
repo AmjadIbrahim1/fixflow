@@ -48,6 +48,10 @@ const KEY_PREFIXES = [
   'sla.',
   // P8-T5: the bell, the inbox page and the preference matrix.
   'notifications.',
+  // P9-T2: the operations dashboard. Its own group rather than borrowing the
+  // queue's vocabulary: the two screens count different things ("a broken
+  // promise" versus "a late resolution") and the copy has to say so.
+  'dashboard.',
 ];
 
 function lookup(locale: unknown, key: string): unknown {
@@ -60,7 +64,8 @@ describe('screen copy comes from the catalogue', () => {
   it('defines the placeholder copy for every placeholder screen', () => {
     // Only the screens that still are placeholders. The others are real screens
     // now, and their placeholder copy was removed along with the placeholder.
-    for (const screen of ['dashboard', 'settings']) {
+    // P9-T2 made the dashboard real, so `settings` (P10) is the last one.
+    for (const screen of ['settings']) {
       for (const field of ['description', 'body']) {
         const key = `placeholder.${screen}.${field}`;
         expect(lookup(ar, key), `ar:${key}`).toEqual(expect.any(String));

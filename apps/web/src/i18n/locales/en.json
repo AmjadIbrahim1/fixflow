@@ -16,6 +16,52 @@
     "myWork": "My work",
     "sla": "Service levels"
   },
+  "dashboard": {
+    "description": "The operations picture right now: open work, broken service levels, and who is carrying it.",
+    "openRequests": "Open the queue",
+    "empty": "Nothing has happened yet",
+    "kpiSection": "Key numbers",
+    "generatedAt": "Numbers computed at {{when}}.",
+    "kpi": {
+      "openTotal": "Open requests",
+      "overdue": "Overdue",
+      "overdueHint": "Open requests past a response or resolution target.",
+      "critical": "Critical open",
+      "unassigned": "Unassigned work orders",
+      "resolved7": "Resolved, 7 days",
+      "resolved30": "Resolved, 30 days"
+    },
+    "status": {
+      "title": "Open work by status",
+      "description": "{{count}} open in total."
+    },
+    "workload": {
+      "title": "Technician workload",
+      "description": "Live work orders per person, busiest first.",
+      "empty": "Nobody is holding open work.",
+      "openOrders": "{{count}} open work orders"
+    },
+    "trend": {
+      "title": "Resolutions",
+      "summary": "{{count}} requests resolved in the last 7 days",
+      "tableCaption": "Resolutions per day for the last 7 days; {{count}} in the last 30 days.",
+      "day": "Day",
+      "resolved": "Resolved"
+    },
+    "overdue": {
+      "title": "Service levels at risk",
+      "description": "The most overdue requests, longest late first.",
+      "openQueue": "Full queue",
+      "empty": "Every open request is still inside its target.",
+      "forbidden": "You cannot read the queue with your current role.",
+      "more": "{{count}} more in the full queue."
+    },
+    "forbidden": {
+      "title": "This screen is for operations staff",
+      "body": "Your role does not include reports. Ask an organization admin if you need access.",
+      "action": "Go to requests"
+    }
+  },
   "actions": {
     "save": "Save",
     "cancel": "Cancel",
@@ -48,10 +94,6 @@
   },
   "placeholder": {
     "deliveredIn": "Delivered in phase {{phase}}.",
-    "dashboard": {
-      "description": "Open requests by status, overdue SLA count, critical work, and per-technician workload.",
-      "body": "Open requests by status, overdue SLA count, critical work, and per-technician workload will appear here."
-    },
     "settings": {
       "description": "Organization details, members, roles, and SLA policies.",
       "body": "Membership approvals, a role editor with explicit deny, and SLA policy versions."
