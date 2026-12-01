@@ -17,7 +17,7 @@ import {
 import { createNotificationRouter } from '../modules/notifications/routes.js';
 import { createOrganizationsRouter } from '../modules/organizations/routes.js';
 import { createPropertiesRouter } from '../modules/properties/routes.js';
-import { createReportsRouter } from '../modules/reports/routes.js';
+import { createExportDownloadRouter, createReportsRouter } from '../modules/reports/routes.js';
 import { createSlaRouter } from '../modules/sla/routes.js';
 import { createWorkOrderRouter } from '../modules/work-orders/routes.js';
 import { createRealtimeRouter } from '../realtime/routes.js';
@@ -35,6 +35,7 @@ import type { NotificationService } from '../modules/notifications/service.js';
 import type { OrganizationService } from '../modules/organizations/service.js';
 import type { PropertyService } from '../modules/properties/service.js';
 import type { DashboardService } from '../modules/reports/dashboard.js';
+import type { CsvExportService } from '../modules/reports/export-csv.js';
 import type { SlaService } from '../modules/sla/service.js';
 import type { WorkOrderService } from '../modules/work-orders/service.js';
 import type { RealtimeTicketStore } from '../realtime/tickets.js';
@@ -66,6 +67,8 @@ export interface ApiDependencies {
   sla?: SlaService;
   /** The operations dashboard (P9-T1). */
   reports?: DashboardService;
+  /** CSV exports, inline and stored (P9-T3). */
+  exports?: CsvExportService;
   notifications?: NotificationService;
   /** One-time socket tickets (P8-T4). Mounted as `POST /realtime/ticket`. */
   realtimeTickets?: RealtimeTicketStore;
@@ -118,6 +121,7 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
     workOrders,
     sla,
     reports,
+    exports,
     notifications,
     realtimeTickets,
     sessionCookie,
@@ -256,8 +260,22 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
   if (reports !== undefined && memberships !== undefined && sessionCookie !== undefined) {
     router.use(
       '/organizations/:organizationId',
-      createReportsRouter(reports, { cookie: sessionCookie, members: memberships }),
+      createReportsRouter(reports, {
+        cookie: sessionCookie,
+        members: memberships,
+        ...(exports === undefined ? {} : { exports }),
+      }),
     );
+  }
+
+  /**
+   * A stored export's signed link, mounted at the API root for the same reason the
+   * attachment link is: it is opened by a browser following a URL from an email,
+   * and it carries no session cookie. The signature is the authority, and it is
+   * verified against the key and the expiry, so a client cannot extend the window.
+   */
+  if (exports !== undefined) {
+    router.use(createExportDownloadRouter(exports));
   }
 
   return router;

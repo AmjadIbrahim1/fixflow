@@ -4,7 +4,7 @@ import type { InMemoryEmailQueue } from '../../src/lib/email-queue.js';
 import type { Express } from 'express';
 
 /** The cookie-carrying supertest agent `request.agent()` returns. */
-type TestAgent = ReturnType<typeof request.agent>;
+export type TestAgent = ReturnType<typeof request.agent>;
 
 /**
  * Account and tenant plumbing shared by the integration suites.

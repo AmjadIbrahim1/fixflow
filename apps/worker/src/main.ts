@@ -3,15 +3,25 @@ import { loadEnvFile } from 'node:process';
 import {
   findReminderTargets,
   listActiveTenantIds,
+  memberRecipient,
   openDatabase,
   purgeExpiredOrganizations,
+  readRequestExportBatch,
+  readWorkOrderExportBatch,
+  resolvedExportFilters,
   runSlaScan,
+  withTenant,
 } from '@fixflow/db';
 import {
   NOTIFICATION_DIGEST_WINDOW_MS,
+  exportHeader,
+  exportLine,
   notificationDigestJobId,
   reminderDayKey,
 } from '@fixflow/shared';
+// The storage drivers touch `node:fs`, so they are a subpath rather than part of
+// the barrel the browser imports.
+import { LocalStorageDriver, resolveStorageRoot } from '@fixflow/shared/storage';
 import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
 import { z } from 'zod';
@@ -22,6 +32,7 @@ import { createMailDriver } from './mail/index.js';
 import { startPeriodicLoop } from './periodic-loop.js';
 import { createCleanupProcessor } from './processors/cleanup.js';
 import { createEmailProcessor } from './processors/email.js';
+import { createExportProcessor, createExportStorage } from './processors/exports.js';
 import { createNotificationDigestProcessor } from './processors/notifications.js';
 import { createReminderProcessor } from './processors/reminders.js';
 import { DEAD_LETTER_QUEUE, QUEUE_NAMES, jobOptions, parseJobPayload } from './queues.js';
@@ -104,6 +115,19 @@ const envSchema = z.object({
    * is a dead end. Same variable name the API uses, so one `.env` configures both.
    */
   WEB_PUBLIC_URL: z.string().url().default('http://127.0.0.1:5173'),
+
+  /**
+   * Object storage for stored exports (P9-T3).
+   *
+   * The worker writes the file and mints the link, so it needs the same three
+   * values the API uses. `SESSION_SECRET` signs both the session cookie and the
+   * storage link — one secret, because a second one would be a second thing to
+   * rotate and the first deployment that forgot to rotate both would be a
+   * signature that verifies in one process and not the other.
+   */
+  STORAGE_LOCAL_DIR: z.string().default('./uploads'),
+  API_PUBLIC_URL: z.string().url().default('http://127.0.0.1:4000'),
+  SESSION_SECRET: z.string().min(32, 'SESSION_SECRET must be at least 32 characters'),
 
   /** Sandbox mode accepts jobs and sends nothing (edgeCases Q100). */
   DEMO_MODE: z
@@ -314,6 +338,97 @@ async function main(): Promise<void> {
     connection,
     defaultJobOptions: jobOptions.notifications,
   });
+
+  /**
+   * Stored exports (P9-T3).
+   *
+   * The reader is the **API's** query (`readRequestExportBatch`), so a queued
+   * export and a streamed one cannot disagree about which rows exist. The job
+   * carries `requestedBy`; the row read is scoped to the whole tenant because the
+   * API resolved visibility before enqueuing, and a payload never carries a
+   * permission decision.
+   */
+  const exportStorage = createExportStorage(
+    new LocalStorageDriver({
+      // Anchored to the workspace root: `./uploads` must mean the same directory
+      // to the API, which serves the link, and to the worker, which writes it.
+      root: resolveStorageRoot(env.STORAGE_LOCAL_DIR, import.meta.url),
+      secret: env.SESSION_SECRET,
+      baseUrl: env.API_PUBLIC_URL,
+    }),
+  );
+
+  processors.push(
+    createExportProcessor({
+      log,
+      store: {
+        ...exportStorage,
+        async read({ tenantId, resource, scopeToMember, filters }) {
+          /**
+           * The scope is the job's, and it is a **decision the API already made**,
+           * not a permission this process re-reads. `scopeToMember` is `null` for a
+           * caller who sees the whole tenant and their membership id otherwise, so a
+           * resident's export cannot contain the queue no matter who calls it.
+           */
+          const scope = {
+            tenantId,
+            membershipId: scopeToMember ?? '',
+            seesEverything: scopeToMember === null,
+          };
+          const resolved = resolvedExportFilters(scopeToMember, filters);
+          const rows: Record<string, unknown>[] = [];
+
+          if (resource === 'requests') {
+            let cursor: { createdAt: Date; id: string } | null = null;
+            for (;;) {
+              const batch = await readRequestExportBatch(appDatabase.db, scope, resolved, cursor);
+              for (const row of batch.rows) rows.push(row as unknown as Record<string, unknown>);
+              if (!batch.hasMore) break;
+              const last = batch.rows.at(-1);
+              if (last === undefined) break;
+              cursor = { createdAt: last.createdAt, id: last.id };
+            }
+          } else {
+            let cursor: { createdAt: Date; id: string } | null = null;
+            for (;;) {
+              const batch = await readWorkOrderExportBatch(appDatabase.db, scope, resolved, cursor);
+              for (const row of batch.rows) rows.push(row as unknown as Record<string, unknown>);
+              if (!batch.hasMore) break;
+              const last = batch.rows.at(-1);
+              if (last === undefined) break;
+              cursor = { createdAt: last.createdAt, id: last.id };
+            }
+          }
+
+          return rows;
+        },
+      },
+      deliverEmail: async (message) => {
+        await emailQueue.add(
+          'send',
+          {
+            tenantId: null,
+            to: message.to,
+            template: 'export-ready' as const,
+            locale: message.locale,
+            data: message.data,
+          },
+          // The signed URL identifies the file, so a retried job cannot mail the
+          // same link twice.
+          {
+            jobId: `export-ready-${Math.abs(hashString(message.data['actionUrl'] ?? message.to))}`,
+          },
+        );
+      },
+      resolveRecipient: async (tenantId, memberId) =>
+        withTenant(appDatabase.db, tenantId, async (tx) => {
+          const recipient = await memberRecipient(tx, tenantId, memberId);
+          return recipient === null ? null : { email: recipient.email, locale: recipient.locale };
+        }),
+      header: exportHeader,
+      line: exportLine,
+    }),
+  );
 
   const deferred = QUEUE_NAMES.filter(
     (queue) => !processors.some((processor) => processor.queue === queue),
@@ -558,3 +673,19 @@ async function main(): Promise<void> {
 }
 
 void main();
+
+/**
+ * A stable 31-bit hash for a job id (P9-T3).
+ *
+ * BullMQ rejects certain characters in a custom id — a colon in particular, a bug
+ * this repository already shipped once through the dead-letter sink. Hashing the
+ * one part of the payload that varies keeps the id deterministic (so a retry is a
+ * duplicate) and safe for the queue.
+ */
+function hashString(value: string): number {
+  let hash = 0;
+  for (let index = 0; index < value.length; index += 1) {
+    hash = (hash * 31 + value.charCodeAt(index)) | 0;
+  }
+  return hash;
+}

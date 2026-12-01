@@ -70,3 +70,41 @@ export async function workOrderAssigneeMemberIds(
 
   return rowsOf<{ member_id: string }>(result).map((row) => row.member_id);
 }
+
+/**
+ * The person behind a membership, for a job that must address them (P9-T3).
+ *
+ * Returns `null` when the membership is gone or the account has no address. An
+ * export job uses this to decide whether to write a file at all: a link mailed to
+ * a deleted member is noise, and an object written for nobody to download is a
+ * copy of the tenant's data sitting in storage for no reason.
+ *
+ * The global `users` table is read without a tenant predicate, exactly as the
+ * email helpers do — a person exists outside any one organization, and this
+ * function is only ever called with a membership id the caller already proved
+ * belongs to the tenant in the job payload.
+ */
+export interface MemberRecipient {
+  email: string;
+  locale: 'ar' | 'en';
+}
+
+export async function memberRecipient(
+  tx: Transaction,
+  tenantId: string,
+  memberId: string,
+): Promise<MemberRecipient | null> {
+  const result = await tx.execute(sql`
+    select u.email, u.locale
+      from organization_members m
+      join users u on u.id = m.user_id
+     where m.tenant_id = ${tenantId}
+       and m.id = ${memberId}
+     limit 1
+  `);
+
+  const [row] = rowsOf<{ email: string; locale: string }>(result);
+  if (row === undefined) return null;
+
+  return { email: row.email, locale: row.locale === 'en' ? 'en' : 'ar' };
+}

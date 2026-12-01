@@ -17,6 +17,25 @@ export type {
 } from './email/index.js';
 export type { ErrorCode, ErrorDetail } from './errors.js';
 export { isUuid, uuidv7 } from './ids.js';
+export {
+  REQUEST_EXPORT_COLUMNS,
+  WORK_ORDER_EXPORT_COLUMNS,
+  exportHeader,
+  exportLine,
+  requestExportCells,
+  workOrderExportCells,
+} from './export-layout.js';
+export type { RequestExportValues, WorkOrderExportValues } from './export-layout.js';
+export {
+  MAX_EXPORT_ROWS,
+  csvCell,
+  csvHeader,
+  csvRow,
+  csvStreamHeader,
+  escapeFormula,
+  isRiskyCell,
+} from './csv.js';
+export type { CsvValue } from './csv.js';
 export { DEFAULT_LOCALE, LOCALES, directionOf } from './locale.js';
 export {
   CANCEL_REASONS,
@@ -106,3 +125,12 @@ export type {
   SystemRoleDefinition,
   SystemRoleKey,
 } from './permissions.js';
+/**
+ * The storage drivers are **not** re-exported here.
+ *
+ * They touch `node:fs` and `node:path`, and this barrel is imported by the browser
+ * bundle — a re-export pulls a Node built-in into a page and the production build
+ * fails on an unresolvable `mkdir`. Node-only callers import
+ * `@fixflow/shared/storage`; the subpath in `package.json` is the one place that
+ * decision is written down.
+ */

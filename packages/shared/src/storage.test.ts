@@ -1,10 +1,11 @@
+import { existsSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { LocalStorageDriver } from './storage.js';
+import { LocalStorageDriver, resolveStorageRoot } from './storage.js';
 
 /**
  * The local storage driver (P5-T4).
@@ -76,6 +77,45 @@ describe('LocalStorageDriver', () => {
     expect(storage.verify('tenants/a/three', expires + 600, signature)).toBe(false);
     expect(storage.verify('tenants/b/three', expires, signature)).toBe(false);
     expect(storage.verify('tenants/a/three', expires, 'x'.repeat(signature.length))).toBe(false);
+  });
+
+  it('signs each namespace towards the route that serves it', () => {
+    now = new Date('2026-11-28T10:00:00.000Z');
+    const storage = driver();
+
+    // An attachment is served as opaque bytes; an export as `text/csv` with a
+    // filename. One driver, two routes, decided by the key it was handed — a link
+    // that verifies and then lands on a route that refuses its key is the defect
+    // this asserts away.
+    expect(storage.signedUrl('tenants/a/photo.jpg', 300).url).toContain('/api/v1/uploads/raw/');
+    expect(storage.signedUrl('exports/a/requests-1.csv', 300).url).toContain(
+      '/api/v1/exports/raw/',
+    );
+  });
+
+  it('anchors a relative storage dir to the workspace root, not the caller cwd', () => {
+    /**
+     * The API and the worker are started from different directories
+     * (`pnpm -C apps/api` and `pnpm -C apps/worker`), and `./uploads` resolved to a
+     * different folder in each. Both must land in the same one: a queued export
+     * written by the worker has to be readable by the route that serves its link.
+     *
+     * The module URL is this test file's own, so the walk really does find the
+     * repository root rather than a path invented for the test.
+     */
+    const fromApi = resolveStorageRoot('./uploads', import.meta.url);
+    const fromWorker = resolveStorageRoot('./uploads', import.meta.url);
+
+    expect(fromApi.endsWith('uploads')).toBe(true);
+    expect(fromApi).toBe(fromWorker);
+    // The anchor is the workspace root, and `./uploads` sits inside it: one level
+    // up is the root, where the workspace file lives.
+    expect(existsSync(join(fromApi, '..', 'pnpm-workspace.yaml'))).toBe(true);
+    expect(fromApi).not.toContain(join('apps', 'api'));
+
+    // An absolute path is a deployment's own statement and is left alone.
+    const absolute = join(root, 'volume');
+    expect(resolveStorageRoot(absolute, import.meta.url)).toBe(absolute);
   });
 
   it('refuses a key that escapes the storage root', async () => {

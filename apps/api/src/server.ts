@@ -10,7 +10,7 @@ import { createLogger } from './lib/logger.js';
 import { createJobQueue, type JobQueue } from './lib/queue.js';
 import { RateLimiter } from './lib/rate-limiter.js';
 import { createRedisClient } from './lib/redis.js';
-import { LocalStorageDriver } from './lib/storage.js';
+import { LocalStorageDriver, resolveStorageRoot } from './lib/storage.js';
 import { TenantCache } from './lib/tenant-cache.js';
 import { AssetService } from './modules/assets/service.js';
 import { AttachmentService } from './modules/attachments/service.js';
@@ -28,6 +28,7 @@ import { NotificationService } from './modules/notifications/service.js';
 import { OrganizationService } from './modules/organizations/service.js';
 import { PropertyService } from './modules/properties/service.js';
 import { DashboardService } from './modules/reports/dashboard.js';
+import { CsvExportService } from './modules/reports/export-csv.js';
 import { SlaService } from './modules/sla/service.js';
 import { WorkOrderService } from './modules/work-orders/service.js';
 import { noopRealtimeEmitter, type RealtimeEmitter } from './realtime/emitter.js';
@@ -214,6 +215,25 @@ function buildInfrastructure(
     });
   }
 
+  /**
+   * One storage driver for the process (P5-T4, P9-T3).
+   *
+   * `STORAGE_DRIVER=r2` is refused at startup rather than silently ignored: an
+   * operator who selects R2 and gets local uploads loses every file on the next
+   * deploy, and the env would have said otherwise. Uploads and exports share this
+   * instance so both sign their links with the same secret.
+   */
+  const storage = new LocalStorageDriver({
+    /**
+     * Anchored to the workspace root. `./uploads` must name one directory for the
+     * API, which serves the link, and for the worker, which writes the file — the
+     * two are started from different directories.
+     */
+    root: resolveStorageRoot(env.STORAGE_LOCAL_DIR, import.meta.url),
+    secret: env.SESSION_SECRET,
+    baseUrl: env.API_PUBLIC_URL,
+  });
+
   return {
     redis,
     jobQueue,
@@ -222,6 +242,7 @@ function buildInfrastructure(
     realtimeSub,
     maintenance,
     realtimeTickets,
+
     dependencies: {
       sessionCookie,
       organizations: new OrganizationService({ db, sessions }),
@@ -236,15 +257,8 @@ function buildInfrastructure(
       assets: new AssetService({ db }),
       attachments: new AttachmentService({
         db,
-        // Local disk for development. `STORAGE_DRIVER=r2` is refused at startup
-        // rather than silently ignored: an operator who selects R2 and gets local
-        // uploads loses every file on the next deploy, and the env would have said
-        // otherwise.
-        storage: new LocalStorageDriver({
-          root: env.STORAGE_LOCAL_DIR,
-          secret: env.SESSION_SECRET,
-          baseUrl: env.API_PUBLIC_URL,
-        }),
+        /** Shared with the exports so both sign links with the same secret. */
+        storage,
       }),
       categories: new CategoryService({ db }),
       workOrders: new WorkOrderService({
@@ -259,6 +273,19 @@ function buildInfrastructure(
       sla: new SlaService({ db }),
       // One statement, cached for a minute and invalidated by the writes above.
       reports: new DashboardService({ db, cache: dashboardCache }),
+      // The CSV exports share the storage driver with uploads: one storage root,
+      // one signing secret, one thing to configure.
+      exports: new CsvExportService({
+        db,
+        storage,
+        /**
+         * Above the cap the file is a job (edge Q95). No `jobId` is supplied: an
+         * export has no natural key — two requests for the same filters a minute
+         * apart are two exports, and a caller who wanted the second to collapse into
+         * the first would be asking for a stale file.
+         */
+        enqueue: async (payload) => jobQueue.enqueue('exports', payload),
+      }),
       // The inbox itself is a read surface; the producers that write to it are
       // wired at their mutation sites (request created, status change, comments,
       // assignments, reminders and the worker's SLA scan).

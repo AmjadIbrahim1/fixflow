@@ -164,11 +164,44 @@ export const jobPayloads = {
     retentionDays: z.number().int().positive().max(3_650).default(30),
   }),
 
-  /** A tenant asked for a CSV of one of its tables. */
+  /**
+   * A tenant asked for a CSV of one of its tables (P9-T3).
+   *
+   * `resource` is narrowed to what an exporter exists for. `assets` and `users` used
+   * to be listed here and had no producer and no column layout, which is a job that
+   * could only ever dead-letter.
+   *
+   * `scope` is the **decision** the API already made, carried to the process that
+   * writes the file. Without it the worker would have to either re-derive
+   * visibility (a second implementation of "which rows may I see", the exact leak
+   * the export module avoids) or export the whole tenant to a resident. The
+   * membership id and the flag travel together because they are one answer.
+   */
   exports: z.object({
     tenantId,
     requestedBy: z.string().uuid(),
-    resource: z.enum(['requests', 'work-orders', 'assets', 'users']),
+    resource: z.enum(['requests', 'work-orders']),
+    /**
+     * The caller's resolved visibility, and the filters they asked for.
+     *
+     * `scopeToMember` is `null` for a caller who sees the whole tenant and the
+     * membership id otherwise — the same field `buildExportFilters` produces, so
+     * the job cannot describe a scope the export query does not understand.
+     */
+    scopeToMember: z.string().uuid().nullable(),
+    filters: z
+      .object({
+        status: z.string().max(40).optional(),
+        priority: z.string().max(40).optional(),
+        categoryId: z.string().uuid().optional(),
+        unitId: z.string().uuid().optional(),
+        propertyId: z.string().uuid().optional(),
+        requesterId: z.string().uuid().optional(),
+        q: z.string().max(200).optional(),
+        from: z.string().max(40).optional(),
+        to: z.string().max(40).optional(),
+      })
+      .default({}),
   }),
 
   /** Post-upload work: thumbnails, virus scan, metadata. */

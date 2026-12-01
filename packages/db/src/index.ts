@@ -37,5 +37,30 @@ export {
   purgeExpiredOrganizations,
   purgePendingAttachments,
 } from './cleanup.js';
-export { membersWithPermission, workOrderAssigneeMemberIds } from './recipients.js';
+export {
+  memberRecipient,
+  membersWithPermission,
+  workOrderAssigneeMemberIds,
+} from './recipients.js';
 export { rowsOf } from './rows.js';
+export {
+  EXPORT_BATCH_SIZE,
+  EXPORT_RESOURCES,
+  buildExportFilters,
+  countRequestExport,
+  countWorkOrderExport,
+  decodeExportCursor,
+  encodeExportCursor,
+  readRequestExportBatch,
+  readWorkOrderExportBatch,
+  resolvedExportFilters,
+} from './export-rows.js';
+export type {
+  ExportCursor,
+  ExportFilters,
+  ExportResource,
+  ExportScope,
+  RequestExportRow,
+  ResolvedExportFilters,
+  WorkOrderExportRow,
+} from './export-rows.js';
