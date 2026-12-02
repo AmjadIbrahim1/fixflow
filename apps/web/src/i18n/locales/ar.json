@@ -14,7 +14,8 @@
     "assets": "الأصول",
     "settings": "الإعدادات",
     "myWork": "مهامي",
-    "sla": "مستويات الخدمة"
+    "sla": "مستويات الخدمة",
+    "roles": "الأدوار والصلاحيات"
   },
   "dashboard": {
     "description": "الصورة التشغيلية الآن: الأعمال المفتوحة، ووعود الخدمة المتأخرة، ومن يحمل العبء.",
@@ -517,6 +518,93 @@
     "saved": "تم حفظ السياسة",
     "policiesLink": "السياسات",
     "formNameRequired": "أدخل اسمًا للسياسة."
+  },
+  "roles": {
+    "title": "الأدوار والصلاحيات",
+    "description": "مَن يفعل ماذا. المنع الصريح يتقدّم على أي سماح، والأدوار الستة المدمجة للقراءة فقط — انسخ أحدها لتعديله.",
+    "new": "دور جديد",
+    "editTitle": "تعديل الدور",
+    "duplicateTitle": "نسخ الدور",
+    "duplicate": "نسخ",
+    "createCopy": "إنشاء نسخة",
+    "duplicateHint": "تبدأ النسخة بالصلاحيات نفسها وهي قابلة للتعديل، ويبقى الدور المدمج كما هو.",
+    "enable": "تفعيل",
+    "disable": "تعطيل",
+    "system": "مدمج",
+    "custom": "مخصّص",
+    "disabled": "معطّل",
+    "empty": "لا توجد أدوار",
+    "emptyHint": "أنشئ دورًا لتجميع الصلاحيات التي تحتاجها وظيفة معيّنة.",
+    "formName": "الاسم",
+    "formDescription": "الوصف",
+    "matrix": "الصلاحيات",
+    "matrixHint": "اترك الصلاحية «غير محدّدة» لتدع بقية أدوار العضو تقرّرها؛ والمنع الصريح يتقدّم على أي سماح.",
+    "saved": "تم حفظ الدور",
+    "duplicated": "تم نسخ الدور",
+    "enabled": "تم تفعيل الدور",
+    "disabledToast": "تم تعطيل الدور — لا يمنح شيئًا حتى يُعاد تفعيله",
+    "nameRequired": "اكتب اسمًا للدور.",
+    "memberCount_zero": "لا أعضاء",
+    "memberCount_one": "عضو واحد",
+    "memberCount_two": "عضوان",
+    "memberCount_few": "{{count}} أعضاء",
+    "memberCount_many": "{{count}} عضوًا",
+    "memberCount_other": "{{count}} عضو",
+    "grantSummary_zero": "لا صلاحيات",
+    "grantSummary_one": "صلاحية واحدة",
+    "grantSummary_two": "صلاحيتان",
+    "grantSummary_few": "{{count}} صلاحيات",
+    "grantSummary_many": "{{count}} صلاحية",
+    "grantSummary_other": "{{count}} صلاحية",
+    "effect": {
+      "allow": "سماح",
+      "deny": "منع",
+      "inherit": "غير محدّدة"
+    },
+    "group": {
+      "request": "الطلبات",
+      "workorder": "أوامر العمل",
+      "member": "الأعضاء",
+      "role": "الأدوار",
+      "property": "العقارات والوحدات",
+      "asset": "الأصول",
+      "category": "التصنيفات",
+      "sla": "اتفاقيات الخدمة",
+      "vendor": "الموردون",
+      "quote": "عروض الأسعار",
+      "report": "التقارير",
+      "invoice": "الفواتير"
+    },
+    "permission": {
+      "request": {
+        "create": "إنشاء طلب",
+        "create_on_behalf": "إنشاء طلب نيابةً عن غيره",
+        "assign": "إسناد العمل",
+        "close": "إغلاق الطلب",
+        "cancel": "إلغاء الطلب",
+        "view_all": "رؤية كل الطلبات",
+        "view_own": "رؤية طلباته"
+      },
+      "workorder": {
+        "update_status": "تحديث حالة أمر العمل",
+        "log": "تسجيل الوقت والملاحظات"
+      },
+      "member": { "manage": "إدارة الأعضاء" },
+      "role": { "manage": "إدارة الأدوار والصلاحيات" },
+      "property": { "manage": "إدارة العقارات والوحدات" },
+      "asset": { "manage": "إدارة الأصول" },
+      "category": { "manage": "إدارة التصنيفات" },
+      "sla": { "manage": "إدارة اتفاقيات الخدمة" },
+      "vendor": { "manage": "إدارة الموردين" },
+      "quote": { "approve": "اعتماد عروض الأسعار" },
+      "report": { "view": "عرض التقارير ولوحة المتابعة" },
+      "invoice": { "manage": "إدارة الفواتير" }
+    },
+    "errors": {
+      "permissionNotHeld": "لا يمكنك منح أو سحب صلاحية لا تملكها أنت.",
+      "systemRole": "الأدوار المدمجة غير قابلة للتعديل. انسخ أحدها وعدّل النسخة.",
+      "nameTaken": "يوجد دور بهذا الاسم في المؤسسة."
+    }
   },
   "notifications": {
     "title": "الإشعارات",

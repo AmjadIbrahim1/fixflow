@@ -116,6 +116,11 @@ export function generateOpenApiDocument(baseUrl: string): OpenAPIObject {
           description:
             'The caller’s own inbox and notification preferences. Preferences are per user, not per organization.',
         },
+        {
+          name: 'Roles',
+          description:
+            'Tenant roles and their allow/deny permission matrix. Deny wins; system roles are read-only.',
+        },
       ],
     }),
   );

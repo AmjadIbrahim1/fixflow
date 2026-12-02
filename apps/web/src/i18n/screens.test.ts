@@ -52,12 +52,39 @@ const KEY_PREFIXES = [
   // queue's vocabulary: the two screens count different things ("a broken
   // promise" versus "a late resolution") and the copy has to say so.
   'dashboard.',
+  // P10-T1: the role editor — roles, the allow/deny matrix, and the permission
+  // catalogue it renders.
+  'roles.',
 ];
 
 function lookup(locale: unknown, key: string): unknown {
   return key
     .split('.')
     .reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], locale);
+}
+
+/**
+ * Whether the catalogue can answer `key`, plural forms included.
+ *
+ * i18next resolves `t('roles.memberCount', { count })` to `roles.memberCount_one`
+ * or `roles.memberCount_other` (and, in Arabic, `_zero`/`_two`/`_few`/`_many`).
+ * A literal-key check that only looked for the bare path reported every correctly
+ * pluralised call as missing, which would push copy out of the catalogue to keep a
+ * test green — the opposite of what this file is for.
+ */
+const PLURAL_SUFFIXES = ['_zero', '_one', '_two', '_few', '_many', '_other'] as const;
+
+function hasKey(locale: unknown, key: string): boolean {
+  if (lookup(locale, key) !== undefined) return true;
+
+  const parts = key.split('.');
+  const leaf = parts[parts.length - 1] ?? '';
+  const parent = lookup(locale, parts.slice(0, -1).join('.'));
+  if (parent === null || typeof parent !== 'object') return false;
+
+  return PLURAL_SUFFIXES.some(
+    (suffix) => (parent as Record<string, unknown>)[`${leaf}${suffix}`] !== undefined,
+  );
 }
 
 describe('screen copy comes from the catalogue', () => {
@@ -126,7 +153,7 @@ describe('screen copy comes from the catalogue', () => {
           ['en', en],
           ['ar', ar],
         ] as const) {
-          if (lookup(locale, key) === undefined) missing.push(`${label}:${key} (${name})`);
+          if (!hasKey(locale, key)) missing.push(`${label}:${key} (${name})`);
         }
       }
     }

@@ -5,6 +5,7 @@ import {
   LayoutDashboard,
   Package,
   Settings,
+  ShieldCheck,
   Wrench,
 } from 'lucide-react';
 
@@ -52,6 +53,15 @@ export const NAV_ITEMS: NavItem[] = [
   },
   { to: '/app/properties', labelKey: 'nav.properties', icon: Building2 },
   { to: '/app/assets', labelKey: 'nav.assets', icon: Package },
+  {
+    // Reading the matrix is reading the authority model, so only an administrator
+    // is offered the screen; anyone else would meet a 403 from the first request
+    // (P10-T1).
+    to: '/app/settings/roles',
+    labelKey: 'nav.roles',
+    icon: ShieldCheck,
+    visibleTo: ['org_admin'],
+  },
   { to: '/app/settings', labelKey: 'nav.settings', icon: Settings },
 ];
 

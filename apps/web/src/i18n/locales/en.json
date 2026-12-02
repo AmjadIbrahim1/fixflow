@@ -14,7 +14,8 @@
     "assets": "Assets",
     "settings": "Settings",
     "myWork": "My work",
-    "sla": "Service levels"
+    "sla": "Service levels",
+    "roles": "Roles & permissions"
   },
   "dashboard": {
     "description": "The operations picture right now: open work, broken service levels, and who is carrying it.",
@@ -517,6 +518,93 @@
     "saved": "Policy saved",
     "policiesLink": "Policies",
     "formNameRequired": "Give the policy a name."
+  },
+  "roles": {
+    "title": "Roles & permissions",
+    "description": "Who may do what. An explicit deny beats every allow, and the six built-in roles are read-only — duplicate one to change it.",
+    "new": "New role",
+    "editTitle": "Edit role",
+    "duplicateTitle": "Duplicate role",
+    "duplicate": "Duplicate",
+    "createCopy": "Create copy",
+    "duplicateHint": "The copy starts with the same permissions and is yours to edit. The built-in role stays untouched.",
+    "enable": "Enable",
+    "disable": "Disable",
+    "system": "Built-in",
+    "custom": "Custom",
+    "disabled": "Disabled",
+    "empty": "No roles",
+    "emptyHint": "Create a role to group the permissions a job needs.",
+    "formName": "Name",
+    "formDescription": "Description",
+    "matrix": "Permissions",
+    "matrixHint": "Leave a permission unset to say nothing about it; an explicit deny beats any allow another role of the member grants.",
+    "saved": "Role saved",
+    "duplicated": "Role duplicated",
+    "enabled": "Role enabled",
+    "disabledToast": "Role disabled — it grants nothing until it is enabled again",
+    "nameRequired": "Give the role a name.",
+    "memberCount_zero": "No members",
+    "memberCount_one": "{{count}} member",
+    "memberCount_two": "{{count}} members",
+    "memberCount_few": "{{count}} members",
+    "memberCount_many": "{{count}} members",
+    "memberCount_other": "{{count}} members",
+    "grantSummary_zero": "No permissions",
+    "grantSummary_one": "{{count}} permission",
+    "grantSummary_two": "{{count}} permissions",
+    "grantSummary_few": "{{count}} permissions",
+    "grantSummary_many": "{{count}} permissions",
+    "grantSummary_other": "{{count}} permissions",
+    "effect": {
+      "allow": "Allow",
+      "deny": "Deny",
+      "inherit": "Unset"
+    },
+    "group": {
+      "request": "Requests",
+      "workorder": "Work orders",
+      "member": "Members",
+      "role": "Roles",
+      "property": "Properties & units",
+      "asset": "Assets",
+      "category": "Categories",
+      "sla": "Service levels",
+      "vendor": "Vendors",
+      "quote": "Quotes",
+      "report": "Reports",
+      "invoice": "Invoices"
+    },
+    "permission": {
+      "request": {
+        "create": "Create a request",
+        "create_on_behalf": "Create a request for someone else",
+        "assign": "Assign work",
+        "close": "Close a request",
+        "cancel": "Cancel a request",
+        "view_all": "See all requests",
+        "view_own": "See own requests"
+      },
+      "workorder": {
+        "update_status": "Update work-order status",
+        "log": "Log time and notes"
+      },
+      "member": { "manage": "Manage members" },
+      "role": { "manage": "Manage roles and permissions" },
+      "property": { "manage": "Manage properties and units" },
+      "asset": { "manage": "Manage assets" },
+      "category": { "manage": "Manage categories" },
+      "sla": { "manage": "Manage service levels" },
+      "vendor": { "manage": "Manage vendors" },
+      "quote": { "approve": "Approve vendor quotes" },
+      "report": { "view": "View reports and the dashboard" },
+      "invoice": { "manage": "Manage invoices" }
+    },
+    "errors": {
+      "permissionNotHeld": "You cannot grant or deny a permission you do not hold.",
+      "systemRole": "Built-in roles cannot be edited. Duplicate one instead.",
+      "nameTaken": "This organization already has a role with that name."
+    }
   },
   "notifications": {
     "title": "Notifications",

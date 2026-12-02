@@ -72,6 +72,26 @@ export const ERROR_CODES = {
    */
   POLICY_SUPERSEDED: 409,
 
+  // role-based access control
+  /**
+   * The actor tried to grant (or deny) a permission they do not hold themselves.
+   *
+   * A distinct code because the answer is specific and actionable — "this line of
+   * the matrix is not yours to decide" — and because a client that only saw
+   * `FORBIDDEN` would blame the route instead of the row (edgeCases Q21).
+   */
+  PERMISSION_NOT_HELD: 403,
+  /**
+   * One of the six shipped roles cannot be renamed, re-granted or disabled.
+   *
+   * `409` rather than `403`: the caller is allowed to edit roles, and what stops
+   * them is a property of *this* role. Duplicating it is the supported path
+   * (edgeCases Q22).
+   */
+  SYSTEM_ROLE: 409,
+  /** A tenant names its roles, and two roles with the same name are unreachable. */
+  ROLE_NAME_TAKEN: 409,
+
   // files
   INVALID_FILE_TYPE: 400,
   FILE_TOO_LARGE: 413,

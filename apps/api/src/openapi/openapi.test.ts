@@ -203,6 +203,20 @@ describe('OpenAPI document', () => {
     ['/api/v1/organizations/{organizationId}/sla/overdue', 'get'],
   ];
 
+  /**
+   * The role editor (P10-T1).
+   *
+   * Every one of these carries `role.manage`: reading the matrix is reading the
+   * tenant's authority model, so the document must not suggest it is a public
+   * listing.
+   */
+  const roleOperations: [string, 'get' | 'post' | 'patch' | 'delete'][] = [
+    ['/api/v1/organizations/{organizationId}/roles', 'get'],
+    ['/api/v1/organizations/{organizationId}/roles', 'post'],
+    ['/api/v1/organizations/{organizationId}/roles/{roleId}', 'patch'],
+    ['/api/v1/organizations/{organizationId}/roles/{roleId}/duplicate', 'post'],
+  ];
+
   const notificationOperations: [string, 'get' | 'post' | 'patch' | 'delete'][] = [
     ['/api/v1/organizations/{organizationId}/me/notifications', 'get'],
     ['/api/v1/organizations/{organizationId}/me/notifications/unread-count', 'get'],
@@ -356,6 +370,7 @@ describe('OpenAPI document', () => {
       ...attachmentOperations.map(([path]) => path),
       ...workOrderOperations.map(([path]) => path),
       ...slaOperations.map(([path]) => path),
+      ...roleOperations.map(([path]) => path),
       ...notificationOperations.map(([path]) => path),
       ...realtimeOperations.map(([path]) => path),
       ...reportOperations.map(([path]) => path),
@@ -363,6 +378,19 @@ describe('OpenAPI document', () => {
     ]);
 
     expect(documented.filter((path) => !implemented.has(path))).toEqual([]);
+  });
+
+  it('documents every role route under the Roles tag, behind role.manage', () => {
+    for (const [path, method] of roleOperations) {
+      const operation = document.paths?.[path]?.[method];
+      expect(
+        operation,
+        `${method.toUpperCase()} ${path} is missing from the document`,
+      ).toBeDefined();
+      expect(operation?.tags).toContain('Roles');
+      // A session on every one of them: the matrix is not a public listing.
+      expect(operation?.security).toEqual([{ sessionCookie: [] }]);
+    }
   });
 
   it('documents the dashboard under the Reports tag', () => {

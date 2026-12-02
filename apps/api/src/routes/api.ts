@@ -18,6 +18,7 @@ import { createNotificationRouter } from '../modules/notifications/routes.js';
 import { createOrganizationsRouter } from '../modules/organizations/routes.js';
 import { createPropertiesRouter } from '../modules/properties/routes.js';
 import { createExportDownloadRouter, createReportsRouter } from '../modules/reports/routes.js';
+import { createRolesRouter } from '../modules/roles/routes.js';
 import { createSlaRouter } from '../modules/sla/routes.js';
 import { createWorkOrderRouter } from '../modules/work-orders/routes.js';
 import { createRealtimeRouter } from '../realtime/routes.js';
@@ -37,6 +38,7 @@ import type { PropertyService } from '../modules/properties/service.js';
 import type { DashboardService } from '../modules/reports/dashboard.js';
 import type { CsvExportService } from '../modules/reports/export-csv.js';
 import type { PdfExportService } from '../modules/reports/export-pdf.js';
+import type { RoleService } from '../modules/roles/service.js';
 import type { SlaService } from '../modules/sla/service.js';
 import type { WorkOrderService } from '../modules/work-orders/service.js';
 import type { RealtimeTicketStore } from '../realtime/tickets.js';
@@ -73,6 +75,8 @@ export interface ApiDependencies {
   /** Printable reports through a headless browser (P9-T4). */
   pdf?: PdfExportService;
   notifications?: NotificationService;
+  /** The role editor: roles, their permission matrix, and duplication (P10-T1). */
+  roles?: RoleService;
   /** One-time socket tickets (P8-T4). Mounted as `POST /realtime/ticket`. */
   realtimeTickets?: RealtimeTicketStore;
   /** Required alongside the modules: their routes set and clear the session cookie. */
@@ -129,6 +133,7 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
     notifications,
     realtimeTickets,
     sessionCookie,
+    roles,
   } = dependencies;
 
   // Signed download links are opened by an `<img>`, which carries no session
@@ -258,6 +263,13 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
     router.use(
       '/organizations/:organizationId',
       createSlaRouter(sla, { cookie: sessionCookie, members: memberships }),
+    );
+  }
+
+  if (roles !== undefined && memberships !== undefined && sessionCookie !== undefined) {
+    router.use(
+      '/organizations/:organizationId',
+      createRolesRouter(roles, { cookie: sessionCookie, members: memberships }),
     );
   }
 

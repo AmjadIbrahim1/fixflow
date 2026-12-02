@@ -34,6 +34,7 @@ const AssetsPage = lazy(() => import('@/features/assets/assets-page'));
 const SlaOverduePage = lazy(() => import('@/features/sla/overdue-page'));
 const SlaPoliciesPage = lazy(() => import('@/features/sla/policies-page'));
 const SettingsPage = lazy(() => import('@/features/settings/settings-page'));
+const RolesPage = lazy(() => import('@/features/settings/roles/roles-page'));
 const NotificationsPage = lazy(() => import('@/features/notifications/notifications-page'));
 const NotificationPreferencesPage = lazy(
   () => import('@/features/notifications/notification-preferences-page'),
@@ -124,6 +125,9 @@ export const routes: RouteObject[] = [
       // live behind the same guard as the rest of `/app`.
       { path: 'notifications', element: withSuspense(<NotificationsPage />) },
       { path: 'settings', element: withSuspense(<SettingsPage />) },
+      // The role editor lives under settings so the sidebar keeps one entry per
+      // area; P10-T3 gives `/app/settings` its own hub that links here.
+      { path: 'settings/roles', element: withSuspense(<RolesPage />) },
       {
         path: 'settings/notifications',
         element: withSuspense(<NotificationPreferencesPage />),

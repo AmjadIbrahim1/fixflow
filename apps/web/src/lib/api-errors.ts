@@ -46,6 +46,11 @@ const CODE_KEYS: Record<string, string> = {
   DEPTH_EXCEEDED: 'errors.depthExceeded',
   TECH_UNAVAILABLE: 'errors.technicianUnavailable',
   EXPORT_TOO_LARGE: 'errors.exportTooLarge',
+
+  // P10-T1: the role editor's own answers, each of which names the fix.
+  PERMISSION_NOT_HELD: 'roles.errors.permissionNotHeld',
+  SYSTEM_ROLE: 'roles.errors.systemRole',
+  ROLE_NAME_TAKEN: 'roles.errors.nameTaken',
 };
 
 export function errorMessageKey(error: unknown): string {
