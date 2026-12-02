@@ -21,7 +21,7 @@ import {
   type RequestPriority,
   type RequestStatus,
 } from '@fixflow/shared';
-import { and, asc, desc, eq, gte, ilike, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNull, lte, or, sql } from 'drizzle-orm';
 
 import { DEFAULT_PAGE_SIZE, decodeCursor, paginate } from '../../lib/cursor.js';
 import { notFound } from '../../lib/tenant-rows.js';
@@ -39,6 +39,7 @@ import {
 } from '../sla/service.js';
 
 import { isStaff, recordEvent, requireVisibleRequest } from './activity.js';
+import { findMatchingUnitIds, normalizeSearchQuery, requestSearchCondition } from './search.js';
 
 import type { RateLimiter } from '../../lib/rate-limiter.js';
 import type { TenantCache } from '../../lib/tenant-cache.js';
@@ -372,15 +373,10 @@ export class MaintenanceService {
     if (query.to !== undefined) {
       filters.push(lte(maintenanceRequests.createdAt, new Date(query.to)));
     }
-    if (query.q !== undefined) {
-      const needle = `%${query.q}%`;
-      const search = or(
-        ilike(maintenanceRequests.code, needle),
-        ilike(maintenanceRequests.title, needle),
-        ilike(maintenanceRequests.description, needle),
-      );
-      if (search !== undefined) filters.push(search);
-    }
+    // Arabic-aware: the term is normalized in SQL and the stored side is a
+    // generated normalized column. The unit label lives in another table, so its
+    // matches are resolved inside the transaction (see `search.ts`).
+    const searchTerm = normalizeSearchQuery(query.q);
     if (cursor !== null) {
       filters.push(
         sql`(${maintenanceRequests.createdAt}, ${maintenanceRequests.id}) < (${new Date(cursor.t)}, ${cursor.i}::uuid)`,
@@ -388,6 +384,12 @@ export class MaintenanceService {
     }
 
     return withTenant(this.db, scope.tenantId, async (tx) => {
+      const scopedFilters = [...filters];
+      if (searchTerm !== null) {
+        const unitIds = await findMatchingUnitIds(tx, searchTerm);
+        scopedFilters.push(requestSearchCondition(searchTerm, unitIds));
+      }
+
       const rows = await tx
         .select(requestSelection)
         .from(maintenanceRequests)
@@ -399,7 +401,7 @@ export class MaintenanceService {
           ),
         )
         .innerJoin(users, eq(users.id, organizationMembers.userId))
-        .where(and(eq(maintenanceRequests.tenantId, scope.tenantId), ...filters))
+        .where(and(eq(maintenanceRequests.tenantId, scope.tenantId), ...scopedFilters))
         .orderBy(desc(maintenanceRequests.createdAt), desc(maintenanceRequests.id))
         .limit(limit + 1);
 

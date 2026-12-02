@@ -109,8 +109,11 @@ export const requestListQuerySchema = z
       .enum(['true', 'false'])
       .optional()
       .transform((value) => value === 'true'),
-    /** Case-insensitive match on code, title, or description. */
-    q: z.string().trim().min(1).max(80).optional(),
+    /**
+     * Arabic-aware, case-insensitive match on code, title, description, or the
+     * unit label. Blank means "no filter" — the search box clears by sending `q=`.
+     */
+    q: z.string().trim().max(80).optional(),
     /** Inclusive lower bound on `created_at` (ISO-8601). */
     from: z.string().datetime().optional(),
     to: z.string().datetime().optional(),

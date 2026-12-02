@@ -82,6 +82,22 @@ export const maintenanceRequests = pgTable(
     requesterMemberId: uuid('requester_member_id').notNull(),
     title: text('title').notNull(),
     description: text('description').notNull(),
+    /**
+     * Normalized text for Arabic-aware search (P9-T5).
+     *
+     * Stored rather than computed in the query so the trigram index can index it:
+     * `normalize_arabic()` folds hamza/alef forms, alef maqsura to ya, ta marbuta
+     * to ha, strips diacritics and tatweel, and converts Arabic-Indic digits to
+     * Latin, so «أحمد» and «احمد» produce the same string. The function is created
+     * by `sql/search.sql` (bootstrap, before any migration can reference it).
+     *
+     * `code` is included because the human-facing `REQ-000123` is searchable; the
+     * unit label lives in another table and is matched through the join in the
+     * list query.
+     */
+    searchText: text('search_text').generatedAlwaysAs(
+      sql`normalize_arabic(coalesce("title", '') || ' ' || coalesce("description", '') || ' ' || coalesce("code", ''))`,
+    ),
     status: text('status').notNull().default('pending'),
     priority: text('priority').notNull().default('medium'),
     /** `web` = raised by the requester themselves; `staff` = on their behalf. */
@@ -179,6 +195,12 @@ export const maintenanceRequests = pgTable(
       table.assetId,
       table.createdAt,
     ),
+    /**
+     * Trigram index for the normalized column (P9-T5). `gin_trgm_ops` makes
+     * `ILIKE '%term%'` indexable; without it Arabic search is a sequential scan
+     * of every request in the tenant.
+     */
+    index('maintenance_requests_search_trgm_idx').using('gin', sql`"search_text" gin_trgm_ops`),
   ],
 );
 

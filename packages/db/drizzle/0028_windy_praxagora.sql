@@ -1,0 +1,2 @@
+ALTER TABLE "maintenance_requests" ADD COLUMN "search_text" text GENERATED ALWAYS AS (normalize_arabic(coalesce("title", '') || ' ' || coalesce("description", '') || ' ' || coalesce("code", ''))) STORED;--> statement-breakpoint
+CREATE INDEX "maintenance_requests_search_trgm_idx" ON "maintenance_requests" USING gin ("search_text" gin_trgm_ops);

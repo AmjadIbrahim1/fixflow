@@ -363,7 +363,7 @@
   "requests": {
     "description": "Every maintenance request: status, priority, and who raised it.",
     "new": "New request",
-    "searchPlaceholder": "Search by code, title, or description",
+    "searchPlaceholder": "Search by code, title, description, or unit",
     "empty": "No requests match",
     "emptyHint": "Try clearing the filters, or raise a new request.",
     "notFound": "Request not found",
