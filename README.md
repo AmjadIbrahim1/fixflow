@@ -36,8 +36,8 @@ Built and tested today:
 
 Not built yet, and not pretended otherwise: the dashboard and reports, CSV/PDF
 exports, vendors, preventive maintenance, billing, the admin screens for roles and
-members, and Playwright end-to-end tests. The plan for each is in `../Plan.md`,
-phase by phase.
+members, and Playwright end-to-end tests. The plan for each is in
+[`docs/planning/Plan.md`](docs/planning/Plan.md), phase by phase.
 
 ---
 
@@ -69,6 +69,7 @@ fixflow/
 │   ├── shared/       error catalogue, UUIDv7, permission catalog, pure domain logic
 │   └── config/       shared TypeScript and ESLint presets
 ├── infrastructure/compose/   PostgreSQL, Redis, Mailpit
+├── docs/planning/   the specification, edge-case rulings, plan, and project log
 ├── e2e/              Playwright (P12)
 └── .github/workflows/
 ```

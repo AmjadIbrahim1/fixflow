@@ -1,0 +1,1250 @@
+# FixFlow — Master Implementation Plan
+
+> **ملخص عربي سريع:** الخطة مقسّمة إلى 14 مرحلة متتابعة (P0 → P13). كل مرحلة فيها مهام مرقّمة (P0-T1…) بملفاتها واختباراتها وأمر التحقق منها وشرط الخروج. لا نبدأ مرحلة قبل تنفيذ شرط خروج المرحلة السابقة والتحقق منه بالأدلة. كل مهمة تُنفّذ بـ TDD (اختبار يفشل → كود → اختبار ينجح → commit) وتُسجّل في `project.md`. الشريحة الرأسية (تسجيل دخول → طلب صيانة → إسناد → فني → إغلاق) تكتمل في نهاية P6، وكل ما بعدها تعميق وتوسيع.
+
+**Goal:** Build FixFlow — a multi-tenant maintenance & service-management SaaS for the Egyptian market — as a production-style portfolio application: React + Express 5 + PostgreSQL with RLS, Arabic-first UI, SLA engine, background jobs, realtime, and a deployed demo.
+
+**Architecture:** pnpm-workspace modular monolith. `apps/api` (Express 5, ESM), `apps/worker` (BullMQ), `apps/web` (React + Vite). Shared `packages/contracts` (Zod schemas → OpenAPI), `packages/db` (Drizzle schema + migrations + tenant transaction wrapper), `packages/shared` (errors, UUIDv7, permissions catalog), `packages/config` (TS/ESLint presets). Shared-schema multi-tenancy with `tenant_id` + forced PostgreSQL RLS, tenant context resolved only from the server-side session.
+
+**Tech stack:** React 19 · Vite · TypeScript · React Router · Tailwind · shadcn/ui + Radix · TanStack Query · Zustand · React Hook Form + Zod · i18next · Recharts · TanStack Table · date-fns · Express 5 · Drizzle ORM + `pg` · PostgreSQL 17+ · Redis · BullMQ · Socket.IO · Argon2 · Pino · zod-to-openapi + Swagger UI · Vitest + Supertest + Testcontainers + Testing Library + Playwright · Docker Compose · GitHub Actions.
+
+**Specs (binding, read before any phase):**
+
+- `floor plan.md` — product + architecture blueprint
+- `understand project.en.md` — 100 recorded product decisions
+- `edgeCases.md` — 100 edge-case rulings and open parameters
+
+**Skill packages available in-repo:** `superpowers/` (process: TDD, planning, review, verification), `floorplan/` (architecture map generation), `vercel-agent-skills/` (React performance, composition patterns, UI guidelines), `anthropics-skills/` (frontend-design, webapp-testing).
+
+---
+
+## 0. Settled Decisions
+
+### 0.1 Decisions confirmed by the owner
+
+| ID  | Decision       | Choice                                                                                                                                                        |
+| --- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | API style      | **REST + OpenAPI** (`/api/v1`, Zod → OpenAPI, Swagger UI, generated TS client). No tRPC.                                                                      |
+| D2  | Authentication | **Server-side sessions in Redis**, opaque session id in `HttpOnly` cookie. No JWT, no `refresh_tokens` table, no `jose`.                                      |
+| D5  | State & forms  | **TanStack Query** (server state) + **Zustand** (small client state) + **React Hook Form + Zod**. No Redux.                                                   |
+| D4  | Billing        | **Last phase.** EGP-only internal invoices, `numeric(12,2)`, `currency` column defaulted `'EGP'`. No Stripe integration in MVP; gateway documented as a stub. |
+
+### 0.2 Rulings I make from the spec docs (change them only by explicit instruction)
+
+| ID  | Question                | Ruling                                                                                                                                                                                                                                                                                                       | Source                                                                                                                     |
+| --- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| R1  | Users per org           | Schema supports multi-membership (`organization_members`); the MVP enforces **one active membership per user** in the service layer only. No org switcher.                                                                                                                                                   | D3                                                                                                                         |
+| R2  | Registration path       | Open registration for residents → **find organization by name → join request → manager approval**. Pending users see a pending screen only. Stale pending auto-expiry: **14 days**.                                                                                                                          | Edge Q9, Q10                                                                                                               |
+| R3  | Soft delete             | **Business entities only** (organizations, properties, buildings, units, categories, requests, work orders, assets, vendors, attachments, roles). Never on logs, tokens, join tables, sessions. Partial unique indexes use `WHERE deleted_at IS NULL`.                                                       | D6                                                                                                                         |
+| R4  | Priority                | Category carries a **default priority suggestion**; manager confirms/overrides. SLA is computed from the **final stored priority**.                                                                                                                                                                          | D7 / Q27                                                                                                                   |
+| R5  | "Team" on a work order  | No `teams` table in MVP. A team is **multiple `work_order_assignments` rows** with `role ∈ {lead, helper}`. Team-lead alerts target the `lead` assignment.                                                                                                                                                   | D7 / Edge Q53                                                                                                              |
+| R6  | Composite FKs           | Applied to the critical tenant relationships: request→unit, work_order→request, assignment→work_order, attachment→request, comment→request, activity_event→request, sla_instance→request. Pattern: `UNIQUE (tenant_id, id)` on parent + `FK (tenant_id, parent_id)`.                                         | D8                                                                                                                         |
+| R7  | Resident ↔ unit         | **`unit_members` table** (a resident may own/occupy several units). Replaces Q77's "simple field".                                                                                                                                                                                                           | Edge Q35                                                                                                                   |
+| R8  | SLA time model          | **Absolute elapsed durations** (24/7), stored/compared in UTC. Org timezone used only for display and calendar-day reports. DST-safe by construction; DST tests still required.                                                                                                                              | Edge Q32/Q62                                                                                                               |
+| R9  | Dashboard               | Basic counts **plus** overdue-SLA counter and per-technician workload.                                                                                                                                                                                                                                       | D9                                                                                                                         |
+| R10 | Accessibility           | Baseline maintained (labels, `:focus-visible`, contrast, icon+text for status). Not a full audit.                                                                                                                                                                                                            | D10                                                                                                                        |
+| R11 | Phase spread            | Floor-plan phases 1–8 remain the skeleton; vendors/preventive/Kanban/landing/PDF/billing spread into P4–P11 after the vertical slice works.                                                                                                                                                                  | D11                                                                                                                        |
+| R12 | Docs language           | `README.md`, ADRs, OpenAPI, code comments: **English**. `docs/ar/*`: Arabic user/ops guides. `Plan.md`/`project.md`: English with Arabic summaries.                                                                                                                                                          | D12                                                                                                                        |
+| R13 | Auth CSRF posture       | Cookie `SameSite=Lax` + **Origin/Referer verification** on every state-changing request + `HttpOnly` + `Secure` in production. Dev and prod both route `/api` through the web origin (Vite proxy in dev, host rewrite/proxy in prod) so the session cookie stays **first-party**.                            | D2 + edge Q84                                                                                                              |
+| R14 | Realtime auth           | Socket.IO authenticates with a **one-time ticket** from `POST /api/v1/realtime/ticket` (first-party call), never with the session cookie cross-origin.                                                                                                                                                       | D2/N3                                                                                                                      |
+| R15 | Worker context          | Every tenant-scoped job payload carries `tenantId` + `requestId`/entity id; the job validates the tenant against the DB **before** any query and runs inside `withTenant()`. Bad payload → dead-letter + Sentry event.                                                                                       | Edge Q26                                                                                                                   |
+| R16 | Dev service substitutes | Storage: `StorageDriver` interface with `local` driver (dev) and `r2` driver (prod). Email: `MailDriver` with `smtp` (Mailpit, dev) and `resend` (prod). Search: `pg_trgm` + `unaccent` (works locally and on Neon).                                                                                         | practicality                                                                                                               |
+| R17 | Repository layout       | App monorepo lives in **`fixflow/`** (sibling to the spec docs and the vendored skill repos). `docs/` inside `fixflow/`.                                                                                                                                                                                     | practicality                                                                                                               |
+| R18 | DB package              | Schema/migrations/client live in **`packages/db`** (not `apps/api/src/db`) because `apps/worker` needs the same schema and the tenant transaction wrapper.                                                                                                                                                   | deviation from floor plan, justified                                                                                       |
+| R19 | Tenant provisioning     | **`POST /api/v1/organizations` is self-serve and lives in P3-T8.** A verified user with no pending/active membership creates the tenant, its six system roles, its directory row, and their own `org_admin` membership in one transaction. P10 owns _editing_ settings/roles/members, not creation.          | the plan never assigned creation; without it no tenant and no first approver can exist                                     |
+| R20 | Public org directory    | Public search reads a dedicated **`organization_directory`** table (`organization_id`, `name`, `slug`) written in the same transaction as the organization. `organizations` keeps its forced `id = current_tenant` policy untouched: cross-tenant search happens against a table with nothing private in it. | RLS on `organizations` is what makes it safe, and also what makes search impossible; the public surface becomes the schema |
+| R21 | Identity bootstrap read | `organization_members` gains a `FOR SELECT` policy keyed on `app.current_user`, written transaction-locally by the new **`withUser()`**. Reads only, own rows only, permissive alongside isolation.                                                                                                          | the tenant resolver must read "my memberships" before any tenant context exists                                            |
+| R22 | Membership statuses     | `pending` → `active` via approval; **refusal and removal both become `suspended`** (no DELETE, no fourth status). `memberships/me` reports a suspended row so the UI can explain the decision.                                                                                                               | status CHECK has three values; deleting the row would erase the "former member" record P6 needs                            |
+
+### 0.3 Open parameters adopted from `edgeCases.md` §15
+
+Auto-close after resolution **7 days** (reminder day 3) · technician response timeout **30 min Critical / 4 h High / 24 h otherwise** · stale In-Progress threshold **24 h** · pending-upload TTL **24 h** · R2 object retention after soft delete **30 days** · CSV row limit **100 000** · org delete grace **30 days** · attachment limits **5 MB × 5 images** · presigned URL TTL **5 min** · invitation TTL **7 days** · password-reset TTL **15 min** · reopen window **7 days**.
+
+---
+
+## 1. Global Constraints (apply to every task)
+
+1. **ESM only.** `"type": "module"`; `module`/`moduleResolution` = `NodeNext`; relative imports in backend code use explicit `.js`.
+2. **One ORM, one driver:** Drizzle + `pg`. No Prisma, no `postgres`.
+3. **One client-state library:** Zustand. Server state is TanStack Query only. No Redux.
+4. **Tenant identity never comes from the client.** No `tenantId` in bodies/query params. Zod schemas use `.strict()` and an unknown `tenant_id`/`tenantId` key must produce `400 TENANT_IN_BODY`.
+5. **Every tenant query inside `withTenant()`.** Set `app.current_tenant` transaction-locally; never session-scoped.
+6. **Runtime DB role must not bypass RLS** (`NOSUPERUSER`, `NOBYPASSRLS`, not the table owner). Verified by an automated test.
+7. **No production code without a failing test first.** Red → Green → Refactor. Config files and generated migrations are the only exceptions.
+8. **No completion claim without fresh command output.** Run the command, read the result, then report.
+9. **Dependencies are added when the feature needs them**, not upfront.
+10. **Every finished task updates `project.md`** (status table + log line) and commits.
+11. **Arabic is the default locale**; every user-facing string goes through i18next. No hard-coded copy in components.
+12. **RTL uses logical properties** (`ms-*`, `me-*`, `ps-*`, `pe-*`, `start-*`, `end-*`). No `left/right` layout utilities except inside explicitly LTR-only artifacts (code blocks, charts axes).
+13. **Status/priority is never encoded by color alone** — icon or label always present.
+14. **Errors are `{ error: { code, message, details?, requestId } }`** with stable machine-readable codes.
+15. **Performance rules from `vercel-agent-skills`:** no barrel-file imports in app code (`bundle-barrel-imports`), no components declared inside components (`rerender-no-inline-components`), derive state during render instead of effects (`rerender-derived-state-no-effect`), no boolean-prop APIs for behavior variants (`composition-patterns`).
+16. **Secrets never enter git, logs, or images.** `.env.example` documents names only.
+
+---
+
+## 2. Execution Protocol (how each session runs)
+
+For every task in this plan:
+
+1. **Read** the task, its phase's exit criteria, and the relevant spec section.
+2. **TodoWrite** the task steps as separate items; keep exactly one `in_progress`.
+3. **Write the failing test** (name it exactly as the task's `Tests:` line says). Run it. Confirm it fails for the right reason.
+4. **Implement the minimum** to pass. Run the test. Run the **whole package suite**.
+5. **Run the verification command** in the task. Compare output against the expected result.
+6. **Refactor** only while green.
+7. **Commit** with Conventional Commits (`feat(api): …`, `test(db): …`).
+8. **Update `project.md`**: tick the status row, append one log line (`YYYY-MM-DD · P#-T# · what · verify command → result`).
+9. **Phase gate:** before starting the next phase, run the phase's _Exit verification_ block and paste real output. A failed or skipped check blocks the phase.
+
+**When the plan is wrong** (a signature doesn't fit, an ordering breaks): write the ruling in `project.md` under _Rulings_, adjust `Plan.md` inline, and continue. Do not silently improvise.
+
+**Review gate:** at the end of each phase, re-read the diff of the phase (`git log --oneline <phase-start>..HEAD` + `git diff`) against the phase's Definition of Done before declaring it complete.
+
+---
+
+## 3. Repository Layout (target)
+
+```text
+New folder/
+├── Plan.md                     ← this file
+├── project.md                  ← living status/log
+├── floor plan.md · understand project.en.md · edgeCases.md
+├── superpowers/ · floorplan/ · vercel-agent-skills/ · anthropics-skills/   (vendored, not part of the app)
+└── fixflow/                    ← app monorepo (git repo)
+    ├── apps/
+    │   ├── api/                # Express 5 HTTP API
+    │   ├── worker/             # BullMQ worker
+    │   └── web/                # React + Vite
+    ├── packages/
+    │   ├── contracts/          # Zod request/response schemas + route registry + OpenAPI doc
+    │   ├── db/                 # Drizzle schema, migrations, client, withTenant(), seeds
+    │   ├── shared/             # error codes, UUIDv7, permission catalog, date/i18n helpers
+    │   └── config/             # tsconfig + eslint presets
+    ├── infrastructure/
+    │   ├── compose/docker-compose.yml      # postgres, redis, mailpit
+    │   └── docker/                          # Dockerfiles (api, worker, web)
+    ├── docs/
+    │   ├── architecture/  api/  database/  deployment/  decisions/(ADR)  ar/
+    │   └── superpowers/plans/               # per-phase detailed plans
+    ├── e2e/                    # Playwright
+    ├── .github/workflows/
+    ├── pnpm-workspace.yaml · package.json · README.md · .env.example
+```
+
+---
+
+## 4. Phase Map
+
+| Phase | Theme                                             | Ends with                                                    |
+| ----- | ------------------------------------------------- | ------------------------------------------------------------ |
+| P0    | Monorepo & tooling                                | installs, typechecks, lints, builds, containers healthy      |
+| P1    | Backend foundation                                | API boots with health + docs + DB + logging + error contract |
+| P2    | Frontend foundation                               | app shell in AR/EN, RTL/LTR, light/dark, query client        |
+| P3    | Auth, membership, RLS spine                       | authenticated, tenant-isolated requests; RLS suite green     |
+| P4    | Properties, units, assets                         | property → building → unit → resident linked; asset CRUD     |
+| P5    | Maintenance requests slice                        | create request w/ photos → timeline → comments               |
+| P6    | Work orders & technician                          | assign → start → resolve → derived request status            |
+| P7    | SLA engine                                        | deadlines, pause, escalation, catch-up, breach flag          |
+| P8    | Notifications, realtime, worker                   | email in Mailpit, tenant-scoped sockets, jobs idempotent     |
+| P9    | Dashboard, reports, search                        | metrics/CSV/PDF + Arabic-aware search                        |
+| P10   | Admin: RBAC UI, org settings, vendors, preventive | custom roles, join approvals, vendor quotes, PM schedules    |
+| P11   | Billing (EGP, no gateway)                         | invoice from work order, state machine, PDF                  |
+| P12   | Test & quality gates                              | 80% domain coverage, E2E suite, CI green                     |
+| P13   | DevOps & production demo                          | deployed demo, seed, runbook, ADRs, docs                     |
+
+**Vertical slice completes at the end of P6.** Everything before it is foundation; everything after is depth.
+
+---
+
+# Phase 0 — Monorepo & Tooling
+
+**Objective:** a workspace where `pnpm install`, `pnpm -r typecheck`, `pnpm -r lint`, `pnpm -r build`, `pnpm -r test` all succeed, and Postgres/Redis/Mailpit run in Docker.
+
+**Prerequisite:** none.
+
+### P0-T1 — Initialize the monorepo
+
+- **Files:** `fixflow/package.json`, `pnpm-workspace.yaml`, `.npmrc`, `.gitignore`, `.editorconfig`, `README.md`
+- **Deliverable:** root package with `packageManager` pinned, scripts `dev|build|test|lint|typecheck|db:*`, workspace globs `apps/*`, `packages/*`; `git init` inside `fixflow/`.
+- **Steps:** `corepack enable` → `corepack prepare pnpm@latest --activate` → create files → `pnpm install`.
+- **Verify:** `pnpm -v` prints a version; `pnpm install` exits 0 and creates `pnpm-lock.yaml`.
+- **Done when:** install is clean and the lockfile is committed.
+
+### P0-T2 — Shared config packages
+
+- **Files:** `packages/config/package.json`, `packages/config/tsconfig/{base,node,react}.json`, `packages/config/eslint/{base,node,react}.mjs`
+- **Deliverable:** `@fixflow/config` exporting tsconfig presets (`base`: strict, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`) and flat ESLint configs (typescript-eslint, import-x, unused-imports, prettier-compat).
+- **Tests:** none (config). Verified by use in P0-T3/T4.
+- **Verify:** `pnpm -C packages/config lint` exits 0.
+
+### P0-T3 — API and worker skeletons
+
+- **Files:** `apps/api/{package.json,tsconfig.json,src/server.ts,src/app.ts}`, `apps/worker/{package.json,tsconfig.json,src/main.ts}`, `vitest.config.ts` per app
+- **Deliverable:** both compile as ESM; `app.ts` exports `createApp(): Express`; `server.ts` starts and logs; worker connects to nothing yet and exits cleanly on SIGTERM.
+- **Tests:** `apps/api/src/app.test.ts` — `GET /health/live` → 200 `{status:'ok'}` (placeholder route, replaced in P1-T4).
+- **Verify:** `pnpm -C apps/api test` (1 passing) · `pnpm -C apps/api typecheck` · `pnpm -C apps/api build` → `dist/server.js` exists.
+
+### P0-T4 — Contracts and shared packages skeletons
+
+- **Files:** `packages/contracts/{package.json,src/index.ts}`, `packages/shared/{package.json,src/{index.ts,errors.ts,ids.ts}}`
+- **Deliverable:** `@fixflow/shared` exports `AppError`, `ErrorCode` union, `uuidv7()` (wraps the `uuidv7` package); `@fixflow/contracts` exports nothing yet but builds.
+- **Tests:** `packages/shared/src/ids.test.ts` — `uuidv7()` returns a 36-char string whose first 48 bits are time-ordered (generate two, assert lexicographic order); `errors.test.ts` — `AppError` carries `code`, `status`, `message`.
+- **Verify:** `pnpm -C packages/shared test` → 2 passing.
+
+### P0-T5 — Docker Compose infrastructure
+
+- **Files:** `infrastructure/compose/docker-compose.yml`, `.env.example`
+- **Deliverable:** `postgres:17` (port 5432, volume, `POSTGRES_DB=fixflow`), `redis:7` (6379), `mailpit` (1025 SMTP / 8025 UI), healthchecks, named volumes.
+- **Verify:** `docker compose -f infrastructure/compose/docker-compose.yml up -d` → `docker compose ps` shows 3 healthy; `docker exec` a `psql -c 'select 1'` succeeds; Mailpit UI reachable at `http://127.0.0.1:8025`.
+- **Done when:** all three report healthy and `.env.example` documents every variable the apps will read (DB, Redis, SMTP, session secret, R2, Resend, Sentry, app URLs).
+
+### P0-T6 — Git hooks and CI baseline
+
+- **Files:** `.husky/{pre-commit,commit-msg}`, `lint-staged.config.mjs`, `commitlint.config.js`, `.github/workflows/ci.yml`
+- **Deliverable:** pre-commit runs lint-staged (eslint --fix + prettier); commit-msg enforces Conventional Commits; CI runs install (frozen lockfile) → lint → typecheck → test → build on push/PR with pnpm cache.
+- **Verify:** a deliberately malformed commit message is rejected locally; `git commit -m "chore: init"` succeeds; CI workflow file parses (`pnpm dlx yaml-lint` or `gh workflow view` if pushed).
+- **Done when:** hooks fire and CI YAML is valid.
+
+### Phase 0 — Exit verification
+
+```bash
+pnpm install --frozen-lockfile
+pnpm -r typecheck
+pnpm -r lint
+pnpm -r test
+pnpm -r build
+docker compose -f infrastructure/compose/docker-compose.yml ps
+```
+
+**Definition of Done:** five commands exit 0; three containers healthy; `project.md` initialized with the structure and status table; first commit(s) present.
+
+---
+
+# Phase 1 — Backend Foundation
+
+**Objective:** an API that boots with validated config, structured logs, a stable error contract, a real DB connection, a migration workflow, RLS-capable roles, health endpoints, and Swagger docs.
+
+### P1-T1 — Config validation
+
+- **Files:** `apps/api/src/config/env.ts`, `apps/api/src/config/env.test.ts`
+- **Deliverable:** Zod schema parsing `process.env`; typed `env` export; fail-fast with a readable multi-issue message; `.env` loaded only outside production.
+- **Tests:** missing `DATABASE_URL` → throws with `DATABASE_URL` in the message; `PORT` defaults to 4000; `NODE_ENV=production` without `SESSION_SECRET` → throws; unknown extra keys are stripped (not fatal).
+- **Verify:** `pnpm -C apps/api test config/env` → 4 passing.
+
+### P1-T2 — Logger and request context
+
+- **Files:** `apps/api/src/lib/logger.ts`, `apps/api/src/middleware/request-context.ts`
+- **Deliverable:** Pino logger with redaction paths (`req.headers.cookie`, `req.headers.authorization`, `password`, `token`, `secret`), `pino-http` with a `requestId` (from `x-request-id` or generated), child logger on `req.log`.
+- **Tests:** a request without `x-request-id` gets one in the response header and in a log line; a request with a supplied id echoes the same id; cookie/authorization values never appear in captured log output.
+- **Verify:** `pnpm -C apps/api test middleware/request-context` → 3 passing.
+
+### P1-T3 — Error contract
+
+- **Files:** `packages/shared/src/errors.ts`, `apps/api/src/middleware/error-handler.ts`, `apps/api/src/middleware/not-found.ts`
+- **Deliverable:** `AppError(code, status, message, details?)`; handler mapping `ZodError` → `400 VALIDATION_ERROR` with field details, `AppError` → its status, unknown → `500 INTERNAL_ERROR` (message hidden in production); every response body `{ error: { code, message, details?, requestId } }`.
+- **Tests:** unknown route → `404 NOT_FOUND`; thrown `AppError('FORBIDDEN',403)` → 403 with code; invalid Zod body → 400 with `details` array; unknown throw in production → no stack/message leak.
+- **Verify:** `pnpm -C apps/api test middleware/error` → 4 passing.
+
+### P1-T4 — App wiring, security middleware, health
+
+- **Files:** `apps/api/src/app.ts`, `src/middleware/security.ts`, `src/routes/health.ts`
+- **Deliverable:** helmet, cors (origin allowlist from env, `credentials: true`), compression, cookie-parser, `express.json({limit:'1mb'})`, global rate limiter (Redis store when `REDIS_URL` set, memory otherwise); `GET /health/live` (200 always), `GET /health/ready` (checks DB + Redis, 503 with per-check detail when down); graceful shutdown on SIGTERM.
+- **Tests:** `/health/live` 200 without DB; `/health/ready` 503 when DB ping fails (mock), 200 when both pass; CORS preflight from a disallowed origin has no `access-control-allow-origin`; a 429 body follows the error contract.
+- **Verify:** `pnpm -C apps/api test` (all) · `pnpm -C apps/api dev` then `curl -i localhost:4000/health/ready` → 200 JSON with `checks.db: 'ok'`.
+
+### P1-T5 — Database client, roles, and migration workflow
+
+- **Files:** `packages/db/{package.json,drizzle.config.ts,src/{client.ts,index.ts}}`, `packages/db/sql/000_roles.sql`, `packages/db/migrations/*`, root script `db:roles`
+- **Deliverable:** `pg.Pool` from env; Drizzle instance; `db:generate` / `db:migrate` / `db:studio` scripts; bootstrap SQL creating `fixflow_owner` (owner), `fixflow_app` (`NOSUPERUSER NOBYPASSRLS`, granted DML), `fixflow_readonly`; a first migration creating `_health_check` or the `users` table to prove the pipeline.
+- **Tests:** integration (Testcontainers): migrate applies cleanly on an empty DB and is idempotent on re-run; `select rolbypassrls from pg_roles where rolname='fixflow_app'` → `false`; app role can `INSERT`/`SELECT` but not `CREATE TABLE`.
+- **Verify:** `pnpm db:migrate` against the compose DB → exit 0; `psql -c` role assertions match.
+- **Done when:** migrations run from a clean database and the role guarantees are proven by test.
+
+### P1-T6 — OpenAPI baseline and Swagger UI
+
+- **Files:** `packages/contracts/src/openapi.ts`, `apps/api/src/routes/docs.ts`
+- **Deliverable:** `OpenAPIRegistry` + `OpenApiGeneratorV31`; `/api/v1/openapi.json` and `/api/v1/docs` (Swagger UI); health routes registered as the first documented paths; a typed client-generation script (`openapi-typescript` → `packages/contracts/src/generated/api.d.ts`, gitignored in dev, generated in CI).
+- **Tests:** `GET /api/v1/openapi.json` → 200, `openapi` starts with `3.1`, `paths` contains `/health/live`; `/api/v1/docs` → 200 HTML.
+- **Verify:** `pnpm -C apps/api test routes/docs` · open docs URL and confirm the health path renders.
+
+### P1-T7 — Test harness
+
+- **Files:** `apps/api/test/helpers/{db.ts,app.ts,factory.ts}`, `vitest.config.ts` (projects: unit, integration)
+- **Deliverable:** Testcontainers Postgres helper that migrates once per run and truncates between tests; `supertest` app factory; Faker-based factories scaffolding; `withTenant` placeholder to be filled in P3.
+- **Tests:** the harness itself — a test inserts a row and a following test sees an empty table (isolation works).
+- **Verify:** `pnpm -C apps/api test:integration` → green with a container started and stopped.
+
+### Phase 1 — Exit verification
+
+```bash
+pnpm -C apps/api test && pnpm -C apps/api typecheck
+pnpm db:migrate
+curl -s localhost:4000/health/ready | jq '.status, .checks'
+curl -s localhost:4000/api/v1/openapi.json | jq '.openapi, (.paths|keys)'
+```
+
+**Definition of Done:** API serves health, docs, and the error contract; migrations and roles proven by tests; logs carry request ids and leak no secrets.
+
+---
+
+# Phase 2 — Frontend Foundation
+
+**Objective:** a responsive app shell that works in Arabic (default) and English, RTL and LTR, light and dark, wired to the API through a typed client — before any business screen exists.
+
+### P2-T1 — Vite app, TypeScript, proxy
+
+- **Files:** `apps/web/{package.json,index.html,vite.config.ts,tsconfig.json,src/main.tsx,src/App.tsx}`
+- **Deliverable:** React 19 + Vite; **dev proxy `/api` → `http://127.0.0.1:4000`** (keeps the cookie first-party, R13); `@` path alias; env typing for `VITE_*`.
+- **Verify:** `pnpm -C apps/web dev` serves; `/api/health/live` through the dev server returns 200.
+
+### P2-T2 — Tailwind, design tokens, theme
+
+- **Files:** `src/styles/globals.css`, `components.json` (shadcn), `src/components/theme/{theme-provider.tsx,theme-toggle.tsx}`
+- **Deliverable:** design tokens as CSS variables for **light and dark** using the floor-plan palette (primary `#2563EB`, indigo `#4F46E5`, teal `#0D9488`, success/warning/danger/info), radius/space/type scale; fonts Inter + IBM Plex Sans Arabic via `@font-face`/CDN with `font-display: swap`; theme provider persisting `light|dark|system` in `localStorage` and applying the class before first paint (inline script, no flash).
+- **Tests:** theme toggle persists across reload; first visit with no stored value follows the system preference; `document.documentElement.classList` matches.
+- **Verify:** `pnpm -C apps/web test` → theme tests green; visual check in both themes.
+- **Note:** if shadcn's Tailwind v4 tooling fails, fall back to Tailwind 3.4 and record the ruling in `project.md`.
+
+### P2-T3 — shadcn/ui base components
+
+- **Files:** `src/components/ui/*` (button, input, label, card, badge, dialog, dropdown-menu, select, table, tabs, toast/sonner, skeleton, tooltip, sheet, avatar, separator, form)
+- **Deliverable:** only the components P2–P6 need, installed via the CLI so they remain editable source.
+- **Verify:** a `src/components/ui/smoke.test.tsx` renders Button, Badge, Dialog, Table without warnings.
+
+### P2-T4 — i18n, direction, and formatting
+
+- **Files:** `src/i18n/{index.ts,config.ts}`, `public/locales/{ar,en}/{common,auth,requests,workorders,settings,errors}.json`, `src/lib/{direction.ts,format.ts}`
+- **Deliverable:** i18next with `ar` default + `en`; `dir` set on `<html>` from the active language; language persisted; `formatDate/formatNumber/formatCurrency` helpers using `Intl` with `ar-EG` for prose and Western digits for tables (edge Q83); `<bdi>`/`dir="auto"` usage documented for mixed text.
+- **Tests:** switching language flips `document.documentElement.dir` and keeps the route and form values (edge Q85); `formatNumber` yields Latin digits in table context; missing key falls back to English then to the key.
+- **Verify:** `pnpm -C apps/web test` i18n suite green; manual switch on a half-filled form.
+
+### P2-T5 — App shell, routing, guards
+
+- **Files:** `src/app/{router.tsx,providers.tsx}`, `src/components/layout/{app-shell.tsx,sidebar.tsx,topbar.tsx,nav-items.ts}`, route modules
+- **Deliverable:** collapsible sidebar (start side, flips in RTL via logical properties), topbar with search placeholder, notifications slot, user menu, theme toggle, language switcher; routes for `dashboard`, `requests`, `work-orders`, `properties`, `assets`, `settings`, `auth/*`, `landing`; lazy routes per feature; 404 and error boundaries.
+- **Tests:** sidebar renders on the inline-start side in both directions (assert computed style/logical class); unknown route renders 404; a protected route redirects to login when unauthenticated (placeholder guard until P3).
+- **Verify:** `pnpm -C apps/web test` · manual: resize to 375px — sidebar collapses to a sheet.
+
+### P2-T6 — API client, query layer, form primitives
+
+- **Files:** `src/lib/{api.ts,api-error.ts,query-client.ts}`, `src/components/form/{form-field.tsx,form-error.tsx}`, `src/hooks/use-toast.ts`
+- **Deliverable:** fetch wrapper with `credentials:'include'`, `x-request-id` passthrough, `ApiError` normalization to `{code,message,details}`, 401 → session-expired handler hook; TanStack Query client with sane defaults (no retry on 4xx, retry once on network); RHF + Zod resolver field wrapper rendering translated errors; a `useAppMutation` that toasts success/error.
+- **Tests:** `api.ts` maps a `{error:{code}}` body to `ApiError` with the code; a 401 triggers the registered handler exactly once; a form with a failing Zod rule shows the translated message and does not submit.
+- **Verify:** `pnpm -C apps/web test` → all green.
+
+### P2-T7 — Landing page
+
+- **Files:** `src/features/landing/*`, route `/`
+- **Deliverable:** a deliberately designed, restrained landing page: product line “Maintenance Operations, Under Control.”, three-value proposition, workflow strip (request → assign → resolve), language/theme aware, CTA to login/register. Apply `anthropics-skills/skills/frontend-design` (distinctive, not the SaaS-card default) and the `web-design-guidelines` checklist (focus rings, image dimensions, `prefers-reduced-motion`).
+- **Tests:** renders in AR and EN; both CTAs route correctly; no horizontal scroll at 375/768/1440.
+- **Verify:** `pnpm -C apps/web test` + screenshot review in 4 combinations (AR/EN × light/dark).
+
+### Phase 2 — Exit verification
+
+```bash
+pnpm -C apps/web test && pnpm -C apps/web typecheck && pnpm -C apps/web build
+pnpm -C apps/web dev   # then check: /, /ar + dark, /en + light, 375px
+```
+
+### Phase 2 — As built (deviations from the text above)
+
+Recorded so the plan and the code stay reconcilable; reasons in `project.md` §6.
+
+| Item              | Planned                                                           | Built                                                                                                                       | Why                                                                                                                                                                                                                          |
+| ----------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| shadcn components | CLI-installed set (dialog, select, table, tabs, avatar, sheet, …) | Hand-written `Button`, `Badge`, `Card`, `Label`, `Input`, `Field`, `Skeleton` using the same CVA pattern                    | Only these are referenced before P4; the CLI would have added unused Radix packages and a `components.json` to maintain. The rest arrive with the screens that need them.                                                    |
+| `components.json` | shadcn CLI config                                                 | not added                                                                                                                   | Nothing consumes it yet; adding it would imply a generated-source workflow that is not in use.                                                                                                                               |
+| Form primitives   | `components/form/{form-field,form-error}.tsx` + `use-toast`       | `Field` render-prop in `primitives.tsx` + `sonner` `Toaster` in `providers.tsx`                                             | The render prop owns `htmlFor` and `aria-describedby` (hint **and** error) in one place; a wrapper component could not reach the input's id without context. `use-toast` is unnecessary because `sonner` is called directly. |
+| i18n files        | `public/locales/*` fetched                                        | `src/i18n/locales/{ar,en}.json` bundled                                                                                     | Two locales; fetching would add a round trip and a loading state to every first paint.                                                                                                                                       |
+| i18n tests        | not specified                                                     | 39 tests: setup, switch, persistence, parity, no-empty, no-English-in-Arabic, screen-copy completeness, `index.html` parity | The parity and completeness tests are what keep a bilingual product from silently degrading.                                                                                                                                 |
+| `src/App.tsx`     | listed                                                            | absent                                                                                                                      | The router mounts directly from `main.tsx`; an `App` component would only forward props.                                                                                                                                     |
+| Sidebar guard     | "protected route redirects to login"                              | routes are public until P3, and the login page says so                                                                      | A guard with no session model would be a stub; P3-T9 delivers the real one.                                                                                                                                                  |
+| Theme placement   | `components/theme/*`                                              | `lib/theme.ts` + `stores/theme-store.ts` + `components/layout/theme-toggle.tsx`                                             | Theme is state plus a DOM side effect, not a component concern; keeping it in `lib`/`stores` lets tests import it without React.                                                                                             |
+
+**Definition of Done:** shell usable in both languages/directions/themes; API client and query layer proven; landing page complete; every string translated.
+
+---
+
+# Phase 3 — Auth, Membership, and the RLS Spine
+
+**Objective:** the security core. Sessions in Redis, memberships, roles/permissions with deny-wins, tenant resolution, forced RLS, composite FKs, and a test suite that proves tenant isolation.
+
+### P3-T1 — Identity schema
+
+- **Status:** ✅ done 2026-11-27
+- **Files:** `packages/db/src/schema/{users.ts,organizations.ts,memberships.ts,index.ts}`, migration `0001_first_silver_samurai.sql`
+- **Deliverable:** `users` (global: email unique lower-cased, password_hash, name, locale, email_verified_at, status, invalid_email flag, deleted_at); `organizations` (name, slug unique, timezone default `Africa/Cairo`, settings jsonb, deleted_at, deleted_grace_until); `organization_members` (tenant_id, user_id, status `pending|active|suspended`, joined_at, unique(tenant_id,user_id), unique(user_id) for the MVP single-membership constraint enforced at service layer only — **no** DB unique here).
+- **Tests:** email uniqueness is case-insensitive; a user can be inserted with two memberships (schema allows it, proving R1 is app-level); slug format validation rejects spaces/uppercase.
+- **Verify:** `pnpm -C packages/db test` → 3 passing.
+- **As built:** 22 tests (`src/schema/schema.integration.test.ts`), and the suite also pins the defaults (`Africa/Cairo`, `settings = {}`), the `(tenant_id, id)` composite unique the FKs depend on, and that `users` carries no tenant column. Slug format is a CHECK constraint (`^[a-z0-9]+(-[a-z0-9]+)*$`, 2–48 chars), so an uppercase or spaced slug is rejected by the database, not only by a validator. `unique(user_id)` intentionally absent, with the reason in the schema comment.
+
+### P3-T2 — RBAC schema with deny
+
+- **Status:** ✅ done 2026-11-27
+- **Files:** `packages/db/src/schema/{roles.ts,permissions.ts}`, `packages/shared/src/permissions.ts`, seed migration for the permission catalog + system roles
+- **Deliverable:** `roles` (tenant_id, name, is_system, is_disabled), `permissions` (global catalog: `request.create`, `request.create_on_behalf`, `request.assign`, `request.close`, `request.cancel`, `request.view_all`, `request.view_own`, `workorder.update_status`, `workorder.log`, `member.manage`, `role.manage`, `property.manage`, `asset.manage`, `sla.manage`, `vendor.manage`, `quote.approve`, `report.view`, `invoice.manage`), `role_permissions` (effect `allow|deny`), `member_roles`. System roles seeded: Org Admin, Manager, Technician, Employee, Resident, Vendor — each read-only (`is_system`).
+- **Deliverable (pure logic):** `evaluatePermissions(assignments) → Set<permission>` where any `deny` wins over any `allow` (edge Q19).
+- **Tests:** allow+deny on the same permission → denied; two roles where one allows and other is silent → allowed; disabled role grants nothing; system role cannot be edited (service guard) — the last two land in P3-T8/P10.
+- **Verify:** `pnpm -C packages/shared test permissions` → 4 passing.
+- **As built:** catalog seeded by migration `0002_minor_scream.sql` (18 rows, `ON CONFLICT DO NOTHING`); `evaluatePermissions` takes `RoleGrants[]` including a `disabled` flag, so "disabled role grants nothing — not even its denials" is testable now rather than in T8. 6 shared tests (4 evaluator + 2 role-table) and 14 DB tests (`src/schema/roles.integration.test.ts`): unknown permission → `23503`, `effect` check → `23514`, duplicate role name inside one tenant → `23505` but allowed across tenants, `is_system` without a `system_key` → `23514`, and cross-tenant grant/assignment rows rejected by the composite FKs. System roles are **not** seeded by migration — a migration cannot know a tenant id — so they are defined in `SYSTEM_ROLES` and created at registration (P4); `org_admin` alone ships with all 18 grants.
+
+### P3-T3 — RLS policies and `withTenant()`
+
+- **Status:** ✅ done 2026-11-27
+- **Files:** `packages/db/sql/rls.sql` (or migration), `packages/db/src/tenant.ts`, `packages/db/src/tenant.test.ts`
+- **Deliverable:** for every tenant table: `ENABLE`+`FORCE ROW LEVEL SECURITY`, `tenant_isolation` policy `USING (tenant_id = NULLIF(current_setting('app.current_tenant', true), '')::uuid)` with matching `WITH CHECK`, granted to `fixflow_app`; `UNIQUE (tenant_id, id)` on each parent; helper `withTenant<T>(tenantId, fn)` that opens a transaction, runs `select set_config('app.current_tenant', $1, true)`, passes the tx-scoped Drizzle handle, and commits/rolls back.
+- **Tests (the flagship suite, `tenant.test.ts`):**
+  1. Tenant A reads only its own rows.
+  2. Tenant A cannot select Tenant B rows (empty result, no error).
+  3. Tenant A cannot update or delete Tenant B rows (0 rows affected).
+  4. Inserting a row with Tenant B's `tenant_id` from A's context fails (`WITH CHECK`).
+  5. No tenant context → zero rows and rejected writes.
+  6. Invalid tenant string → fails safely, not silently zero.
+  7. **Pool reuse:** two sequential `withTenant` calls on the same pool with different tenants do not leak context (assert with a single-connection pool).
+  8. `fixflow_app` has `rolbypassrls = false`.
+  9. Cross-tenant composite FK is rejected (`request` in A referencing `unit` in B).
+- **Verify:** `pnpm -C packages/db test tenant` → 9 passing against Testcontainers.
+- **As built:** policies live in migration `0003_tenant_isolation.sql` (a `--custom` migration, since drizzle cannot express RLS) on all five tenant tables; `organizations` uses `id = …` rather than `tenant_id`, because it _is_ the tenant. All nine cases pass, split across two files: `tenant.integration.test.ts` (the mechanism, on a probe table, from P1-T5) and `tenant-rls.integration.test.ts` (the product tables, 11 tests). Case 9 uses `member_roles` (member from A + role from B) since `request`/`unit` do not exist yet. Case 6 (invalid tenant string) is handled in `withTenant` by validating the id before opening a transaction: a bad id throws rather than casting to zero rows. One extra test enumerates `pg_class` and fails if any future table with a `tenant_id` column lacks `ENABLE`+`FORCE`+a policy, and another asserts `fixflow_app` cannot create tables at all.
+
+### P3-T4 — Session store
+
+- **Status:** ✅ done 2026-11-27
+- **Files:** `apps/api/src/modules/auth/session-store.ts`, `session-store.test.ts`
+- **Deliverable:** create (32-byte random id, key `sess:<id>`, TTL 7d, sliding refresh on activity), read, destroy, `destroyAllForUser(userId, exceptSessionId?)` using a `user_sessions:<userId>` set index; payload `{userId, activeTenantId, createdAt, lastSeenAt, ip?, userAgent?}`. Redis failure surfaces as `503 SESSION_STORE_UNAVAILABLE`, never a silent anonymous request.
+- **Tests:** create→read roundtrip; expired session reads null; `destroyAllForUser` keeps the excepted session and deletes the rest; a Redis-down fake client produces the 503 code.
+- **Verify:** `pnpm -C apps/api test session-store` → 4 passing.
+- **As built:** 8 tests. `read()` is a pure read and `touch()` does the sliding refresh, so the middleware can throttle writes to `SESSION_TOUCH_INTERVAL_MS` (60 s) instead of putting a Redis write on every request; two extra tests cover a corrupt payload (deleted, reported absent, never a permanent 500) and logging out twice. The client is `ioredis`, hidden behind a seven-method interface. Also verified against the real compose Redis: `sess:<id>` carries a ~7-day TTL, `user_sessions:<userId>` holds the index, and `destroyAllForUser` kept exactly the excepted session.
+
+### P3-T5 — Password hashing, registration, verification
+
+- **Status:** ✅ done 2026-11-27
+- **Files:** `apps/api/src/modules/auth/{password.ts,service.ts,controller.ts,routes.ts}`, contracts schemas
+- **Deliverable:** Argon2id hash/verify; `POST /api/v1/auth/register` (email, password ≥10 chars with a strength check, name, locale) → creates user + verification token (hashed, 24 h) + queues email; `POST /auth/verify-email`; `POST /auth/resend-verification` (throttled); login blocked until verified with `EMAIL_NOT_VERIFIED` (edge Q3) and triggering a throttled resend.
+- **Tests:** register → verify → login works; duplicate email → `409 EMAIL_TAKEN`; login before verification → 403 `EMAIL_NOT_VERIFIED` + exactly one resend queued within the throttle window; token reuse → `410 TOKEN_USED`; token expired → `410 TOKEN_EXPIRED`.
+- **Verify:** `pnpm -C apps/api test auth/register` → 5 passing.
+- **As built:** 12 service tests + 10 HTTP tests + 4 OpenAPI tests. No `controller.ts`: the router parses with the contract schema (`lib/validate.ts`) and calls the service, so a separate layer would only forward arguments. The "login before verification" case moved to **T6**, because login does not exist until then. Argon2id is pinned to explicit parameters (19 MiB, t=2, p=1) rather than library defaults so a dependency bump cannot silently weaken new hashes. Password strength rejects denylisted values, single-repeated-character strings, sequential runs, and the address's own local part. Emails are queued through an `EmailQueue` port — `SmtpEmailQueue` sends real mail today (rendered AR+EN in `lib/email-templates.ts`), `InMemoryEmailQueue` records in tests, and P8 swaps in BullMQ without touching the service. Tokens are stored as SHA-256 only, with a partial unique index that allows exactly one live token per purpose. `WEB_PUBLIC_URL`/`SMTP_*` come from the existing env schema.
+
+### P3-T6 — Login, logout, session cookie, CSRF
+
+- **Status:** ✅ done 2026-11-27
+- **Files:** `apps/api/src/modules/auth/{service.ts,routes.ts,session-cookie.ts,session-cookie.test.ts}`, `apps/api/src/lib/{rate-limiter.ts,rate-limiter.test.ts,redis.ts}`, `apps/api/src/middleware/{csrf.ts,csrf.test.ts}`, `packages/shared/src/errors.ts` (`headers`), `packages/contracts/src/auth.ts` (`loginRequestSchema`, `loginResponseSchema`, `meResponseSchema`)
+- **Deliverable:** `POST /auth/login` (email+password, rate-limited by IP+email composite key, **no** account lock — edge Q2) sets `ff_session` `HttpOnly; Path=/; SameSite=Lax; Secure in prod`; `POST /auth/logout`; `GET /auth/me`; `authenticate` middleware attaching `req.auth = {userId, sessionId, activeTenantId}`; `csrf` middleware verifying `Origin`/`Referer` against the allowlist on non-GET (R13) and rejecting unknown keys containing `tenant` with `400 TENANT_IN_BODY`.
+- **Tests:** login sets a cookie with the right flags; wrong password → `401 INVALID_CREDENTIALS` (same shape as unknown email — no enumeration); logout destroys the session and a reused cookie is 401; POST without `Origin` → 403 `CSRF_ORIGIN_REJECTED`; POST body with `tenant_id` → 400 `TENANT_IN_BODY`; 11 rapid failures → 429 with the error contract.
+- **Verify:** `pnpm -C apps/api test auth/login` → 6 passing.
+- **As built:** **83 tests** in the auth module + limiter + guard (9 rate-limiter · 11 session-cookie · 11 csrf · 21 service integration · 20 HTTP integration · plus the existing store/password suites), api suite 158, repo 327.
+  - **Login order is the design.** Rate-limit **before** looking at the password (otherwise unlimited guesses as long as they fail), then verify against a lazily-computed dummy Argon2 hash when no user matches (so "unknown address" and "wrong password" cost the same time), then `EMAIL_NOT_VERIFIED` with a re-issued link. Wrong password and unknown address return the identical code, status, and message.
+  - **`resendVerification` deliberately bypassed.** It is throttled to stop anonymous mail-bombing; a login-triggered resend calls `issueVerification` directly and relies on the login limiter instead (≤10 per 15 min per account). Only the token hash is stored, so the link is re-minted rather than re-sent. A mailer failure is logged via `onBackgroundError` and still answers 403.
+  - **`ff_session` = `<id>.<HMAC-SHA256(id)>`**, compared with `timingSafeEqual`. Rotation of `SESSION_SECRET` invalidates every cookie. Node's `cookie-parser` (already in `applySecurityMiddleware`) exposes it; no new middleware.
+  - **`GET /auth/me` slides the session** on a 60 s throttle (`SESSION_TOUCH_INTERVAL_MS`) and re-issues the cookie only when the server actually extended the TTL — otherwise the browser would expire a session the store had already dropped.
+  - **`AppError` gained an optional `headers` map** so a 429 can carry `Retry-After` computed from Redis's real `PTTL` (rounded up, min 1). `errorHandler` applies it before the body.
+  - **CSRF:** strict `Origin` allow-list, `Referer` as fallback, `Origin: null` and unparseable referers rejected, safe methods untouched. **Deviation, flagged for the user:** a request with no `Origin` _and_ no `Referer` is **allowed** (curl, workers, tests, mobile); the plan said 403. Rationale in `project.md` §6 — switching to "required" is a one-line change if the user prefers the plan's rule.
+  - **Not built here, and not stubbed:** `authenticate` (attaches `req.auth`) and `TENANT_IN_BODY`. Both need a resolved tenant, which does not exist until P3-T9/T10; `GET /auth/me` resolves identity through `AuthService.getMe` instead, and `SessionCookie.read` is the piece the middleware will reuse. Adding them now would be dead code carrying a permanently-`null` tenant, which the P2 review explicitly removed. **Closed:** `authenticate` was folded into `requireTenant` in P3-T9, and `TENANT_IN_BODY` shipped in the 2026-11-28 audit as `middleware/tenant-in-body.ts` mounted on the versioned router (it never needed a tenant — only the refusal).
+  - **`logout-all` and the security `ALTER`s** stay where the plan puts them: **P8-T2** and **P8-T4**.
+  - `lib/redis.ts` opens the single ioredis connection used by both the store and the limiter, with `maxRetriesPerRequest: 1` so an outage answers 503 in about one retry instead of hanging for the default twenty; `/health/ready` now probes Redis as well as PostgreSQL.
+
+### P3-T7 — Password reset and email change
+
+- **Status:** ✅ done 2026-11-27
+- **Files:** `apps/api/src/modules/auth/{service.ts,routes.ts}`, `apps/api/src/lib/{email-queue.ts,email-templates.ts}`, `packages/contracts/src/auth.ts`, `apps/api/src/openapi/paths/auth.ts`, `apps/api/src/server.ts`
+- **Deliverable:** `POST /auth/forgot-password` (always the same **202** response, rate-limited 5 per 15 min per IP+address, 60 s mail throttle — edge Q5), `POST /auth/reset-password` (15 min, single use, revokes **all** sessions on success and clears the cookie — edge Q1), `POST /auth/change-email` + `POST /auth/change-email/confirm` → two confirmations (old + new, edge Q7) applying only after both.
+- **Tests:** unknown email → 202 identical body; reset link used twice → 410; after reset the old session cookie is 401; email change pending does not alter login email until the second confirmation; confirmation of only one side leaves the email unchanged.
+- **Verify:** `pnpm -C apps/api test auth/reset` → 8 passing; `pnpm -C apps/api test auth/email-change` → 9 passing.
+- **As built:** 8 reset tests + 9 email-change tests + 6 new route tests + 4 template tests, api suite **185**, repo **354**.
+  - **`forgot-password` is uniformly opaque.** Unknown address, deactivated account, `email_invalid` flag, ask-within-throttle and mail-sent all return `202 {"accepted":true}`. The limiter runs **before** the lookup (counting after would make probing free), keyed on client address _and_ address so a shared office cannot be locked out by a colleague.
+  - **Reset hashes outside the transaction.** Argon2id costs tens of milliseconds by design; holding a pooled connection for that long would queue every other reset behind it. Correctness does not depend on it: the token is claimed with a conditional `used_at is null` update inside the transaction, so of two concurrent submissions exactly one succeeds and the other gets `410 TOKEN_USED`.
+  - **A reset ends every session and verifies the address.** See `project.md` §6 for why: following the link proves inbox control, and _every_ session must die because the caller is a link rather than a login.
+  - **Email change is one row.** `token_hash` = the new address's token; `payload` = `{newEmail, oldTokenHash, oldConfirmedAt, newConfirmedAt}`. This works within the existing one-live-token-per-purpose index and the three-value `purpose` CHECK, so no migration was needed. The side a token belongs to is derived from the row, never from the request.
+  - **Two templates, one detail line.** `email-change` became `email-change-old` / `email-change-new`, and `renderEmail` renders an optional `detail` paragraph — that is how the current address is told _which_ address is being added.
+  - **Email change is re-checked at the end.** Availability is verified at request time and again on the final confirmation (a day passes in between); a unique violation rolls the transaction back into `409 EMAIL_TAKEN` and the account keeps its address.
+  - **`resetLimiter`** is wired in `server.ts` at 5 per 15 minutes. OpenAPI documents all four paths and the six new component schemas.
+  - **Not built here, deliberately:** `logout-all` and the security `ALTER`s stay in P8-T2/P8-T4; the auth UI for these flows is P3-T10.
+
+### P3-T8 — Membership, join requests, tenant resolution
+
+- **Status:** ✅ done 2026-11-27
+- **Files:** `packages/db/src/schema/organization-directory.ts`, migrations `0005_tiny_molly_hayes.sql` + `0006_self_membership_read.sql`, `packages/db/src/tenant.ts` (`withUser`), `packages/contracts/src/{organizations,memberships}.ts`, `apps/api/src/modules/organizations/{service,routes}.ts`, `apps/api/src/modules/memberships/{service,routes}.ts`, `apps/api/src/lib/{require-session,pg-errors}.ts`, `apps/api/src/modules/auth/{service,routes,session-store}.ts`, `apps/api/src/openapi/paths/organizations.ts`, `apps/api/src/routes/api.ts`, `apps/api/src/server.ts`
+- **Deliverable:** `GET /organizations/search?q=` (public, minimal fields — id, name, slug: no member counts, and no `city` column exists yet); `POST /organizations` (self-serve tenant creation, R19); `POST /memberships/join` (creates pending + emails every active holder of `member.manage`); `POST /organizations/:organizationId/members/:membershipId/approve|reject` and `DELETE …/:membershipId` (behind `member.manage`); `GET /memberships/me`; `POST /auth/session/tenant` rejecting a switch with `409 SINGLE_MEMBERSHIP` (R1), last-admin guard on removal (edge Q14), removal suspends the row and destroys the member's sessions (edge Q15).
+- **Tests:** a pending member cannot act (`403 MEMBERSHIP_PENDING`); approval flips the status and grants the `resident` role; a second membership attempt → 409; removing the last admin → `409 LAST_ADMIN`; a removed member's session is invalid immediately; a manager of tenant A reaching into tenant B → 404; public search needs no session; `login` reports the resolved tenant.
+- **Verify:** `pnpm -C apps/api test members` → 13 passing · `test memberships/routes` → 9 · `pnpm -C packages/db test self-read` → 6.
+- **As built:** 13 service + 9 HTTP + 6 database tests, api suite **210**, repo **385**.
+  - **`organization_directory`** is the public projection (R20). It is written in the same transaction as the organization, has no RLS, and holds nothing but `organization_id`, `name`, and `slug` — so "public fields" is a schema fact, not a promise made by a `WHERE` clause.
+  - **`withUser()` + a `FOR SELECT` policy** (R21) solve the resolver's chicken-and-egg problem: reads of your own membership rows with no tenant context, nothing else, and no writes. A DB test also proves the tenant's own roster view is unchanged.
+  - **Approval assigns `resident` by default** — the narrowest shipped role, holding no permissions. Belonging and capability stay separate decisions.
+  - **Refusal and removal are both `suspended`** (R22), differing only in the email sent and whether sessions are killed; a re-request flips the same row back to `pending` with `onConflictDoUpdate`, so the `(tenant, user)` unique constraint is never the thing that decides policy.
+  - **Member actions are nested under the organization** so the target can be looked up without a cross-tenant read, while authority still comes from the caller's own membership row there (an HTTP test proves a foreign membership id gives 404).
+  - **Login resolves the tenant server-side**; `SessionStore.setActiveTenant()` re-points a live session without a new id, which is what lets a session opened while pending pick the tenant up after approval.
+  - **Known limitation, deliberate:** a database-level guarantee that a non-member cannot insert an `active` row would need a `BEFORE INSERT` trigger (a same-table `WITH CHECK` recurses). The service is the only writer today; scheduled for P12 hardening and recorded in `project.md` §6.
+
+### P3-T9 — Permission and tenant guards
+
+- **Status:** ✅ done 2026-11-27
+- **Files:** `apps/api/src/middleware/{auth-context,require-tenant,require-permission}.ts` (+ `require-permission.test.ts`, `require-permission.integration.test.ts`), `apps/api/src/modules/memberships/{service,routes}.ts`, `packages/contracts/src/memberships.ts`, `apps/api/src/openapi/paths/organizations.ts`
+- **Deliverable:** `requireTenant` resolving the tenant from the path or the session and loading the membership row + effective permissions in one session read; `requirePermission(code)` refusing with `403 FORBIDDEN` over a set recomputed per request (no cache — edge Q20); resource-level rule `404` for anything outside the caller's tenant (edge Q23). First consumer: `GET /organizations/:organizationId/members`.
+- **Tests:** an org_admin reads the roster; a member whose roles grant nothing gets `403`; a pending applicant gets `403 MEMBERSHIP_PENDING`; a stranger's tenant is `404`; revoking `member.manage` refuses the next request on the same session; no session is `401`. Plus five unit tests of the guard itself.
+- **Verify:** `pnpm -C apps/api test require-permission` → 11 passing (5 unit + 6 HTTP).
+- **As built:** 5 unit + 6 HTTP tests, api suite **221**, repo **396**.
+  - **One session read, not two.** `authenticate` was folded into `requireTenant` (ruling in `project.md` §6): the identity-only routes already read the session inside their service, so a separate middleware would have had a single caller and cost a second Redis round-trip.
+  - **`getAuth`/`getTenantAuth` throw a 500** when a handler is wired without the guard, rather than defaulting to anonymous — an authorisation mistake must not become a quiet data leak.
+  - **The HTTP suite could not prove the guard** (the service refuses the same callers), so a mutation test was used: `filter(() => false)` left all six HTTP tests green, which is why `require-permission.test.ts` exists. With the mutation the two permission unit tests fail; without it they pass.
+  - **Deferred, visibly:** the plan's "technician 404 on an unassigned work order" and "resident cannot read another resident's request" need P5/P6 tables. The middleware and the 404 rule are in place and proved against tenants; those two tests land with their modules.
+
+### P3-T10 — Auth UI
+
+- **Status:** ✅ done 2026-11-27
+- **Files:** `apps/web/src/features/auth/{login-page,register-page,verify-email-page,forgot-password-page,reset-password-page,pending-page,join-page,auth-layout,api-error-message,auth-api,use-session,require-auth}.tsx|ts`, `apps/web/src/lib/{http,form-draft}.ts`, `apps/web/src/components/layout/user-menu.tsx`, `apps/web/src/app/router.tsx`, `apps/web/src/i18n/locales/{ar,en}.json`, `apps/web/src/features/auth/auth-flow.test.tsx`
+- **Deliverable:** login, register, verify-email, forgot/reset password, pending-approval, and join-organization (search + request, or create a tenant) screens; session-aware guard; error copy mapped from API codes; drafts restored after a session expiry (edgeCases Q6); route-level code splitting preserved.
+- **Tests:** a refused password shows the translated reason; sign-in returns to the interrupted page; registration goes to the confirmation screen (and a taken address keeps the form); the two verification outcomes; the pending screen offers no work; the join draft survives a remount; search → request succeeds.
+- **Verify:** `pnpm -C apps/web test` → 99 passing (10 new) · `tsc --noEmit` · `eslint` · `vite build`.
+- **As built:** 10 tests, web suite **99**, repo **406**.
+  - **Errors are translated by code**, never by rendering the server's Arabic prose on an English page (`api-error-message.ts`).
+  - **`?next=` accepts same-origin paths only** — an open redirect after a real sign-in is exactly the kind of bug a portfolio reviewer looks for.
+  - **A failed `/auth/me` is an error, not an anonymous user**: only 401 becomes `null`, so an API outage shows a message instead of a sign-in form.
+  - **`/pending` and `/join` sit outside `/app`** because the guard exists to redirect that very state; each bounces the states it cannot serve.
+  - **`UserMenu` is real**: the signed-in name and a working sign-out replaced the P2 placeholder, and the now-dead `placeholder.login.note` copy was deleted rather than left behind.
+  - **Tests stub `fetch`, not the api module**, so the URL, the cookie flag, and the code→copy mapping are all covered.
+
+### Phase 3 — Exit verification
+
+```bash
+pnpm -C packages/db test tenant          # 9 isolation tests
+pnpm -C packages/shared test permissions # deny-wins
+pnpm -C apps/api test
+pnpm -C apps/web test
+```
+
+**Definition of Done:** a real user can register, verify, be approved into an organization, log in, and reach the shell; every protected endpoint resolves tenant from the session; RLS suite proves isolation including pooled-connection reuse and composite FKs; sessions revoke immediately.
+
+---
+
+# Phase 4 — Properties, Buildings, Units, Assets
+
+**Objective:** the physical hierarchy and its people, with soft delete and partial uniques.
+
+### P4-T1 — Property hierarchy schema
+
+- **Status:** ✅ done 2026-11-28
+- **Files:** `packages/db/src/schema/{properties.ts,unit-members.ts,assets.ts}` + migrations `0007` (tables) and `0008_property_isolation` (RLS)
+- **Deliverable:** `properties` (tenant_id, name, code, address, city, deleted_at), `buildings` (property_id, composite FK), `units` (building_id, label, floor, bedrooms, status), `unit_members` (unit_id, member_id, relation `owner|tenant|occupant`, is_primary), `assets` (unit_id?, property_id, category, name, serial, installed_at, status `active|retired`), all tenant-scoped with composite FKs and partial unique indexes (`properties(tenant_id, code) WHERE deleted_at IS NULL`).
+- **Tests:** duplicate code in the same tenant rejected, allowed after soft delete; duplicate code across tenants allowed; moving a unit to another building keeps its id; deleting a property with open requests soft-deletes only the property (edge Q31).
+- **Verify:** `pnpm -C packages/db test properties` → 4 passing.
+- **As built:** **26 tests**, db suite **94**, repo **432**.
+  - `properties` also has `properties_code_format` (CHECK, same shape as an org slug) so a code that ends up in exports cannot contain spaces; buildings are unique per `(tenant, property, name)` while live; units unique per `(tenant, building, label)`; assets unique per `(tenant, serial)` while live.
+  - `unit_members.member_id` references **`organization_members(tenant_id, id)`**, not `users.id` — a global user id would prove the account exists, not that the person belongs to this tenant (ruling in `project.md` §6).
+  - One primary member per unit is a **partial unique index** (`WHERE is_primary`) rather than a service rule; the same resident can hold several units (edge Q35).
+  - `properties.timezone` omitted deliberately: the organization already carries the IANA zone SLA and reports use (R8).
+  - `assets` carries both composite FKs it can; the `unit ∈ property` invariant has no SQL expression without duplicating `property_id` on `units`, so it is service-enforced and tested in P4-T3.
+  - The plan's fourth test ("deleting a property with open requests") needs `maintenance_requests` (P5) and lands there.
+  - `drizzle.config.ts` now loads the workspace `.env`, so `pnpm generate` no longer needs an exported `DATABASE_URL`.
+
+### P4-T2 — Property/unit API
+
+- **Status:** ✅ done 2026-11-28
+- **Files:** `apps/api/src/modules/properties/{service,routes}.ts`, `apps/api/src/lib/cursor.ts`, `packages/contracts/src/properties.ts`, `apps/api/src/openapi/paths/properties.ts`
+- **Deliverable:** list (cursor pagination, search, `includeDeleted` for managers), create, update, soft delete, restore (with partial-unique conflict → `409 RESTORE_CONFLICT`, edge Q98); nested buildings/units; unit detail with members and assets; `request.create_on_behalf` respected when creating on an unoccupied unit (edge Q33).
+- **Tests:** a resident cannot create a property (`403`); manager creates property→building→unit; cursor pagination returns stable pages across inserts; restore conflict returns 409 with the conflicting field.
+- **Verify:** `pnpm -C apps/api test properties` → 5 passing.
+- **As built:** **14 tests**, api suite **245**, repo **456**; 17 operations across properties, buildings, units, and unit members.
+  - **A red test found a real hole:** the cross-tenant detail test answered `200`, because the api suite's connection is a superuser and superusers bypass RLS even under `FORCE`. Every id lookup now also carries an explicit `tenant_id` predicate; RLS remains the second wall.
+  - Cursor pagination is **keyset** on `(created_at, id)` with an opaque base64url cursor, validated on the way in (`400` rather than a cast error). 7 unit tests for the cursor.
+  - Restore conflicts name the field (`details[0].path = 'code'`), so the person knows what to change rather than only that it failed.
+  - `includeDeleted` is refused with `403` for a caller without `property.manage` instead of being silently filtered.
+  - Unit members take a **membership** id; `isPrimary: true` demotes the previous primary in the same transaction, and the unit's `occupied`/`vacant` status is maintained on link/unlink.
+  - The router is mounted **after** `/organizations` on purpose: its prefix would otherwise swallow `/organizations/search`.
+  - `request.create_on_behalf` is not applied here — there is no request yet; it lands in P5 with the request module (ruled in `project.md` §6).
+
+### P4-T3 — Assets API
+
+- **Status:** ✅ done 2026-11-28
+- **Files:** `apps/api/src/modules/assets/{service,routes}.ts`, `apps/api/src/openapi/paths/assets.ts`, `packages/contracts/src/assets.ts`, `apps/api/test/helpers/tenant-flow.ts`
+- **Deliverable:** CRUD, retire (hidden from new-request pickers, visible on history — edge Q37), maintenance history stub returning requests linked to the asset.
+- **Tests:** retired asset excluded from the picker query; retire keeps existing links; history returns the linked requests.
+- **Verify:** `pnpm -C apps/api test assets` → 3 passing.
+- **As built:** **8 tests**, api suite **255**, repo **471**. Six operations.
+  - The rule the schema cannot express — `unit.property_id = asset.property_id` — is enforced in one helper and answers `400` naming `unitId`; a unit in another tenant answers `404`. Proved by **mutation**: neutering the check failed exactly that test.
+  - Retire is `POST /assets/:id/retire`, refusing a second press with `409 ILLEGAL_TRANSITION` rather than answering 200 twice.
+  - `history` shipped as a typed empty array with a note that P5 would fill it. **That promise was collected in the P6 review** (P5 and P6 had shipped around it): `GET /assets/:id` now returns the asset's own requests, newest 20, all statuses, tenant-scoped, with migration `0016_request_asset_index.sql` adding `(tenant_id, asset_id, created_at)` — the read without it scans the tenant's whole request table. The api test files three real requests through the resident flow and asserts the lift's history holds exactly its own two, newest first.
+  - Shared test plumbing extracted to `test/helpers/tenant-flow.ts`; the properties suite now uses it too.
+  - **The live walk-through caught a missing wire** (`AssetService` was never added to `server.ts`, and every test built its own app): fixed, and the phase exit now includes a live pass.
+
+### P4-T4 — Properties UI
+
+- **Status:** ✅ done 2026-11-28
+- **Files:** `apps/web/src/features/properties/{properties-page,property-detail-page,unit-detail-page,properties-api,use-properties,properties.test}.{tsx,ts}`, `apps/web/src/components/ui/dialog.tsx`, router, locales
+- **Deliverable:** properties table (TanStack Table: sort, filter, search, pagination), property detail with buildings/units tree, unit detail with members and assets, create/edit dialogs (RHF+Zod), soft-delete with undo toast, empty/loading/error states.
+- **Tests:** table renders rows from MSW fixtures; filter by city narrows results; create dialog submits and invalidates the query; empty state shows the translated message.
+- **Verify:** `pnpm -C apps/web test properties` → 4 passing.
+- **As built:** **5 tests**, web suite **104**, repo **471**.
+  - `fetch` is stubbed, not the api module, so the URL, the `credentials: 'include'`, the query parameters, and the invalidation are all exercised.
+  - Search and city filtering go to the **server** (`q`/`city`), and paging is `useInfiniteQuery` over the cursor — a client-side filter on a paginated list would only search the loaded page.
+  - Delete is undone, not confirmed: the row disappears and a toast offers Undo, which surfaces `RESTORE_CONFLICT`.
+  - Errors are a state with a retry, not an empty list; the test uses a no-retry client so the error path is reachable (the production retry policy has its own tests).
+  - Two new routes (`/app/properties/:propertyId`, `/app/units/:unitId`) and four catalogue groups in both languages, kept honest by the parity and no-English-in-Arabic tests.
+
+**The assets screen was missed here and built in the P6 review.** P4-T4 delivered the property hierarchy, and `assets-page.tsx` stayed a `Placeholder` that told every user "delivered in phase P4" while the API it needed had already shipped in P4-T3. It now has a real inventory screen (`features/assets/`): server-side search, status filter, cursor "load more", create dialog bound to a property, retire per row, property names resolved from the cached property list, and five tests. This is the kind of gap an audit finds and a green build does not.
+
+### Phase 4 — Exit verification
+
+`pnpm -C packages/db test && pnpm -C apps/api test && pnpm -C apps/web test` → green; manual: manager creates a property, two units, links a resident, adds an asset.
+
+**Verified 2026-11-28:** db **94** · api **255** · web **104** · shared **18** (471) · `pnpm -r typecheck` ✓ · `pnpm -r lint` ✓ · `pnpm -r build` ✓ · `prettier --check` ✓ · live 15-step walk-through on the compose stack: register → verify from Mailpit → login → tenant → property → building → unit → link member → create asset → retire → picker excludes it → unit detail (occupied, 1 member, 1 asset) → property detail (1 building, 1 unit) → soft delete → unit still readable.
+
+---
+
+# Phase 5 — Maintenance Requests (vertical slice, part 1)
+
+**Objective:** a requester can create a categorized request with photos and follow its timeline; staff can triage.
+
+### P5-T1 — Categories (hierarchical)
+
+- **Status:** ✅ done 2026-11-28
+- **Files:** `packages/db/src/schema/categories.ts`, `packages/contracts/src/categories.ts`, `apps/api/src/modules/categories/{service,routes}.ts`, `apps/api/src/openapi/paths/categories.ts`, migrations `0009` (table) + `0010` (RLS + `category.manage`)
+- **Deliverable:** `maintenance_categories` (tenant_id, parent_id, name_ar, name_en, default_priority, sla_policy_id, sort, is_disabled); depth limit 3; disabling cascades to the subtree for selection but not to history (edge Q44).
+- **Tests:** third-level category rejected as `400 DEPTH_EXCEEDED`; disabling a parent hides children from the picker; existing requests keep their category; default priority propagates to the request form.
+- **Verify:** `pnpm -C apps/api test categories` → 4 passing.
+- **As built:** **6 API tests + 4 schema tests**, repo **493**.
+  - Depth is **three levels** (root → child → grandchild); a fourth answers `400 DEPTH_EXCEEDED`. A re-parent is checked against the moved **subtree's** height, not just the node, and a move under one's own descendant is refused as a cycle.
+  - `effectiveDisabled` is computed on read (node or any ancestor) rather than copied onto children — a copied flag is the thing that drifts.
+  - No `DELETE`: disabling is the operation (E44). `sla_policy_id` is **omitted until P7**, when the policy table exists.
+  - New permission **`category.manage`** in the catalog (a new tenant's `org_admin` gets 19 grants); three assertions that pinned 18 were updated to 19.
+  - OpenAPI models the tree as three explicit components (`CategoryNode` → `CategoryNodeBranch` → `CategoryNodeLeaf`), because a recursive Zod schema cannot be generated.
+  - **Fixed while testing:** modules sharing `/organizations/:organizationId` are now mounted only when configured — the previous `unconfiguredModule` fallback answered 500 for every sibling module's routes.
+
+### P5-T2 — Requests schema + status machine
+
+- **Status:** ✅ done 2026-11-28
+- **Files:** `packages/db/src/schema/requests.ts`, `packages/db/src/request-code.ts`, `packages/shared/src/request-status.ts`, migrations `0011` (tables) + `0012` (RLS), factories + two suites
+- **Deliverable:** `maintenance_requests` (tenant_id, code `REQ-000123` per tenant, property_id, building_id_snapshot, unit_id, category_id, asset_id?, requester_id, title, description, status, priority, source `web|staff`, is_emergency, closed_at, reopen_count, cancelled_reason, version, deleted_at); composite FKs to unit/category/asset; timeline-ready `activity_events`, `request_comments` (visibility `public|internal`), `request_attachments`, `related_requests`.
+- **Deliverable (logic):** explicit transition table `assertTransition(from, to, actor)` — illegal transitions throw `409 ILLEGAL_TRANSITION`; `Resolved→In Progress` allowed for managers only with a reason.
+- **Tests:** each legal edge passes; illegal edges throw; `Resolved→In Progress` as technician throws, as manager requires a reason; request code is sequential per tenant and never reused.
+- **Verify:** `pnpm -C packages/db test requests` + `pnpm -C packages/shared test request-status` → 8 passing.
+- **As built:** **8 db tests + 26 status-machine tests**, repo **527**.
+  - The machine is a table, not a chain of `if`s: `canTransition`, `assertTransition`, `nextStatuses`, `isTerminalStatus`, `transitionRequiresReason`. Every edge is asserted for a manager, and the same edge for the other two actors.
+  - **`closed` is settled, not terminal** (reopenable inside the window, which the service checks against `closed_at`); `rejected`/`cancelled` are final; a technician cannot close (Q23).
+  - `requester_member_id` is a **membership**, not a user (composite FK).
+  - `building_id_snapshot` is history, deliberately not a foreign key.
+  - `request_counters` + `nextRequestCode()` give an atomic per-tenant series that **never reuses** a number.
+  - `request_attachments` ties `request_id` to `status` with a CHECK, so a pending upload cannot be "attached" and an attached one cannot be orphaned.
+  - **Found while migrating:** `assets` was missing `UNIQUE (tenant_id, id)` that its new inbound FK requires; and regenerating after the failed migration needed the stale snapshot deleted too, or drizzle-kit emits only the remaining delta.
+
+### P5-T3 — Request create/list API
+
+- **Status:** ✅ done 2026-11-28
+- **Files:** `packages/contracts/src/requests.ts`, `apps/api/src/modules/maintenance/{service,routes}.ts`, `apps/api/src/openapi/paths/requests.ts`, `apps/api/src/modules/organizations/service.ts` (grants), `packages/shared/src/permissions.ts` (baseline grants)
+- **Deliverable:** `POST /maintenance-requests` (creates + activity event + SLA placeholder, rate-limited per user — edge Q39), `GET /maintenance-requests` (cursor, filters: status, priority, category, unit, property, requester, date range; residents restricted to `view_own`), `GET /maintenance-requests/:id`, `PATCH /:id` (edit with before/after activity events; edits stop at `Resolved` — edge Q41), `POST /:id/cancel` (reason from the predefined list; non-completed child work orders cancelled — edge Q42), `POST /:id/reopen` (within 7 days of `closed_at` — edge Q43), `POST /:id/related`.
+- **Tests:** resident creates and sees only their own; manager sees all in tenant; edit after `Resolved` → 409; reopen within window succeeds and increments `reopen_count`, outside window → `409 REOPEN_WINDOW_EXPIRED`; cancel with an invalid reason → 400; 6 creates in a minute → 429.
+- **Verify:** `pnpm -C apps/api test maintenance-requests` → 7 passing.
+- **As built:** **8 tests**, api suite **283**, repo **537**; 7 operations + 12 models documented.
+  - Visibility is applied before any filter, so a resident's `requesterId` can only narrow; another resident's id answers `404`.
+  - `cancel`/`reopen` go through `assertTransition` with an actor derived from permissions; cancel reasons come from the fixed vocabulary (`400` otherwise); reopen is measured from `closed_at` and increments `reopenCount`.
+  - `PATCH` refuses a settled request (`409 ILLEGAL_TRANSITION`), refuses a stale `version` (`409 STALE_VERSION`), and writes nothing when nothing changed.
+  - Creation is limited to **5 per minute per member** (`429 RATE_LIMITED`), keyed on the membership.
+  - **Ruling that changed P3:** `resident`/`employee` now ship baseline grants (`request.create`, `request.view_own`, `request.cancel`) and tenant creation seeds every role's grants — a tenant that never opens the role editor must still be able to take a request.
+  - Resolution and closing are **not** in this task: the routes that produce `resolved`/`closed` arrive with P6's status aggregation; recorded in `project.md` §6.
+
+### P5-T4 — Attachments: presign, validation, cleanup
+
+- **Status:** ✅ done 2026-11-28
+- **Files:** `apps/api/src/lib/{image-signature,storage}.ts`, `apps/api/src/modules/attachments/{service,routes}.ts`, `packages/contracts/src/attachments.ts`, `apps/api/src/openapi/paths/attachments.ts`
+- **Deliverable:** `POST /uploads/presign` (image MIME allowlist, ≤5 MB, returns a pending upload row + URL); `POST /requests/:id/attachments` (attaches a pending upload owned by the caller); server-side **magic-byte** verification (edge Q68); EXIF strip + HEIC→JPEG in the worker (edge Q66/Q69); `GET /attachments/:id/url` (5-min presigned, authorization first — edge Q71); 24 h TTL cleanup job for orphans (edge Q67).
+- **Tests:** declared `image/png` with JPEG bytes → `400 INVALID_FILE_TYPE`; attaching another user's pending upload → 404; URL shorter than 5 min TTL; cleanup job deletes only expired pending rows and their objects.
+- **Verify:** `pnpm -C apps/api test attachments` → 4 passing.
+- **As built:** **4 API tests + 3 storage + 7 signature**, repo **553**.
+  - Bytes go **through the API**, not straight to storage: the magic-byte check must happen before anything is kept. Downloads use a signed 5-minute URL because an `<img>` has no cookie.
+  - The detected type must equal the declared one, and the _detected_ type is what gets stored.
+  - HEIC/SVG/GIF are refused until the P8 worker can convert/strip; the error names the accepted types.
+  - `purgeExpired()` sweeps tenant by tenant (directory-driven) so RLS applies; only `pending` rows past 24 h lose their bytes.
+  - The raw download route is deliberately undocumented (binary), and a test asserts it stays out of the document.
+  - **Deviation:** the driver lives in `apps/api/src/lib` because `packages/shared` is bundled into the browser and cannot import `node:fs` (ruling in `project.md` §6).
+
+### P5-T5 — Comments, internal notes, activity timeline
+
+- **Status:** ✅ done 2026-11-28
+- **Files:** `apps/api/src/modules/maintenance/{comments,activity}.ts`, `packages/contracts/src/requests.ts` (comment + activity schemas), `apps/api/src/openapi/paths/requests.ts`
+- **Deliverable:** `POST /requests/:id/comments` with visibility; internal notes invisible to residents **and** to vendors (edge Q24/Q78) including in realtime payloads; `GET /requests/:id/activity` (cursor, newest first); activity events recorded for create/status/priority/assignment/comment/attachment/SLA.
+- **Tests:** resident never receives an internal note (list + detail + event stream); vendor query strips internal notes; activity ordering is stable; each mutation writes exactly one event.
+- **Verify:** `pnpm -C apps/api test maintenance-comments` → 4 passing.
+- **As built:** **4 tests**, api suite **303**, repo **557**; three operations + six models documented.
+  - Internal visibility is decided by one predicate, `isStaff` = `request.view_all || workorder.update_status`, used by the comment list, the timeline, and note creation — the three cannot disagree. A vendor holds neither.
+  - The comment filter is a **query** filter, not a post-filter: a resident never selects an internal row.
+  - An internal note's timeline event is **omitted** for non-staff (not shown as "internal note added"), and the event never carries the body.
+  - Events recorded here: `created`, `updated` (before/after), `status_changed` (reason), `comment` (id + visibility), `related`. `attachment`/`assignment`/SLA events arrive with their modules (P6/P7).
+  - **The vendor assertion is deferred to P6**, when a vendor can see the work orders they are assigned — today a vendor cannot read the request at all, so the interesting case cannot be constructed without inventing an access rule.
+
+### P5-T6 — Requests UI
+
+- **Status:** ✅ done 2026-11-28
+- **Files:** `apps/web/src/features/requests/{requests-page,request-detail-page,request-form,requests-api,use-requests,requests.test}.{tsx,ts}`, `components/domain/status-badge.tsx` (`cancelled` + exported labels), router, locales, `apps/api/src/modules/attachments/*` (list endpoint)
+- **Deliverable:** list (table + saved filters + URL state per `web-design-guidelines`), create form (location picker, category tree, priority suggestion, photo dropzone ≤5, draft persistence), detail page (header with status/priority badges + SLA slot, description, attachments gallery, comments with internal/public tabs, activity timeline), emergency short flow (location + description + photo, priority `Critical` suggested — edge Q40), related-requests linking.
+- **Tests:** create form blocks submission without a category; dropzone rejects a 6th image and files >5 MB; resident sees no internal tab; switching language mid-form preserves values; detail renders the timeline in order.
+- **Verify:** `pnpm -C apps/web test requests` → 5 passing + manual create-with-photo against the API.
+- **As built:** **5 tests**, web suite **109**, repo **562**.
+  - Filters live in the URL, so a filtered queue is a shareable link and Back works.
+  - Photo validation (count, type, size) happens **before** the request is created — otherwise a rejected sixth image leaves a request with no evidence.
+  - Drafts are saved per keystroke and cleared on success (edge Q6).
+  - The internal tab is rendered only for staff; the server filters anyway, this just avoids an empty tab.
+  - `statusLabel`/`priorityLabel` exported from the badge module so filters and badges cannot disagree; the missing `cancelled` state was added (the compiler caught it).
+  - **Not built here:** the emergency short flow is a checkbox on one form rather than a second screen, there is no drag-and-drop (`react-dropzone` not installed), and the form picks a property rather than a unit (no units-by-property endpoint). Each is recorded in `project.md` §6. Related-request linking has an API but no UI control yet.
+
+### Phase 5 — Exit verification
+
+`pnpm -C apps/api test && pnpm -C apps/web test` green; manual: resident raises a request with 2 photos → manager sees it, edits the description (timeline shows before/after) → adds an internal note (invisible to resident).
+
+**Verified 2026-11-28:** db **106** · api **303** · web **109** · shared **44** (**562**) · `pnpm -r typecheck` ✓ · `pnpm -r lint` ✓ · `pnpm -r build` ✓ · `prettier --check` ✓ · live run on the built server: request created with the category's `high` priority, one photo uploaded through presign→PUT→attach (detected `image/png`), signed download `200` with the exact byte count, a tampered signature `403`, an internal note stored, and the timeline newest-first. **Honest gap:** the manual pass used **one** photo rather than the two the plan names, and the resident-vs-internal check was asserted by tests rather than clicked through in a browser.
+
+---
+
+# Phase 6 — Work Orders, Assignment, Technician Workspace, Kanban
+
+**Objective:** complete the vertical slice — manager assigns, technician works, request resolves.
+
+### P6-T1 — Work order schema
+
+- **Status:** ✅ done 2026-11-28
+- **Files:** `packages/db/src/schema/work-orders.ts`, migrations `0013` (tables) + `0014` (RLS), factories + suite
+- **Deliverable:** `work_orders` (tenant_id, request_id, title, status, scheduled_at, started_at, completed_at, version for optimistic locking, deleted_at), `work_order_assignments` (work_order_id, member_id, role `lead|helper`, assigned_at, responded_at, unassigned_at), `work_order_tasks` (position, label, done, done_by, done_at), `work_logs` (work_order_id, author_id, minutes, note, created_at), composite FKs.
+- **Tests:** two assignments (lead+helper) allowed; duplicate user on the same order rejected; composite FK blocks a cross-tenant assignment.
+- **Verify:** `pnpm -C packages/db test work-orders` → 3 passing.
+- **As built:** **5 tests**, db suite **111**, repo **575**.
+  - `member_id`, not `user_id`: the composite FK proves the assignee belongs to this tenant (same reasoning as unit members and requesters).
+  - The partial unique index is on **live** assignments (`unassigned_at is null`), so unassigning then reassigning the same person keeps both rows — the test asserts exactly that.
+  - Two invariants are CHECKs, not service code: `completed` requires `completed_at`, and a done task requires an actor and a time.
+  - `work_logs.minutes` is capped at 1440: a 40-hour entry is a typo that would corrupt every workload sum.
+
+### P6-T2 — Request status aggregation
+
+- **Status:** ✅ done 2026-11-28
+- **Files:** `packages/shared/src/work-order-aggregation.ts` (+ suite, exported from the package index)
+- **Deliverable:** pure function mapping child statuses to the request status per a documented table: all `completed` → `Resolved`; any `in_progress` → `In Progress`; any `waiting_parts` → `Waiting for Parts`; none started but assigned → `Assigned`; no work orders → request keeps its triage status. Writes an activity event when the derived status changes.
+- **Tests:** the full truth table (9 combinations) incl. mixed waiting/in-progress → `Waiting for Parts` wins; empty set is a no-op.
+- **Verify:** `pnpm -C packages/shared test work-order-aggregation` → 10 passing.
+- **As built:** **8 tests** including a 15-row truth table and an order-independence check; shared suite **52**.
+  - Returns `null` rather than a status when nothing is implied (no work orders, or all cancelled) — the service then writes nothing instead of echoing a value back, which is what makes "no change" expressible.
+  - The event writing named in the deliverable needs the API layer (P6-T3), where the derived status is persisted and a `status_changed` event is appended only when the value actually changed.
+
+### P6-T3 — Work order API and assignment
+
+- **Status:** ✅ done 2026-11-28
+- **Files:** `apps/api/src/modules/work-orders/{service,routes}.ts`, `apps/api/src/openapi/paths/work-orders.ts`, `packages/contracts/src/work-orders.ts`, `packages/db/src/schema/memberships.ts` + migration `0015` (availability)
+- **Deliverable:** create (one or many per request — Q21), list (filters incl. `mine`, `unassigned`), detail, `PATCH` with **optimistic locking** returning `409 STALE_VERSION` (edge Q49), `POST /:id/assign` (lead/helper, availability warning, per-org open-work-order cap — edges Q50/Q52), `POST /:id/unassign`, `POST /:id/status` (technician transitions; `In Progress` records the SLA response — edge Q59), task CRUD/toggle, work-log create, `GET /me/work-orders`.
+- **Tests:** stale version → 409 with the current version; assigning beyond the cap → `409 CAPACITY_EXCEEDED` unless overridden by a manager; unavailable technician → 200 with `warnings[]`; technician starts → request becomes `In Progress`; completing all work orders → request `Resolved`.
+- **Verify:** `pnpm -C apps/api test work-orders` → 7 passing.
+- **As built:** **7 tests**, api suite **312**, db **111**, shared **52**, web **109** = **584**.
+  - `organization_members.availability` (`available|unavailable`) is a column, not a role: leave changes faster than a dispatch board, and the assign route returns `warnings: ["TECHNICIAN_UNAVAILABLE"]` rather than refusing (edge Q50).
+  - The cap is `organizations.settings.maxOpenWorkOrdersPerTechnician` (default 10); `overrideCapacity: true` is the manager’s explicit escape (edge Q52).
+  - The request status is re-aggregated after **assign** and **status** changes, never on create (an unassigned order implies nothing yet) and never on unassign (no test asserts a rollback, and the dispatcher is mid-decision).
+  - SLA response recording is deferred to **P7** with the instance it must attach to (edge Q59); `started_at` and `responded_at` are recorded now so P7 has the facts.
+  - `manager` and `technician` now ship baseline grants (dispatch vs execute); `vendor` still ships empty until P10.
+
+### P6-T4 — Auto-assignment
+
+- **Status:** ✅ done 2026-11-28
+- **Files:** `apps/api/src/modules/work-orders/auto-assign.ts` (+ unit suite), service `autoAssign`, `POST /work-orders/:id/auto-assign`, `settings.autoAssignWorkOrders` on create
+- **Deliverable:** candidate scoring by category skill match, active workload, availability, and same-property affinity; deterministic tie-break by user id; returns candidate or `null`; on `null` the order stays unassigned + managers notified + appears in the unassigned queue (edge Q51). Offer `POST /:id/auto-assign` and an org setting to auto-apply on creation.
+- **Tests:** picks the least-loaded eligible technician; excludes unavailable and over-capacity; deterministic across shuffled input; returns null when nobody is eligible and does not throw.
+- **Verify:** `pnpm -C apps/api test auto-assign` → 4 passing.
+- **As built:** **4 unit tests + 1 HTTP test**, api suite **317**, repo **589**.
+  - **Skill matching is not implemented, and not faked.** There is no technician-skills model yet; ranking is availability → least open orders → same-property affinity → lowest member id. A skills table would be a P10 product decision, not a sort key invented here.
+  - Eligibility is permission-based (`workorder.update_status` evaluated with deny-wins), not role-name-based, so a custom role that can execute work is a candidate.
+  - `null` is a 200 with `assignedTo: null` and a `work_order_auto_assign_failed` event (`NO_ELIGIBLE_TECHNICIAN` / `NO_ACTIVE_MEMBERS`); P8 turns the event into the dispatcher notification.
+  - `settings.autoAssignWorkOrders === true` applies the same function on creation; failure never blocks the create.
+
+### P6-T5 — Technician workspace UI
+
+- **Status:** ✅ done 2026-11-28
+- **Files:** `apps/web/src/features/work-orders/*`, `src/features/technician/*`
+- **Deliverable:** “My work” list grouped due/overdue/in-progress; work order detail with task checklist, status actions, work log form (minutes + note), photo upload, SLA slot; mobile-first responsive layout (Q43); guarded actions by permission.
+- **Tests:** technician sees only assigned orders; task toggle persists; status action disabled without permission; log form validates minutes > 0.
+- **Verify:** `pnpm -C apps/web test work-orders` → 4 passing.
+- **As built:** **4 tests**, web suite **113**, repo **593**.
+  - The queue reads `GET /me/work-orders`, not the board with a `mine=true` flag: "what do I do next?" must not depend on a parameter a client can forget.
+  - Grouping is a **pure function with an injected clock** (`work-order-grouping.ts`): overdue → in progress (including `waiting_parts`) → scheduled → finished, so the order is testable and never depends on the order the server returned rows in.
+  - Rendered as **cards, not a table**: the plan asks for a mobile-first technician layout, and six columns do not survive 390 px.
+  - Photos go through the **request's** attachment flow — a work order has no attachment table, and the request gallery is where the evidence is actually looked at.
+  - Actions are disabled for a role that cannot work an order; the server remains the authority (403 / 404). The client knows role keys, not permissions — recorded in `project.md` §6.
+  - The SLA slot says "arrives with the SLA engine (P7)" rather than showing a plausible invented deadline.
+  - The screen was written before its suite and the tests passed first; the mutation run in `project.md` (removing the overdue branch, removing the permission gate) is the substitute for a watched red, and is labelled as such.
+
+### P6-T6 — Kanban board
+
+- **Status:** ✅ done 2026-11-28
+- **Files:** `apps/web/src/features/requests/kanban/*`
+- **Deliverable:** columns by status with drag-and-drop (`dnd-kit`), optimistic move with rollback on `ILLEGAL_TRANSITION`, column counts, filters shared with the table view, keyboard-accessible alternative (select-move) since a11y is baseline.
+- **Tests:** dropping into an illegal column reverts and toasts the translated error; a legal drop updates both the card and the counts; keyboard move works.
+- **Verify:** `pnpm -C apps/web test kanban` → 3 passing.
+- **As built:** **3 web tests + 2 api tests**, web **116**, api **319**, repo **598**.
+  - **The plan's file list was incomplete:** the board could not move anything, because no route applied a status transition (`PATCH` refuses `status`; only `cancel`/`reopen` changed it). Added `POST /maintenance-requests/:id/status` behind `request.assign`, applying the existing status table with the permission-derived actor, optimistic locking, and a `status_changed` event — no new rule, one new door.
+  - `cancelled` is excluded from that contract (its own route validates the reason vocabulary) and a closed request answers `ILLEGAL_TRANSITION` pointing at `reopen` (which owns the seven-day window).
+  - Every card carries a **status select** as the keyboard path, and every card has a drag handle so links inside the card stay clickable.
+  - Moves are **optimistic** and roll back over the whole list snapshot on refusal; the refusal is reported inline (`role="alert"`) rather than by toast.
+  - The board drops the `status` filter (its columns are the status axis), caps at the newest 100 rows, and says so on screen.
+  - The table moved to `request-table.tsx` so exactly one view fetches.
+  - **Honest gap:** the pointer drag itself is not simulated (dnd-kit consumes pointer events jsdom does not produce); the shared `move()` path, the rollback and the drag surface are covered, and the drag needs a browser to verify.
+
+### Phase 6 — Exit verification
+
+Full vertical slice, executed manually and then automated in P12:
+register → verify → approved → create request with photos → manager prioritizes → creates work order → assigns lead+helper → technician starts → adds log + photo → completes → request `Resolved` → requester sees the timeline.
+
+`pnpm -r test` green.
+
+**Definition of Done:** the slice works end to end with correct derived status, permissions, and timeline. This is the first demoable milestone.
+
+**Verified 2026-11-28 (phase exit, re-run after the audit):** `pnpm -r test` → exit 0, four packages green (shared 5 files · db 11 · api 36 · web 16) = **603 tests**; five packages `tsc --noEmit` ✓; `eslint --max-warnings 0` ✓; `prettier --check` ✓; `vite build` ✓; `packages/db migrate` ✓.
+
+**Live pass (the part the test runner cannot do):** 18 checks against Postgres + Redis + Mailpit on `127.0.0.1:4000` — register, read the verification link out of Mailpit, verify, login, tenant, property, building, unit, two assets, three requests filed by a resident, asset history (only its own, newest first), the board's list query, a status move, `409 STALE_VERSION`, `cancelled` refused by the contract, the timeline's `status_changed`, retire keeping history and leaving the picker. Then the app in Chromium on `127.0.0.1:5173`: the assets screen listed both rows with resolved property names and Arabic status labels, a retire click sent `POST …/retire → 200` and refetched the list; the board rendered six columns with counts, drag handles and a per-card status select, and a keyboard move sent `POST …/status → 200` and put the card in the assigned column with its count at 1. No console errors.
+
+**Honest gaps — both closed 2026-11-29 (P6/P7 audit).** The **pointer drag** was never exercised (the keyboard select covers the same `move()` path, and dnd-kit's pointer sensors need a human hand), and the technician screens (P6-T5) were not opened in the browser either, only through their tests. A real browser session on the seeded demo tenant has now driven both: a held-button pointer path lifted `REQ-000003` through `PointerSensor` (card `opacity-60`, target column `primary-soft`) across columns with the server confirming `assigned v2`, an illegal drag rolled back with its `role="alert"` refusal, and the technician «مهامي» queue plus a work-order detail ran a checklist tick, a 45-minute log and «إنهاء العمل» end to end — deriving the request to `resolved` with its SLA clock frozen. **The audit also found the P6–P7 defect those gaps had been hiding:** `POST /auth/session/tenant` was unreachable (its `tenantId` body field is exactly what the router-wide `TENANT_IN_BODY` guard refuses), and the work-order surfaces carried no SLA badge at all — both fixed, covered, and mutation-tested. See `project.md` §5.
+
+---
+
+# Phase 7 — SLA Engine
+
+**Objective:** policy-versioned, pause-aware SLA with escalation, dedupe, and recovery from worker downtime.
+
+### P7-T1 — SLA schema and policy versioning
+
+- **Files:** `packages/db/src/schema/sla.ts`
+- **Deliverable:** `sla_policies` (tenant_id, name, version, is_active, response_minutes, resolution_minutes, pause_on_hold, pause_statuses[], created_from_id), `sla_instances` (tenant_id, request_id, policy_id, policy_version, started_at, response_due_at, response_met_at, resolution_due_at, completed_at, paused_total_seconds, breached_at, escalation_level, next_check_at). Instances reference the policy **version they started with** (edge Q58).
+- **Tests:** editing a policy creates a new version and leaves open instances untouched; an instance stores the version number.
+- **Verify:** `pnpm -C packages/db test sla` → 2 passing.
+
+### P7-T2 — Deadline computation (pure)
+
+- **Files:** `packages/shared/src/sla.ts`
+- **Deliverable:** `computeDeadlines(startedAt, policy, priorityMultiplier)`, `applyPause(instance, status, now)` accumulating paused seconds, `dueAt` adjusted by paused time; absolute durations in UTC (R8); priority multipliers from the policy (Critical 0.5×, High 0.75×, others 1×, configurable).
+- **Tests:** response/resolution math for each priority; pause/resume accumulates exactly; a clock crossing a DST boundary yields the same UTC duration; pausing twice without resuming is idempotent; `completed_at` freezes the deadline.
+- **Verify:** `pnpm -C packages/shared test sla` → 6 passing.
+
+### P7-T3 — SLA integration in request/work-order flow
+
+- **Files:** `apps/api/src/modules/sla/{service,repository}.ts` hooks in maintenance + work-order services
+- **Deliverable:** instance created on request creation using the category policy (fallback: org default); `In Progress` sets `response_met_at` (assignment alone does not — edge Q59); `Waiting for Parts`/`On Hold` pauses when the policy says so (edge Q56); resolution sets `completed_at`; changing category/priority later does **not** recompute (edge Q45/Q63) but logs an event.
+- **Tests:** request creation creates exactly one instance; assignment does not satisfy the response target; `In Progress` does; hold/resume shifts the resolution due date; changing priority mid-flight leaves due dates intact and writes an event.
+- **Verify:** `pnpm -C apps/api test sla` → 5 passing.
+
+### P7-T4 — Breach, escalation, dedupe, catch-up
+
+- **Files:** `apps/api/src/modules/sla/{escalation.ts,scan.ts}`, worker job `sla-scan`
+- **Deliverable:** periodic scan (60 s) selecting `resolution_due_at <= now() AND completed_at IS NULL`, idempotent breach marking (`breached_at` set once), escalation = notification + priority bump once per level, dedupe key `(instance_id, level)` (edge Q61), already-Critical escalation only sets the flag (edge Q60); **catch-up**: on startup/recovery, process all overdue instances in one pass and record detection-vs-deadline delta (edge Q57).
+- **Tests:** scanning twice produces one breach and one notification; escalation to Critical then further breach adds no priority change; catch-up over 50 overdue instances marks all in a single pass without duplicates; worker payload with a bad tenant → dead-letter + no DB write (R15).
+- **Verify:** `pnpm -C apps/api test sla/escalation` + worker test → 4 passing.
+
+### P7-T5 — SLA UI
+
+- **Files:** `apps/web/src/features/sla/*`
+- **Deliverable:** SLA badge (on track / at risk / breached) with icon+text; overdue queue page; policy settings page (list versions, create new version, activate); breach indicator in request/work-order lists.
+- **Tests:** badge states map from data; breached rows are filterable; policy edit creates a version and shows it as inactive until activated.
+- **As built (P6/P7 audit):** the _"breach indicator in request/work-order lists"_ half was missing from every work-order surface. `workOrderSummarySchema.sla` and `workOrderRequestContextSchema.sla` are now nullable **optional** (present = tracked, `null` = no covering policy, absent = not asked), the work-order list resolves them with **one** page-batched `badgesFor` query keyed on `requestId`, and the detail uses `badgeFor`. Rendered on the technician card and on the detail's request card.
+- **Verify:** `pnpm -C apps/web test sla` → 3 passing.
+
+### Phase 7 — Exit verification
+
+`pnpm -C packages/shared test sla && pnpm -C apps/api test sla && pnpm -C apps/web test sla`; plus a scripted clock test showing a request breaching and escalating once.
+
+### Phase 7 — As built
+
+Shipped as specified, with four deviations worth naming because each one is a
+decision the plan could not have made in advance:
+
+1. **`pause_on_hold` became `pause_statuses text[]`.** The plan lists both a boolean
+   and an array; one column makes the pair impossible to contradict. A CHECK keeps
+   the vocabulary closed (`<@ array['waiting_parts']`).
+2. **The scan lives in `packages/db`, not `apps/api`.** The worker must not import
+   `apps/api` — the same reason `request-code.ts` already sits there. `apps/api`'s
+   `modules/sla/scan.ts` is a one-line re-export so API callers import from their own
+   module, and the escalation ladder is exercised by both processes from one source.
+3. **The escalation ladder is bounded at three levels** (`response_missed` →
+   `resolution_missed` → `repeat_breach`), with a 4-hour repeat cooldown. The plan
+   said "once per level" without saying how many levels or what happens on the
+   fourth breach; unbounded escalation would have produced a notification every scan
+   (every minute) for as long as a request stayed late.
+4. **The overdue queue selects on the pause-adjusted deadline, not `next_check_at`.**
+   Found live: the first implementation filtered on the scanner cursor, so a breach
+   _disappeared_ from the queue the moment the scanner escalated it. `next_check_at`
+   is the scanner's private cursor; lateness belongs to the deadlines.
+
+Also fixed during the phase, all found by opening the product rather than by running
+its tests:
+
+- **The SLA screens had no navigation entry** — both pages worked and were reachable
+  only by typing the URL. `nav-items.ts` gained `visibleTo` + `navItemsFor()`.
+- **The plan's "breach indicator in request/work-order lists" was never built.** The
+  badge moved onto `requestSummarySchema` (optional: absent means "not resolved",
+  `null` means "no policy") and is rendered in the table and on the board card, one
+  batched query per page instead of one per row.
+- **Eleven activity event types and nine reason codes rendered as raw identifiers**
+  (`sla_escalated`, `work_order_created`, `response_missed`, …), because the timeline
+  calls `t('requests.event.' + type, { defaultValue: type })` and neither the event
+  types nor the reasons were in the catalogue. `screens.test.ts` now reads the API
+  source for the event types and the `EscalationReason` union for the reasons, so a
+  new one fails the suite instead of leaking a slug. The same pass found
+  `requests.noComments` missing outright (a pre-existing P5 bug), now covered by a
+  literal-key scan of every `.tsx`.
+
+---
+
+# Phase 8 — Notifications, Email, Realtime, Worker
+
+**Objective:** asynchronous, tenant-safe, idempotent side effects.
+
+### P8-T1 — Queue infrastructure and worker loop
+
+- **Files:** `apps/worker/src/{main.ts,queues.ts,processors/*}`, `apps/api/src/lib/queue.ts`
+- **Deliverable:** BullMQ queues `email`, `notifications`, `sla`, `reminders`, `cleanup`, `exports`, `attachments`; worker with graceful shutdown, concurrency per queue, retry/backoff, dead-letter queue; every processor validates its payload with Zod **before** any DB access and runs inside `withTenant()`.
+- **Tests:** a job with a missing tenant id lands in the dead-letter queue and emits a Sentry event; a retried job is idempotent via its key; SIGTERM drains in-flight jobs.
+- **Verify:** `pnpm -C apps/worker test` → **48 passing / 9 files** (2026-11-30 audit; payload validation, retry/backoff classification, dead-letter, idempotent claim, scan retry, graceful drain) · `packages/db` claim tests → 6 passing.
+- **Status:** ✅ done 2026-11-29 — 14 worker tests (3 files) + 6 db integration tests for the claim;
+  evidence in `project.md` §5. Notes: payload contracts live in `@fixflow/contracts` (both sides
+  parse them; a type in only one process would be a comment); idempotency is a `processed_jobs`
+  claim committed in the **same transaction** as the work, keyed on `(tenant, queue, job)`;
+  handlers exist for `cleanup` only — `email` needs the P8-T2 driver and `notifications` needs the
+  P8-T3 table, so those queues stay declared-but-unconsumed rather than stubbed.
+
+### P8-T2 — Email driver and templates
+
+- **Files:** `packages/shared/src/email/*`, `apps/api/src/modules/notifications/templates/*`
+- **Deliverable:** `MailDriver` (`smtp` for Mailpit, `resend` for prod); bilingual templates (verification, reset, invitation, assigned, status change, SLA alert, export ready) rendered in the recipient's `locale` (edge Q74); idempotency key `(event, recipient, entityId, version)` (edge Q75); bounce handling marks `invalid_email` and stops sending (edge Q72).
+- **Tests:** rendering AR and EN templates changes direction and copy; the same idempotency key sends once; a bounced address flips the flag and suppresses further sends.
+- **Verify:** `pnpm -C apps/api test notifications/email` → 3 passing + a real email visible in Mailpit during a manual run.
+- **Status:** ✅ done 2026-11-29 — 4 API tests for the producer, 92 shared tests (the catalogue is
+  rendered in both languages and every template is checked), 29 worker tests (bounce → flag →
+  suppress, transient retry, Resend failure classification, transport selection) and 130 db tests
+  (the tenantless claim); migrations `0021` + `0022` applied. **Live:** register → the worker
+  rendered and delivered through Mailpit — Arabic subject with `lang="ar" dir="rtl"`, the link
+  verified `200` and replayed `410`; an English account produced `lang="en" dir="ltr"`; deleting
+  the BullMQ job and re-adding the same id logged `job already processed; skipping retry` and sent
+  nothing. Notes: rendering moved to `@fixflow/shared` (the worker owns delivery, so the producer
+  sends a template name and its variables, not a finished body); auth email is the one payload
+  whose `tenantId` may be `null`, and migration `0022` gives it a claim slot that no tenant context
+  can reach. **Not in this task:** asynchronous provider bounce webhooks — a synchronous 5xx or a
+  Resend rejection flips `users.email_invalid`; displaying that flag to admins belongs to the P10
+  member list.
+
+### P8-T3 — In-app notifications and preferences
+
+- **Files:** `packages/db/src/schema/notifications.ts`, `apps/api/src/modules/notifications/*`
+- **Deliverable:** `notifications` (recipient, type, payload, read_at) and `notification_preferences` (user, event type, channel `email|in_app`); list/unread-count/mark-read endpoints; email debounced per request (batch window) while in-app is immediate (edge Q76).
+- **Tests:** per-event opt-out suppresses only that channel; rapid changes on one request produce one batched email but N in-app rows; unread count matches rows.
+- **Verify:** `pnpm -C apps/api test notifications` → **17 passing** (2026-11-30 audit; includes cross-user preference isolation, cursor paging at a shared millisecond, duplicate-event dedupe, and a post-commit Redis outage) · `pnpm -C apps/worker test processors/notifications` → 8 passing · live: the worker sent one Arabic RTL digest and one English LTR digest through Mailpit, and replaying the same digest job did not send a second mail.
+
+### P8-T4 — Socket.IO with tenant rooms
+
+- **Files:** `apps/api/src/realtime/*`, `packages/shared/src/realtime.ts`, `packages/contracts/src/realtime.ts`, `apps/worker/src/realtime.ts`, `apps/web/src/lib/socket.ts`
+- **Deliverable:** Socket.IO server with the Redis adapter; auth via a one-time ticket (`POST /api/v1/realtime/ticket` → 201, 32 random bytes, 60 s TTL in Redis, burned by `GETDEL` on first use — R14); rooms `org:<tenantId>`, `user:<userId>`, `member:<tenantId>:<memberId>`, `staff:<tenantId>` (joined only when `isStaff(permissions)`), `request:<id>` (only if authorized); events: `request.created|updated`, `workorder.assigned|status_changed`, `comment.created` (audience-filtered so internal notes never reach residents/vendors — edge Q78), `notification.created`, `sla.breached`; forced disconnect on deactivation and room leave on member removal via `evictUser()` (edges Q8/Q28). Events carry ids only and are cache-invalidation hints, never state.
+- **Tests:** a socket from tenant A never receives tenant B events; an internal note is not emitted to the resident room; a removed member is disconnected and stops receiving; an unknown or reused ticket is rejected with `UNAUTHORIZED`; `request.subscribe` answers `{ok:true}` for staff and `{ok:false,code:'NOT_FOUND'}` otherwise. Plus 8 shared audience-rule tests, 3 worker publisher tests, 10 web client tests (fresh ticket per attempt, timeout, status).
+- **Verify:** `pnpm -C apps/api test realtime` → **5 passing** (real Postgres via Testcontainers + real sockets) + `tickets.test.ts` → **6 passing** (60 s boundary, concurrent single use, malformed claims, oversized id) · `pnpm -C apps/worker test realtime` → **3 passing** · `pnpm -C apps/web test socket` → **10 passing** · `pnpm generate:api` regenerates `openapi.json` + `generated/api.d.ts` with the ticket route · live: 22 checks against the dev API + worker + Redis adapter, including a cross-process `sla.breached` published by the worker's own emitter reaching a staff socket while the resident socket stays silent. The 2026-11-30 audit re-ran the live socket channels for tenant A/B and asserted that a public `comment.created` payload carries ids and visibility only, never the comment body.
+- **As built (deviations from the plan):** the emitter is a port (`RealtimeEmitter` with noop/recording implementations) wired in the composition root, so services never import the socket server; the worker publishes through `@socket.io/redis-emitter` on its existing BullMQ connection (channel/parser compatibility proved live, not assumed); `member:`/`staff:` rooms replaced per-request rooms for everything except explicit `request.subscribe`, because per-tenant broadcast + server-side audience filtering is one query instead of N. **Not in this task:** notification UI and invalidation wiring — that is P8-T5, and `apps/web/src/lib/socket.ts` is written and tested but not yet mounted in the app shell.
+
+### P8-T5 — Frontend integration of realtime + notifications
+
+- **Files:** `apps/web/src/features/notifications/*`, `apps/web/src/hooks/{use-socket.ts,realtime-invalidation.ts}`
+- **Deliverable:** notification bell with unread badge, list panel; on realtime event → targeted TanStack Query invalidation; on reconnect → invalidate affected queries and show a “new updates” badge (no replay — edge Q77); preferences page.
+- **Tests:** an event invalidates the right query key; a notification event refreshes the inbox and the count; reconnect triggers invalidation and shows the badge; marking one row read decrements the badge; marking all read clears it; the preference matrix saves as a whole. The 2026-11-30 audit added the panel's newest-eight limit and 99+ cap, Escape/outside close, the full inbox and unread filter, and preference persistence across a remount.
+- **Verify:** `pnpm -C apps/web test notifications` → **17 passing** (audit run). The live browser run moved the bell 1 → 2 on a real `notification.created`, 2 → 1 after opening one row, cleared it with mark-all, kept a saved preference after reload, and flipped AR/EN + RTL/LTR at 1280 px and 375 px without horizontal overflow.
+- **As built:** the bell is a non-modal header disclosure (Escape and outside click close it) fed by `/me/notifications/unread-count`; the panel fetches the newest eight only while open; `/app/notifications` is the cursor-paginated full inbox with an unread filter and `/app/settings/notifications` is the preference matrix. `useSocket` owns one connection per tab through a reference-counted module store and exposes a `generation` counter that increments on **re**connection. `useRealtimeInvalidation` maps each event to narrow query-key prefixes (no broad refetch), drops events naming another tenant, and treats a positive `generation` as “everything realtime-backed is stale” (edge Q77). The socket factory is a test seam; `test/setup.ts` installs a disconnected stub so no suite opens a real connection. Count and list share the invalidation tree, so reading a row, reading all, or receiving `notification.created` all move the badge from the server’s answer rather than client arithmetic.
+- **2026-11-30 audit (P7 → P8-T5):** 948 → 962 tests. The audit found one real defect: a post-commit Redis outage in the notification batcher turned a successful status change into a `500` and suppressed the realtime hint. The fix catches scheduling at both producer sites (`MaintenanceService` and `WorkOrderService`), reports it through `onBackgroundError`, and still publishes the notification; the in-app row remains committed. New coverage includes ticket TTL (including the 60 s boundary and concurrent consume), duplicate-event dedupe, the panel/page edge cases above, and a comment event assertion that no comment body travels on the socket. Live verification covered SLA response/pause/resume, worker escalation levels and idempotency, Arabic/English digest delivery through Mailpit, a replayed digest job producing no second mail, cross-tenant `404`s, and the browser flows listed under “Verify”. Known gaps are unchanged: `request_created`, `request_comment`, and `sla_breached` have no in-app producer, and derived request status changes do not notify.
+
+### P8-T6 — Reminder and cleanup jobs
+
+- **Files:** worker processors `reminders`, `cleanup`
+- **Deliverable:** technician-no-response reminder/reassign (priority-based timeouts, edge Q48), stale in-progress reminder at 24 h (edge Q55), unconfirmed-resolution reminder day 3 + auto-close day 7 (edge Q46), orphan-upload cleanup, soft-deleted object retention purge at 30 days, org grace purge at 30 days.
+- **Tests:** a fake clock drives each threshold and asserts exactly one action; auto-close writes a system activity event; cleanup never deletes an attached object.
+- **Verify:** `pnpm -C apps/worker test reminders` → 4 passing.
+- **Status:** ✅ done 2026-11-30 — the rules are pure functions in `@fixflow/shared` (`evaluateWorkOrderReminder`, `evaluateResolutionFollowUp`, `reminderDayKey`, `reminderBucketKey`), the SQL and the notification writes are in `@fixflow/db` (`findReminderTargets`, `applyWorkOrderReminder`, `applyResolutionFollowUp`, the three purge functions), and the worker owns discovery + the queue: a five-minute sweep enqueues one deterministic job per target per **hour** bucket (the job ledger's claim is permanent, so a daily id would let the first nudge suppress the escalation later that day), and the `reminders` processor re-reads the row and decides; the notification key keeps it to one message per stage per day. `pnpm -C apps/worker test reminders` → **4 passed**; cleanup **3**; sweep **4**; db integration **6**; contracts **6**; live: a real worker process found a fixture whose technician had not acknowledged for five hours, queued `remind-wo-…`, and wrote one `work_order_reminder` row (`stage: nudge`) to that technician with `emailed_at` null. Migration `0027` adds the two notification types. **Deviations:** (a) the no-response path nudges the assignee and escalates to holders of `request.assign` rather than auto-reassigning — nothing knows who is free, so a dispatcher decides; (b) `reminders` payload accepts `workOrderId` **or** `requestId`, because the resolution follow-up has no work order; (c) two notification types were added (`work_order_reminder`, `request_resolution_reminder`) instead of overloading `work_order_assigned`; (d) object-storage bytes are not deleted by the sweep — the row is the authorization record, and the bytes follow the driver's lifecycle rule.
+
+### P8-T7 — Close the four notification producer gaps
+
+- **Files:** `apps/api/src/modules/notifications/producer.ts`, `maintenance/{service,comments}.ts`, `work-orders/service.ts`, `packages/db/src/{sla-scan,notifications,recipients}.ts`, `apps/worker/src/main.ts`
+- **Deliverable:** the producers the P8 audit listed as unwired — `request_created`, `request_comment`, `sla_breached`, and the request-status change derived from completing a work order — now write their in-app rows **inside the mutation's (or scan's) transaction**, deduped by the existing unique key, and publish the realtime hint plus schedule the batched email after commit.
+  - `request_created` → the holders of `request.assign`, never the actor. A durable inbox row is not the ephemeral staff socket broadcast: every technician keeping every resident's leak is how a notification system gets muted.
+  - `request_comment` → the other side: a staff reply tells the requester; a requester reply tells the dispatchers and the live assignees; an internal note tells staff only and never the resident (edge Q78).
+  - `sla_breached` → dispatchers and live assignees, written by `scanTenant` in the same transaction as the escalation row, carried on the scan report so the worker publishes each bell hint and schedules the digest.
+  - **Derived status** → `syncRequestStatus` now returns the requester's notification, and every caller (assign, auto-assign, work-order status) announces it after commit. Completing the last order resolves the request _and_ tells the person who filed it.
+  - **Adjacent fix:** auto-assignment now notifies the picked technician exactly as manual assignment does; the derived-status work touched the same helper and leaving the assignee silent would have kept two assignment paths disagreeing.
+- **Tests:** a resident's request raises one `request_created` for the dispatcher and none for the resident; a public staff reply reaches only the requester, an internal note only the other staff; a requester reply reaches the dispatchers; completing the last work order resolves the request and notifies the requester; an SLA breach writes one row per dispatcher per level, no duplicate on the next scan, and none for the resident; auto-assignment notifies the technician. Plus the digest id is shared by both processes (3 shared tests).
+- **Verify:** `pnpm -C apps/api test notifications` → **31 passing** · `pnpm -C apps/api test escalation` → **11 passing** · `pnpm -C apps/api test work-orders` → **13 passing** · `pnpm -C packages/shared test notification` → **3 passing** · full repo **995 passed / 119 files**.
+- **Status:** ✅ done 2026-11-30 — no schema change (the vocabulary already existed since P8-T3). Live: a real worker process escalated an overdue fixture (`breached: 1, escalated: 1`) and wrote one `sla_breached` row (`level: 1`, `reason: response_missed`, `emailed_at` null) for the dispatcher; the row is the durable half whose digest the worker queued. The three API-side producers are proved over the real HTTP stack in `notifications.integration.test.ts` (§16.3).
+
+`pnpm -C apps/api test && pnpm -C apps/worker test`; manual: assign a work order with Mailpit open → email arrives in Arabic; open two browsers in different tenants → no cross-tenant events.
+
+**Verified 2026-11-30:** `pnpm -C apps/api test` → **431 passed** · `pnpm -C apps/worker test` → **59 passed** · live: a bilingual digest reached Mailpit in both directions (AR `dir="rtl"`, EN `dir="ltr"`), a replayed digest job sent nothing, the socket channels stayed inside their tenant, and P8-T6's sweep wrote one reminder for a five-hour-unacknowledged order. See `project.md` §15.3.
+
+---
+
+# Phase 9 — Dashboard, Reports, Search
+
+### P9-T1 — Dashboard metrics API
+
+- **Files:** `apps/api/src/modules/reports/dashboard.ts`
+- **Deliverable:** one endpoint returning open requests by status, overdue SLA count, critical open, unassigned work orders, per-technician active workload, 7/30-day resolution trend; single round-trip (parallel queries, no waterfalls), tenant-cached with TTL 60 s and invalidation on relevant writes (edge Q94/Q30).
+- **Tests:** counts match seeded fixtures exactly; the cache invalidates after a status change; a request from another tenant never appears.
+- **Verify:** `pnpm -C apps/api test dashboard` → 3 passing.
+- **Status:** ✅ done 2026-11-30 — `GET /api/v1/organizations/:organizationId/dashboard` (behind `report.view`). The whole payload is **one SQL statement** (CTEs) inside `withTenant`, not a waterfall of queries: open-by-status, overdue, critical, unassigned, workload and trend are sub-selects of one row. **Overdue** counts an unanswered effective response target _or_ a passed effective resolution target, adding `paused_total_seconds` plus the running pause, so a clock that was on hold is not late (Q56). **Trend** reads `activity_events` (`to = 'resolved'`) rather than `resolved_at`, because closing clears that column and a trend built from it would drop every ticket closed after resolution; days are bucketed in the organization's timezone (R8) and the series is zero-filled to 30 points. **Cache:** `TenantCache` (Redis, key `cache:<tenant>:<resource>:<generation>`, TTL 60 s) with `INCR`-based invalidation on tenant, so a write is visible on the next read and a missed call site costs one window at most; Redis failure degrades to computing (Q79). Every request/work-order mutation that changes a number touches the cache (create, update when changed, status, cancel, reopen; order create, assign, unassign, auto-assign, status). `pnpm -C apps/api test dashboard` → **4 passing**; `pnpm -C apps/api test tenant-cache` → **6 passing**; OpenAPI registers the path under `Reports`; live: the aggregate ran against the development database for three tenants and returned sane counts, 30 trend points and 1 overdue clock each. **Deviations:** the 30-day series plus 7/30 totals is returned once (the UI reads the tail for 7 days); the overdue card counts response **or** resolution lateness while the dispatcher's queue lists resolution lateness — the card answers "broken promises", the queue answers "what to chase", and both are documented at their source.
+
+### P9-T2 — Dashboard UI
+
+- **Files:** `apps/web/src/features/dashboard/*`
+- **Deliverable:** KPI cards (with real sparkline data, no fake numbers), status distribution chart, workload bars, overdue table, trend line (Recharts); skeleton, empty, and error states; `content-visibility` for long lists.
+- **Tests:** KPI values render from the API; empty state when no data; chart accessible summary text.
+- **Verify:** `pnpm -C apps/web test dashboard` → 3 passing.
+- **Status:** ✅ done 2026-12-01 — the dashboard is a real screen, not a placeholder. **KPI cards** carry the six numbers the API sends (`openTotal`, `overdueSla`, `criticalOpen`, `unassignedWorkOrders`, `resolvedLast7Days`, `resolvedLast30Days`); nothing is invented and a zero renders as `0`, never a dash. The 7-day card's sparkline is the **tail of the 30-day series**, so it costs no extra request and describes the window beside it. **Status distribution** is a stacked bar plus a labelled row per status — the four tuple members from the contract, so a fifth status is a compile error — each with count and whole-percent share in text. **Workload** is a bar per technician scaled to the busiest, with the number printed and the bar `aria-hidden`. **Trend** is Recharts over the last seven days (the tail of the payload, the same window the card counts), wrapped in `dir="ltr"` because a time axis reads oldest-to-newest in both languages. **Overdue table** reuses the SLA queue's rows and hook, shows five and links to `/app/sla`; a role holding `report.view` without `request.view_all` gets the numbers above and an honest line in the card instead of a failed page. **Accessibility:** the chart is not readable, so every chart carries its own accessible equivalent — a sentence stating the total and a real `<table>` of the seven days — and the SVG is `aria-hidden` so nothing is announced twice. **States:** skeleton on the page's own grid (no layout jump), a dedicated 403 screen (a refusal is not a failure), a retry on error, and an empty line above the zeros. `content-visibility: auto` on table rows. **Realtime:** `['dashboard', organizationId]` was added to the invalidation map for `request.created`/`updated`, `workorder.*`, `sla.breached` and reconnect, so the cards catch up without waiting for the API's 60-second window. **`pnpm -C apps/web test dashboard` → 10 passing**; whole web suite **225 passing / 29 files**; repo-wide **1016 passing / 122 files**; typecheck ✓ ×7, lint ✓ ×7, build ✓, format ✓. **Live:** registered and verified a user through the real mail flow, created a tenant, a property → building → unit, a category and a request, then drove it pending → critical → in progress → resolved through the API; the browser rendered `openTotal 1 / critical 1 / pending 100%`, then `0 open / 1 resolved` with the trend line and its seven-row table once the resolution landed, in Arabic RTL. **Deviations:** the trend draws seven days rather than thirty (the 30-day series would put a mostly-empty month behind a seven-day headline, and the card beside it counts seven); the chart is skipped entirely when the month has no resolutions, because an all-zero axis is not a trend; `content-visibility` is applied to the short overdue table rather than a long list, since the dashboard has no long list to protect — the property is kept for when one arrives.
+
+### P9-T3 — CSV export
+
+- **Files:** `apps/api/src/modules/reports/export-csv.ts`, worker `exports`
+- **Deliverable:** streaming CSV for requests/work orders with active filters, 100 000-row cap, formula-injection escaping (`= + - @` prefixed) at export time only (edge Q96), large exports go to a job and are emailed as a short-lived authorized link (edge Q95).
+- **Tests:** a cell `=cmd` exports as `'=cmd`; stored data unchanged; over the cap returns `413 EXPORT_TOO_LARGE`; the link expires and requires authorization.
+- **Verify:** `pnpm -C apps/api test export-csv` → 4 passing.
+- **Status:** ✅ done 2026-12-01 — **exceeded the plan's verification: `pnpm -C apps/api test export-csv` → 10 passing**, not 4. **One CSV definition, three processes.** The pure format (`packages/shared/src/csv.ts`: RFC 4180 quoting, `
+
+`, UTF-8 BOM, formula escaping) and the column layout (`export-layout.ts`) are shared, so the API's streamed file and the worker's stored file cannot disagree about a header or an escape. **Q96 proved at the boundary:** a title of `=HYPERLINK("http://evil.test","اضغط")` exports as `'=HYPERLINK(...)` while the stored row in PostgreSQL stays byte-for-byte what the resident typed — escaping is a property of the output, never of the data. **Q95 is now actually wired, and that took fixing two real bugs.** (1) `LocalStorageDriver.signedUrl` hard-coded `/api/v1/uploads/raw/`, so every export link pointed at the attachments route, which refuses an `exports/` key — the driver now picks the route from the key's namespace, and the in-memory driver mirrors it so tests assert the real URL. (2) `POST /exports/:resource/csv` built the file synchronously and answered `413` above the cap, so the worker processor had **no producer at all** and a resident with a six-figure queue would have occupied a request handler and then been refused. `store()` now counts first and, above the cap, enqueues an `exports` job and answers `202 {kind:'queued'}`; with no producer configured it answers `413` naming the limit rather than a `202` for a job that does not exist. **A leak closed before it shipped:** the worker read with `seesEverything: true`, on the theory that the API had already decided. That was right about the *decision* and wrong about the *transport* — the payload carried no decision, so a resident's queued export would have contained the whole tenant. The job now carries `scopeToMember` (the resolved answer, not the permission), the worker rebuilds the filters with `resolvedExportFilters`, and a test asserts a scoped job reaches the reader scoped. `countWorkOrderExport` replaced a hard-coded `0` that made the cap invisible on work orders. **A third bug found only by clicking:** `STORAGE_LOCAL_DIR=./uploads` resolved against each app's cwd, so the worker wrote `apps/worker/uploads` while the API read `apps/api/uploads` — the signature verified, the object did not exist, and the mailed link answered `403` with nothing naming the cause. `resolveStorageRoot()` walks up to `pnpm-workspace.yaml`, so `./uploads` names one directory for every process; an absolute path is still passed through untouched. **Live, end to end:** signed in through the real mail-verification flow, filed three Arabic requests plus one leading-formula title, downloaded `requests.csv` (BOM ✓, Arabic `برج النخيل / شقة ١٢` intact, `'=HYPERLINK` escaped), requested a stored export (`202`, key under `exports/<tenant>/`, URL on `/exports/raw/`), followed it with **no session** → `200 text/csv`, then `403` for a tampered signature and `403` for an extended expiry; enqueued a real `exports` job, saw the worker log `export written` with 4 rows, found the Arabic “ملف التصدير الذي طلبته جاهز” mail, followed its signed link → `200`, BOM ✓, 4 rows. **Gate:** `pnpm -C apps/api test export-csv` → 10/10; worker exports → 6/6; repo-wide **1053 passing / 126 files**; typecheck ✓ ×7, lint ✓ ×7, build ✓ ×7 (the barrel had to stop re-exporting the storage driver — it imports `node:fs`, which broke the browser build; Node-only callers use `@fixflow/shared/storage`), format ✓. **Deviations:** the plan said “streaming” — the inline path builds the file in memory and sends it, because `100 000` rows is the cap and a real stream would have to hold a transaction open for the whole download; the batches are keyset, which is what keeps it bounded. `assets` and `users` were dropped from the job's `resource` enum: neither had a producer or a column layout, so they could only ever dead-letter.
+
+### P9-T4 — PDF export
+
+- **Files:** `apps/api/src/modules/reports/export-pdf.ts`
+- **Deliverable:** HTML→PDF via Puppeteer with correct Arabic shaping and RTL, request/work-order report layouts, memory-conscious browser reuse, concurrency cap (edge Q97).
+- **Tests:** generated PDF has >0 pages and contains the request code in extracted text; AR layout uses `dir="rtl"`; concurrent requests are queued not OOM.
+- **Verify:** `pnpm -C apps/api test export-pdf` → 3 passing (skip-if-no-browser in CI, run in the browser-enabled job).
+- **Status:** ✅ done 2026-12-01 — `pnpm -C apps/api test export-pdf` → **7 passing**, not 3; with the two browser-free suites (`pdf-layout` 8, `pdf-browser` 8) and one new OpenAPI test, P9-T4 adds **24 tests**. **Three layers, one seam each.** `pdf-layout.ts` is the document as a **string** — direction, wording, escaping, the filter provenance line, the empty state — so `dir="rtl"` and "a resident's `<script>` never becomes markup" are assertions that need no browser and run in milliseconds. `lib/pdf-browser.ts` is the only thing that knows Chromium exists: lazily imported, launched on first render, reused, relaunched after a crash, pages capped by a FIFO `createLimiter`. `export-pdf.ts` reads through **the export queries** (`buildExportFilters`, `readRequestExportBatch`/`readWorkOrderExportBatch` with the cap as the batch limit, so `hasMore` *is* the over-cap answer) — an export that reimplemented visibility is the one that leaks a queue. **Chromium vs the plan's "Puppeteer":** `puppeteer-core` against the machine's Chrome/Edge rather than the full package with its 180 MB download, `PDF_BROWSER_PATH` naming the binary in a container, and a platform search (Chrome then Edge on Windows, `/usr/bin/chromium*` on Linux) that a stale env var cannot disable. **Arabic shaping is proved, not assumed:** pdf.js returns Arabic in **presentation forms** (`ﺎ`, `ﻳ`) from Chromium's embedded subset font, and `hasShapedArabic()` asserts exactly that range — unshaped or fontless output extracts nothing there. **Three real bugs, all found by rendering a page and reading it rather than trusting a green suite.** (1) `displayHeaderFooter` is one switch, so asking for page numbers also stamped Chromium's **default header** (document title + a timestamp in the *browser's* locale) above the report's own; the footer options now carry a blank `headerTemplate`. (2) The test seam for "this deployment has no browser" used `resolveExecutable?.() ?? search`, and `??` reads an injected `null` as "nothing configured" — so the browser-less test rendered a document with the machine's Chrome. It failed for the right reason and the fix is an explicit `undefined` check. (3) A `@page { size: A4 }` rule in the stylesheet overrode the landscape orientation the layout asked for, and a clipped glyph is still in the content stream — so no amount of extracted text could reveal it. Measuring the produced page did: `expect(size.width).toBeGreaterThan(size.height)` failed against `595 × 842`. The rule is gone and the geometry has one owner. **Caps:** 1 000 rows for a print (a 100 000-row PDF is a hundred thousand pages), `413 EXPORT_TOO_LARGE` naming the CSV route above it. **Live:** a real development stack (API on :4010, worker delivering mail) registered through Mailpit → tenant `النخيل لإدارة العقارات` → `برج النخيل` / `شقة ١٢` → Arabic request → `GET …/exports/requests.pdf` → `200 application/pdf`, **63 377 bytes, 1 page, A4 landscape (842 × 596 pt), shaped Arabic, `REQ-000001` present**; `?lang=en` answered `200 application/pdf`. **Deviations:** the driver sits in `apps/api/src/lib` rather than `packages/shared` (only the API renders a PDF today; P11's invoice reuses it and the move is mechanical), the PDF is the **filtered list report** the CSV already is rather than a per-request job sheet (P11 adds the per-entity document), and there is **no UI button** yet — the export surface is API-only, as P9-T3 left it.
+
+### P9-T5 — Arabic-aware search
+
+- **Files:** `packages/db/sql/search.sql` (extensions + normalized generated column + GIN), `apps/api/src/modules/maintenance/search.ts`
+- **Deliverable:** `pg_trgm` + `unaccent`; a SQL `normalize_arabic()` (alef forms → ا, ى→ي, ة→ه, strip diacritics, Arabic-Indic digits → Latin); generated `search_text` column + trigram index; search across title/description/code/unit label; `EXPLAIN` shows the index in use.
+- **Tests:** searching `احمد` finds `أحمد`; `مصطفي` finds `مصطفى`; `٢٠٢٤` finds `2024`; diacritics ignored; empty query returns the normal list.
+- **Verify:** `pnpm -C apps/api test search` → 5 passing + `EXPLAIN (ANALYZE)` output pasted into `project.md`.
+- **Status:** ✅ done 2026-12-01 — `pnpm -C apps/api test search` → **7 passing**, not 5. **One definition of the folding rules:** `packages/db/sql/search.sql` is bootstrap SQL (applied before Drizzle's journal, because a generated column cannot reference a function that does not exist yet) that creates `pg_trgm`, `unaccent`, and an `IMMUTABLE PARALLEL SAFE normalize_arabic()` folding hamza/alef forms → ا, ى → ي, ة → ه, Arabic-Indic digits → Latin, and deleting diacritics and tatweel. The stored side is a **generated `search_text` column** (`title || ' ' || description || ' ' || code`) with a **GIN `gin_trgm_ops` index** (migration **0028**); the typed side calls the *same SQL function* on the term, so the two cannot drift. **The unit label is resolved first, not joined:** `findMatchingUnitIds` runs inside the same `withTenant()` transaction and the condition becomes `search_text ILIKE … OR unit_id IN (…)`; an empty match drops the `IN`, because an `OR` spanning two relations cannot use either index — measured at 150 000 requests, the `LEFT JOIN … OR` variant forced a parallel sequential scan of ~820 ms. **Blank means no filter:** the contract's `q` now allows an empty value so the search box can clear with `q=`, and the i18n placeholder names the unit. **Proof the index is used:** the seventh test seeds 20 000 requests with the tenant context set, runs `ANALYZE`, and asserts the plan contains `maintenance_requests_search_trgm_idx` and `Bitmap Index Scan`; the captured plan (1.931 ms planning, 0.228 ms execution, 1 row) is pasted in `project.md` §21.3. Repo-wide **1084 passed / 130 files**; typecheck ✓ ×7, lint ✓ ×7, build ✓ ×7, format ✓.
+
+### Phase 9 — Exit verification
+
+`pnpm -C apps/api test && pnpm -C apps/web test`; manual: dashboard numbers match the DB; export a CSV in Arabic and open it; export a PDF and confirm shaping.
+
+**Verified 2026-12-01:** `pnpm test` (repo-wide) → **1084 passed / 130 files, exit 0**; `pnpm -r typecheck` ✓ ×7 · `pnpm -r lint` ✓ ×7 · `pnpm -r build` ✓ ×7 · `pnpm format:check` ✓. Dashboard (API 4 + UI 10), CSV (API 10 + worker 6), PDF (7 + layout 8 + driver 8), search (7). Manual evidence is recorded in `project.md`: dashboard rendered in the browser and matched the endpoint (§18.3), the Arabic CSV and PDF were downloaded and read (§19.5, §20.5), and search was exercised through HTTP with the trigram plan captured (§21.4).
+
+---
+
+# Phase 10 — Admin: RBAC UI, Org Settings, Vendors, Preventive Maintenance
+
+### P10-T1 — Roles & permissions UI
+
+- **Files:** `apps/web/src/features/settings/roles/*`, `apps/api/src/modules/roles/*`
+- **Deliverable:** role list (system roles read-only with a Duplicate action — edge Q22), permission matrix editor with allow/deny per permission, guard preventing granting beyond the actor's own permissions (edge Q21), disabled roles shown as inert (edge Q18).
+- **Tests:** duplicating a system role yields an editable custom role; a manager cannot grant `role.manage` if they lack it (403); editing a role takes effect on the member's next request; deny beats allow in the matrix.
+- **Verify:** `pnpm -C apps/api test roles && pnpm -C apps/web test roles` → 5 passing.
+- **Status:** ✅ done 2026-12-02 — `pnpm -C apps/api test roles` → **11 passing** and `pnpm -C apps/web test roles` → **6 passing** (the plan asked for 5 across both). **Four operations, one guard.** `GET …/roles` returns the roles *and* the catalogue, and the three writes sit behind `role.manage` — the read included, because a permission matrix is the tenant's authority model, not a listing. **Nobody decides a capability they do not hold (Q21):** every grant in a write is checked against the actor's *effective* set, `deny` as strictly as `allow` — taking a capability away from Finance is authority over it — and a refusal answers `403 PERMISSION_NOT_HELD` naming the keys in `details`. **A shipped role is read-only (Q22):** `PATCH` on one answers `409 SYSTEM_ROLE`; `POST …/roles/{roleId}/duplicate` copies its matrix into an editable tenant role (the name defaults to `<source> (copy)`, trimmed to the 60-char limit) and the copy then follows every rule a tenant role does. **`grants` replaces the matrix** — a merge could not express "this permission is gone" — the contract rejects a repeated key before the primary key can (`400 VALIDATION_ERROR`), and `z.enum(PERMISSIONS)` turns a typo into a 400 instead of a foreign-key failure. **`memberCount` rides on every role:** "disable this" is a decision about people, and the count is what the warning reads. **The UI's third position (`unset`) is the model, not a convenience:** a two-state switch would write a deny for every permission nobody touched. `apps/web/src/features/settings/roles/*` renders the list with built-in/custom/disabled badges, a dialog whose matrix is grouped by domain with one native `<select>` per permission, and Enable/Disable as a single click; `nav-items.ts` gains a `ShieldCheck` entry for `org_admin`, and `screens.test.ts` gains the `roles.` group. **Two existing guards were wrong, and fixing them was part of the task:** the catalogue-completeness check looked up `t('roles.memberCount', { count })` literally and reported a correct plural call as missing — it is plural-aware now (`hasKey`, six suffixes present in *both* locales so the parity test still holds); the OpenAPI reverse-direction test enumerated operations by hand and so reported the four new paths as unimplemented — they are declared in their own table with a tag-and-security assertion. **The web build failed twice on this machine, not on this code:** `vite:esbuild-transpile remove …\Temp\esbuild-…: Access is denied` — the known antivirus lock on `%LOCALAPPDATA%\Temp`; with `TEMP`/`TMP` on `D:` the same build emitted `roles-page-*.js` in 13.3 s. Repo-wide **1102 passed / 132 files**; typecheck ✓ ×7, lint ✓ ×7, build ✓ ×7, format ✓; **no migration** — the RBAC tables have existed since P3-T2. Live: the whole flow was driven against the development stack (Postgres 17 + Redis in Docker, Mailpit for mail) — §22.5 in `project.md`.
+
+### P10-T2 — Members and invitations
+
+- **Files:** admin UI + API additions
+- **Deliverable:** member list with roles and status, invite (7-day token, resend invalidates the previous — edge Q12, rejects an email that already belongs to another org — edge Q13), approve/reject join requests, suspend, remove (session kill + “former member” display).
+- **Tests:** accepting an expired invite → 410; resend invalidates the first token; inviting a cross-org email → 409; removed member's sessions die immediately.
+- **Verify:** `pnpm -C apps/api test invitations` → 4 passing.
+
+### P10-T3 — Organization settings
+
+- **Files:** settings UI + API
+- **Deliverable:** name, slug (change keeps a redirect from the old slug via `slug_history` — edge Q16), timezone, locale default, max open work orders per technician, auto-assign toggle, join-approval toggle, delete organization (30-day grace, access blocked immediately, purge job — edge Q17).
+- **Tests:** slug change reserves the old slug and redirects; delete blocks login/API during grace; purge removes tenant data and objects.
+- **Verify:** `pnpm -C apps/api test org-settings` → 3 passing.
+
+### P10-T4 — Vendors and quotes
+
+- **Files:** `packages/db/src/schema/vendors.ts`, `apps/api/src/modules/vendors/*`, UI
+- **Deliverable:** vendor records + user link, assignment of work orders to vendors, quote flow `Draft → Submitted → Approved/Rejected` with `quote.approve`, vendor-facing projections that exclude internal notes **and resident contact details** (edge Q24 follow-up), vendor invoice requires `work_order_id` (edge Q90).
+- **Tests:** vendor sees no internal notes and no resident phone/email; a technician cannot approve a quote; an invoice without a work order → 400.
+- **Verify:** `pnpm -C apps/api test vendors` → 3 passing.
+
+### P10-T5 — Preventive maintenance
+
+- **Files:** `packages/db/src/schema/preventive.ts`, worker `preventive`, UI
+- **Deliverable:** schedules (property/unit/asset, category, `mode: fixed_interval|from_completion`, interval days, next_run_at, is_active); job generates at most the **last** missed cycle after downtime (edge Q86); an open previous work order raises a manager alert instead of duplicating (edge Q87).
+- **Tests:** 5 missed cycles generate 1; an open previous order creates an alert and no new order; `from_completion` schedules from the actual completion date; deactivating stops generation.
+- **Verify:** `pnpm -C apps/api test preventive` → 4 passing.
+
+### Phase 10 — Exit verification
+
+`pnpm -r test`; manual: create a custom role with a deny, assign it, confirm access changes on the next request; invite a technician and complete an invite flow end to end.
+
+---
+
+# Phase 11 — Billing (EGP, no gateway)
+
+**Objective:** internal invoicing on top of completed work, with an explicit state machine. No Stripe.
+
+### P11-T1 — Invoice schema and state machine
+
+- **Files:** `packages/db/src/schema/billing.ts`, `packages/shared/src/invoice-status.ts`
+- **Deliverable:** `invoices` (tenant_id, invoice_number unique per tenant, work_order_id required, currency default `'EGP'`, subtotal/tax/total `numeric(12,2)`, status `draft|issued|partially_paid|paid|void`, issued_at, due_at), `invoice_lines`, `payments` (amount, method `cash|bank_transfer|cheque`, reference, received_at); documented transitions; amounts computed in integer minor units to avoid float error.
+- **Tests:** totals match line sums including tax rounding; `void` from `paid` rejected; partial payment yields `partially_paid`; currency defaults to EGP.
+- **Verify:** `pnpm -C packages/shared test invoice-status && pnpm -C packages/db test invoices` → 5 passing.
+
+### P11-T2 — Invoice API and UI
+
+- **Files:** `modules/billing/*`, `apps/web/src/features/billing/*`
+- **Deliverable:** create from a completed work order (prefilled lines from work logs/vendor quote), issue, record payment, void with reason, list with filters; invoice PDF (reuses P9-T4) with Arabic support; timeline events for every transition.
+- **Tests:** issuing twice → 409; recording a payment larger than the balance → 400; PDF contains the invoice number and the EGP total; a resident cannot read invoices (permission).
+- **Verify:** `pnpm -C apps/api test billing` → 4 passing.
+
+---
+
+# Phase 12 — Testing & Quality Gates
+
+### P12-T1 — Domain unit coverage to 80%
+
+- **Files:** `packages/shared/src/**/*.test.ts`, coverage config
+- **Deliverable:** coverage thresholds per package (80% statements/branches on `packages/shared` + domain services); `pnpm test:coverage` in CI.
+- **Verify:** `pnpm test:coverage` → report shows ≥80% on the targeted packages.
+
+### P12-T2 — Integration suite hardening
+
+- **Files:** `apps/api/test/integration/*`
+- **Deliverable:** every route module gets at least one happy path + one authorization-denied case; the RLS suite runs on every CI run; composite-FK and pooled-context tests included.
+- **Verify:** `pnpm -C apps/api test:integration` → all green, with a printed count of tests per module.
+
+### P12-T3 — Frontend component and a11y baseline tests
+
+- **Files:** `apps/web/**/*.test.tsx`
+- **Deliverable:** forms (validation + error states), RTL/LTR rendering, theme behavior, loading/empty/error states, keyboard focus on dialogs; `prefers-reduced-motion` respected.
+- **Verify:** `pnpm -C apps/web test` → green with a listed count.
+
+### P12-T4 — Playwright end-to-end
+
+- **Files:** `e2e/{auth,request-lifecycle,tenant-isolation,technician,admin}.spec.ts`, `playwright.config.ts`
+- **Deliverable:** the 7 journeys from the floor plan: login · create request · manager assigns · technician starts and logs · resolve · requester sees the timeline · cross-tenant access denied. Runs against a seeded compose stack; uses `with_server.py`-style readiness waiting (webapp-testing skill) for local runs.
+- **Verify:** `pnpm e2e` → 7 passing, headless, with a trace on failure.
+
+### P12-T5 — CI quality gates
+
+- **Files:** `.github/workflows/ci.yml`
+- **Deliverable:** format check → lint → typecheck → unit → integration (Postgres+Redis services) → build → E2E smoke (chromium) → coverage upload; `knip` job for unused exports/deps; required checks documented.
+- **Verify:** a PR with a deliberate lint error fails; a clean push passes all jobs (paste the run URLs into `project.md`).
+
+---
+
+# Phase 13 — DevOps & Production Demo
+
+### P13-T1 — Production Dockerfiles
+
+- **Files:** `infrastructure/docker/{api,worker,web}.Dockerfile`
+- **Deliverable:** multi-stage, pnpm-deploy pruned runtime, non-root user, `tini`/signal handling, healthcheck for api, no secrets baked in, images < ~250 MB for api/worker.
+- **Verify:** `docker build` all three; `docker run` api against compose services → `/health/ready` 200.
+
+### P13-T2 — Compose production profile
+
+- **Files:** `infrastructure/compose/docker-compose.prod.yml`
+- **Deliverable:** api + worker + web + postgres + redis with restart policies, env from file, volume for uploads in local driver, log driver settings.
+- **Verify:** the prod profile boots and serves the app on one host.
+
+### P13-T3 — CI image publish
+
+- **Files:** `.github/workflows/release.yml`
+- **Deliverable:** on tag: build and push `api`, `worker`, `web` to GHCR with semver + sha tags and buildx cache.
+- **Verify:** a test tag publishes three images pullable from GHCR.
+
+### P13-T4 — Deployment configuration
+
+- **Files:** `render.yaml` (api + worker), `vercel.json` (web + `/api` rewrite), `docs/deployment/production-demo.md`
+- **Deliverable:** Neon Postgres (with `fixflow_app` role created by a documented script), Upstash Redis, R2 bucket + CORS, Resend domain, Sentry projects; migrations run as a release command, never at boot; documented env matrix per environment.
+- **Verify:** follow the doc from scratch on a clean account (or a dry-run checklist) with every command's expected output recorded.
+
+### P13-T5 — Sentry and observability
+
+- **Files:** `apps/api/src/lib/sentry.ts`, worker init
+- **Deliverable:** Sentry for api + worker + web with release tagging, request ids as tags, PII scrubbing (no emails/passwords/tokens/attachment URLs), alerts for error rate and queue backlog.
+- **Verify:** a thrown test error appears in Sentry with the request id and no PII.
+
+### P13-T6 — Demo seed and sandbox mode
+
+- **Files:** `packages/db/src/seed/{demo.ts,sandbox.ts}`
+- **Deliverable:** multi-organization demo data (2 orgs, properties, units, residents, technicians, requests across every status, SLA states, invoices) with fictional names/emails; **sandbox mode** flag: per-visitor temporary tenant that auto-expires (edge Q99), outbound email disabled, per-tenant quotas, rate limits, Sentry-tagged demo events (edge Q100); documented test credentials.
+- **Tests:** the seed is idempotent; sandbox tenants expire and are purged; demo mode never sends real email (driver stub asserts).
+- **Verify:** `pnpm db:seed` twice → same row counts; a sandbox login works and its tenant disappears after expiry.
+
+### P13-T7 — Documentation set
+
+- **Files:** `README.md`, `docs/{architecture,api,database,deployment,decisions,ar}/**`
+- **Deliverable:** README (what/why, stack, screenshots, live demo + credentials, local run in 5 commands, test commands, limitations stated honestly); ADRs 0001–0006 (modular monolith, PostgreSQL + Drizzle, multi-tenant shared schema, RLS and tenant context, sessions over JWT, REST + OpenAPI); ERD (Mermaid); tenant-isolation explainer; API conventions; Arabic quick-start in `docs/ar/`.
+- **Verify:** a fresh clone → README steps → app runs, exactly as written (perform it literally).
+
+### P13-T8 — Architecture map
+
+- **Files:** `fixflow/floorplan/` (generated)
+- **Deliverable:** run the vendored floorplan skill (`node superpowers`-independent; use `floorplan/skills/floorplan/scripts/{scan,describe,build,open}.mjs`) to produce the interactive map for the repo; link it from the README as a portfolio artifact.
+- **Verify:** `index.html` opens and covers >90% of code files; no unassigned directories left.
+
+### Phase 13 — Exit verification
+
+Live demo URL returns 200; login with demo credentials works; one full request lifecycle executed on production; `/health/ready` green; Sentry shows no unresolved errors from the walkthrough; README steps reproduced on a clean machine.
+
+---
+
+## 5. Cross-Cutting Test Matrix (must exist by P12)
+
+| Area        | Required tests                                                        |
+| ----------- | --------------------------------------------------------------------- |
+| Tenancy     | 9 RLS cases (P3-T3) incl. pool reuse and composite FKs                |
+| Permissions | deny-wins, no escalation, 404 for out-of-scope (P3-T2/T9)             |
+| Sessions    | revocation on reset/password change/removal/deactivation              |
+| Workflow    | transition table, optimistic locking, reopen window, last-admin guard |
+| SLA         | pause/resume, versioning, catch-up, dedupe, DST                       |
+| Files       | magic bytes, HEIC/EXIF, TTL cleanup, presigned expiry                 |
+| i18n        | mixed direction, digits, language switch preserving state             |
+| Search      | Arabic normalization (4 script forms + digits)                        |
+| Exports     | CSV injection escaping, Arabic PDF shaping                            |
+| Realtime    | cross-tenant denial, internal-note leakage                            |
+| Money       | rounding, state machine, overpayment                                  |
+| Demo        | quotas, email disabled, sandbox expiry                                |
+
+---
+
+## 6. Definition of Done (project-level, from the floor plan §22)
+
+- Sign in and work inside an authorized organization.
+- Tenant A cannot reach Tenant B via API, SQL, cache keys, sockets, or jobs.
+- Requester creates a request with photos; manager prioritizes and assigns; technician logs and resolves; SLA deadlines computed and overdue surfaced.
+- Activity timeline visible; notifications delivered asynchronously.
+- Dashboard metrics reflect stored data.
+- Arabic/English, RTL/LTR, light/dark all work.
+- Critical flows have automated tests; CI enforces quality and build.
+- Documented local start; deployed demo with safe demo data.
+- Architecture, database, API, deployment docs + ADRs present.
+- Limitations stated honestly (no Stripe gateway, no custom domain unless added, no audit log yet, no calendar view).
+
+---
+
+## 7. Progress Tracker
+
+| Phase                          | Status                   | Exit verified on |
+| ------------------------------ | ------------------------ | ---------------- |
+| P0 Monorepo & tooling          | ✅ done & verified       | 2026-11-26       |
+| P1 Backend foundation          | ✅ done & verified       | 2026-11-26       |
+| P2 Frontend foundation         | ✅ done & verified       | 2026-11-26       |
+| P3 Auth & RLS spine            | ✅ done & verified       | 2026-11-27       |
+| P4 Properties & assets         | ✅ done & verified       | 2026-11-28       |
+| P5 Requests slice              | ✅ done & verified       | 2026-11-28       |
+| P6 Work orders & technician    | ✅ done & verified       | 2026-11-28       |
+| P7 SLA engine                  | ✅ done & verified       | 2026-11-29       |
+| P8 Notifications & realtime    | ✅ done & verified       | 2026-11-30       |
+| P9 Dashboard, reports, search  | ✅ done & verified       | 2026-12-01       |
+| P10 Admin, vendors, preventive | ⬜                       | —                |
+| P11 Billing                    | ⬜                       | —                |
+| P12 Testing & quality          | ⬜                       | —                |
+| P13 DevOps & demo              | ⬜                       | —                |
+
+Status legend: ⬜ not started · 🟨 in progress · ✅ done & verified · ⛔ blocked (note why in `project.md`).
+
+---
+
+## 8. Known Risks and Mitigations
+
+| Risk                                 | Mitigation                                                                                                |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| shadcn/Tailwind v4 tooling churn     | Verified in P2-T2; fall back to Tailwind 3.4 with a recorded ruling                                       |
+| RLS + Drizzle transaction ergonomics | Isolated in `withTenant()` (P3-T3); all repositories take the tx handle, never the pool                   |
+| Cross-site cookies in deployment     | Web-origin `/api` proxy in dev and prod (R13); socket ticket auth (R14)                                   |
+| Puppeteer memory on Render           | Concurrency cap + browser reuse (P9-T4); PDF job isolated in the worker                                   |
+| HEIC decoding availability           | Verified in P4/P5 on the target runtime; if unavailable, reject HEIC with a clear message and document it |
+| Scope breadth ("everything")         | Phase gates; vertical slice first; billing/gateway deferred                                               |
+| Arabic PDF shaping                   | Dedicated test + Arabic sample fixture (P9-T4)                                                            |
+| Neon RLS bypass by default role      | `fixflow_app` role created by script + automated `rolbypassrls` assertion (P1-T5, P3-T3)                  |

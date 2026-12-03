@@ -43,6 +43,17 @@ infrastructure/compose/data/
 uploads/
 .floorplan-cache/
 
+# local dev logs and scratch (never committed)
+.dev-logs/
+.tmp-build/
+.tmp/
+
+# private notes and credentials (never committed)
+تعليمات.txt
+*.pem
+*.key
+*.p12
+
 # os / editor
 .DS_Store
 Thumbs.db
@@ -50,8 +61,3 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 *.swp
-
-# local dev logs (never committed)
-.dev-logs/
-.tmp-build/
-.tmp/
