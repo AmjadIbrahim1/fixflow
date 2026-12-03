@@ -47,6 +47,9 @@ const CODE_KEYS: Record<string, string> = {
   DEPTH_EXCEEDED: 'errors.depthExceeded',
   TECH_UNAVAILABLE: 'errors.technicianUnavailable',
   EXPORT_TOO_LARGE: 'errors.exportTooLarge',
+  PAYMENT_EXCEEDS_BALANCE: 'errors.paymentExceedsBalance',
+  INVOICE_ALREADY_ISSUED: 'errors.invoiceAlreadyIssued',
+  INVOICE_PDF_MISSING: 'errors.invoicePdfMissing',
 
   // P10-T1: the role editor's own answers, each of which names the fix.
   PERMISSION_NOT_HELD: 'roles.errors.permissionNotHeld',

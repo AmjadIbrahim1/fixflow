@@ -65,6 +65,8 @@ const KEY_PREFIXES = [
   'vendors.',
   // P10-T5: preventive schedules — the plan, its cadence, and its cycles.
   'preventive.',
+  // P11-T2: invoices, their lines, payments, and the fixed issue document.
+  'billing.',
 ];
 
 function lookup(locale: unknown, key: string): unknown {

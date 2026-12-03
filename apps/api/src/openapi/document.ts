@@ -131,6 +131,11 @@ export function generateOpenApiDocument(baseUrl: string): OpenAPIObject {
           description:
             'Recurring maintenance schedules. The API writes the plan; the worker turns a due plan into a request and work order.',
         },
+        {
+          name: 'Billing',
+          description:
+            'Invoices for completed work orders: draft, issue with a stored PDF snapshot, record payments with an audit trail, and void with a reason. EGP only; no payment gateway.',
+        },
       ],
     }),
   );

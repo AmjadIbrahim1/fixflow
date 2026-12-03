@@ -68,7 +68,9 @@ export {
   INVOICE_STATUSES,
   INVOICE_TRANSITIONS,
   MAX_INVOICE_MINOR_UNITS,
+  PAYMENT_METHODS,
   assertInvoiceTransition,
+  assertPaymentWithinBalance,
   canTransitionInvoice,
   computeInvoiceTotals,
   invoiceBalanceMinor,
@@ -76,7 +78,12 @@ export {
   minorUnitsToMoney,
   moneyToMinorUnits,
 } from './invoice-status.js';
-export type { InvoiceStatus, InvoiceTotals, InvoiceTransitionOptions } from './invoice-status.js';
+export type {
+  InvoiceStatus,
+  InvoiceTotals,
+  InvoiceTransitionOptions,
+  PaymentMethod,
+} from './invoice-status.js';
 export {
   MAX_PREVENTIVE_INTERVAL_DAYS,
   MIN_PREVENTIVE_INTERVAL_DAYS,

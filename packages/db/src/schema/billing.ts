@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   check,
   foreignKey,
   index,
@@ -9,9 +10,11 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 
+import { organizationMembers } from './memberships.js';
 import { organizations } from './organizations.js';
 import { workOrders } from './work-orders.js';
 
@@ -56,6 +59,8 @@ export const invoices = pgTable(
     invoiceNumber: text('invoice_number').notNull(),
     /** Q90: always required, and always the same tenant as this row. */
     workOrderId: uuid('work_order_id').notNull(),
+    /** Who drafted the bill; its payment audit is on `payments` (P11-T2). */
+    createdByMemberId: uuid('created_by_member_id').notNull(),
     /** EGP is the only supported currency (D4 / edgeCases Q91). */
     currency: text('currency').notNull().default('EGP'),
     subtotal: numeric('subtotal', { precision: 12, scale: 2 }).notNull().default('0'),
@@ -63,10 +68,25 @@ export const invoices = pgTable(
     total: numeric('total', { precision: 12, scale: 2 }).notNull().default('0'),
     taxRateBasisPoints: integer('tax_rate_basis_points').notNull().default(0),
     status: text('status').notNull().default('draft'),
+    version: integer('version').notNull().default(1),
     issuedAt: timestamp('issued_at', { withTimezone: true }),
     dueAt: timestamp('due_at', { withTimezone: true }),
     voidedAt: timestamp('voided_at', { withTimezone: true }),
     voidReason: text('void_reason'),
+    /**
+     * The issue snapshot (P11-T2, edgeCases Q93).
+     *
+     * On issue the rendered PDF is written to storage once, and these columns pin
+     * the exact bytes: the key is where they live, the hash is how a later read
+     * proves they were not replaced, and the size is the cheap sanity check.
+     * `GET .../invoices/{id}/pdf` serves this file and never re-renders, so a
+     * later change to the template, the organization's settings, or the invoice's
+     * status cannot rewrite a document that was already handed to a customer.
+     */
+    issuedPdfKey: text('issued_pdf_key'),
+    issuedPdfHash: text('issued_pdf_hash'),
+    issuedPdfByteSize: integer('issued_pdf_byte_size'),
+    issuedPdfCreatedAt: timestamp('issued_pdf_created_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -76,12 +96,18 @@ export const invoices = pgTable(
       columns: [table.tenantId, table.workOrderId],
       foreignColumns: [workOrders.tenantId, workOrders.id],
     }),
+    foreignKey({
+      name: 'invoices_tenant_creator_fk',
+      columns: [table.tenantId, table.createdByMemberId],
+      foreignColumns: [organizationMembers.tenantId, organizationMembers.id],
+    }),
     check(
       'invoices_status_check',
       sql`${table.status} in ('draft', 'issued', 'partially_paid', 'paid', 'void')`,
     ),
     check('invoices_currency_egp', sql`${table.currency} = 'EGP'`),
     check('invoices_number_not_blank', sql`length(btrim(${table.invoiceNumber})) between 1 and 40`),
+    check('invoices_version_positive', sql`${table.version} >= 1`),
     check(
       'invoices_totals_non_negative',
       sql`${table.subtotal} >= 0 and ${table.tax} >= 0 and ${table.total} >= 0`,
@@ -106,9 +132,45 @@ export const invoices = pgTable(
       'invoices_due_after_issue',
       sql`${table.dueAt} is null or ${table.issuedAt} is null or ${table.dueAt} >= ${table.issuedAt}`,
     ),
+    /**
+     * An issued invoice has its issue snapshot; a draft has none.
+     *
+     * A void may have either: it can be withdrawn before issue (no document) or
+     * after issue (the document stays, and is exactly what was handed out).
+     */
+    check(
+      'invoices_pdf_matches_status',
+      sql`case
+        when ${table.status} in ('issued', 'partially_paid', 'paid')
+          then ${table.issuedPdfKey} is not null
+            and ${table.issuedPdfHash} is not null
+            and ${table.issuedPdfByteSize} > 0
+            and ${table.issuedPdfCreatedAt} is not null
+        when ${table.status} = 'draft'
+          then ${table.issuedPdfKey} is null
+            and ${table.issuedPdfHash} is null
+            and ${table.issuedPdfByteSize} is null
+            and ${table.issuedPdfCreatedAt} is null
+        else true
+      end`,
+    ),
+    check(
+      'invoices_pdf_snapshot_shape',
+      sql`(${table.issuedPdfKey} is null or length(${table.issuedPdfKey}) between 1 and 300)
+        and (${table.issuedPdfHash} is null or ${table.issuedPdfHash} ~ '^[0-9a-f]{64}$')
+        and (${table.issuedPdfByteSize} is null or ${table.issuedPdfByteSize} between 1 and 50000000)`,
+    ),
     // Parent side of the line/payment composite FKs, and the tenant's numbering.
     unique('invoices_tenant_id_unique').on(table.tenantId, table.id),
     unique('invoices_tenant_number_unique').on(table.tenantId, table.invoiceNumber),
+    /**
+     * One live bill per job. A voided invoice frees the job for its replacement —
+     * that is the correction path the product documents — but two active invoices
+     * for one work order would bill the tenant twice.
+     */
+    uniqueIndex('invoices_active_order_unique')
+      .on(table.tenantId, table.workOrderId)
+      .where(sql`status <> 'void'`),
     index('invoices_tenant_status_created_idx').on(table.tenantId, table.status, table.createdAt),
     index('invoices_tenant_order_idx').on(table.tenantId, table.workOrderId),
   ],
@@ -186,6 +248,8 @@ export const payments = pgTable(
       .references(() => organizations.id, { onDelete: 'cascade' }),
     invoiceId: uuid('invoice_id').notNull(),
     amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
+    /** Who recorded this receipt. Part of the audit, not a convenience field. */
+    recordedByMemberId: uuid('recorded_by_member_id').notNull(),
     method: text('method').notNull(),
     reference: text('reference'),
     receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
@@ -197,6 +261,11 @@ export const payments = pgTable(
       columns: [table.tenantId, table.invoiceId],
       foreignColumns: [invoices.tenantId, invoices.id],
     }).onDelete('cascade'),
+    foreignKey({
+      name: 'payments_tenant_recorder_fk',
+      columns: [table.tenantId, table.recordedByMemberId],
+      foreignColumns: [organizationMembers.tenantId, organizationMembers.id],
+    }),
     check('payments_method_check', sql`${table.method} in ('cash', 'bank_transfer', 'cheque')`),
     check('payments_amount_range', sql`${table.amount} > 0 and ${table.amount} < 10000000000`),
     check(
@@ -211,9 +280,29 @@ export const payments = pgTable(
   ],
 );
 
+/**
+ * A per-tenant counter for the invoice number (`INV-000001`).
+ *
+ * The same argument as `request_counters`: `(tenant, invoice_number)` is unique
+ * and a number that appeared on a printed PDF must never be reused, so the series
+ * is a row that only moves forward. The allocator (`nextInvoiceNumber`) increments
+ * it inside the caller's transaction.
+ */
+export const invoiceCounters = pgTable(
+  'invoice_counters',
+  {
+    tenantId: uuid('tenant_id')
+      .primaryKey()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    lastValue: bigint('last_value', { mode: 'number' }).notNull().default(0),
+  },
+  (table) => [check('invoice_counters_last_value_non_negative', sql`${table.lastValue} >= 0`)],
+);
+
 export type Invoice = typeof invoices.$inferSelect;
 export type NewInvoice = typeof invoices.$inferInsert;
 export type InvoiceLine = typeof invoiceLines.$inferSelect;
 export type NewInvoiceLine = typeof invoiceLines.$inferInsert;
 export type Payment = typeof payments.$inferSelect;
 export type NewPayment = typeof payments.$inferInsert;
+export type InvoiceCounter = typeof invoiceCounters.$inferSelect;

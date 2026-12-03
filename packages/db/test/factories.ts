@@ -410,12 +410,25 @@ export async function createSlaInstance(
 
 export async function createInvoice(
   db: Database,
-  values: Pick<Invoice, 'tenantId' | 'workOrderId'> & Partial<Invoice>,
+  values: Pick<Invoice, 'tenantId' | 'workOrderId' | 'createdByMemberId'> & Partial<Invoice>,
 ): Promise<Invoice> {
   const n = nextSequence();
+  const status = values.status ?? 'draft';
+  const needsSnapshot = ['issued', 'partially_paid', 'paid'].includes(status);
   const [row] = await db
     .insert(invoices)
-    .values({ invoiceNumber: `INV-${String(n).padStart(6, '0')}`, ...values })
+    .values({
+      invoiceNumber: `INV-${String(n).padStart(6, '0')}`,
+      ...(needsSnapshot
+        ? {
+            issuedPdfKey: `invoices/test/${String(n)}.pdf`,
+            issuedPdfHash: 'a'.repeat(64),
+            issuedPdfByteSize: 1,
+            issuedPdfCreatedAt: new Date(),
+          }
+        : {}),
+      ...values,
+    })
     .returning();
   if (!row) throw new Error('createInvoice: insert returned no row');
   return row;
@@ -436,7 +449,8 @@ export async function createInvoiceLine(
 
 export async function createPayment(
   db: Database,
-  values: Pick<Payment, 'tenantId' | 'invoiceId' | 'amount'> & Partial<Payment>,
+  values: Pick<Payment, 'tenantId' | 'invoiceId' | 'amount' | 'recordedByMemberId'> &
+    Partial<Payment>,
 ): Promise<Payment> {
   const [row] = await db
     .insert(payments)

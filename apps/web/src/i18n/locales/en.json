@@ -1,4 +1,4 @@
-{
+﻿{
   "app": {
     "name": "FixFlow",
     "tagline": "Maintenance operations"
@@ -18,7 +18,8 @@
     "roles": "Roles & permissions",
     "members": "Members",
     "vendors": "Vendors",
-    "preventive": "Preventive"
+    "preventive": "Preventive",
+    "invoices": "Invoices"
   },
   "members": {
     "title": "Members",
@@ -177,7 +178,9 @@
     "clear": "Clear",
     "back": "Back",
     "next": "Next",
-    "viewAll": "View all"
+    "viewAll": "View all",
+    "add": "Add",
+    "remove": "Remove"
   },
   "state": {
     "loading": "Loading…",
@@ -568,7 +571,11 @@
       "work_order_task_updated": "Checklist line updated",
       "work_order_log_added": "Time logged",
       "work_order_auto_assigned": "Auto-assigned",
-      "work_order_auto_assign_failed": "Auto-assignment failed"
+      "work_order_auto_assign_failed": "Auto-assignment failed",
+      "invoice_created": "Invoice drafted",
+      "invoice_issued": "Invoice issued",
+      "payment_recorded": "Payment recorded",
+      "invoice_voided": "Invoice voided"
     },
     "noComments": "No comments yet.",
     "reason": {
@@ -844,6 +851,94 @@
     "reopenWindowExpired": "The reopen window has passed.",
     "depthExceeded": "Categories can be nested only three levels deep.",
     "technicianUnavailable": "That technician is not available right now.",
-    "exportTooLarge": "That export is too large. Narrow the filters and try again."
+    "exportTooLarge": "That export is too large. Narrow the filters and try again.",
+    "paymentExceedsBalance": "The payment is larger than the remaining balance.",
+    "invoiceAlreadyIssued": "This invoice has already been issued. Void it and issue a replacement instead.",
+    "invoicePdfMissing": "The stored issue document is unavailable, so it cannot be regenerated."
+  },
+  "billing": {
+    "title": "Invoices",
+    "description": "Bills for completed work orders, the payments received against them, and the fixed PDF handed to the customer.",
+    "listTitle": "Invoice list",
+    "empty": "No invoices yet. Create one from a completed work order.",
+    "add": "New invoice",
+    "addDescription": "A bill for one completed work order. Leave the lines empty to prefill from the approved quote or the logged time.",
+    "fields": {
+      "workOrder": "Completed work order",
+      "workOrderPlaceholder": "Choose a completed work order",
+      "lineDescription": "Description",
+      "lineAmount": "Amount (EGP)",
+      "subtotal": "Subtotal",
+      "tax": "Tax",
+      "taxRate": "Tax rate (%)",
+      "dueDate": "Due date",
+      "amount": "Amount (EGP)",
+      "method": "Method",
+      "reference": "Reference",
+      "receivedAt": "Received on",
+      "reason": "Void reason"
+    },
+    "methods": {
+      "cash": "Cash",
+      "bank_transfer": "Bank transfer",
+      "cheque": "Cheque"
+    },
+    "statuses": {
+      "draft": "Draft",
+      "issued": "Issued",
+      "partially_paid": "Partially paid",
+      "paid": "Paid",
+      "void": "Void"
+    },
+    "columns": {
+      "number": "Invoice",
+      "job": "Work order",
+      "total": "Total",
+      "paid": "Paid",
+      "balance": "Balance",
+      "status": "Status",
+      "issued": "Issued"
+    },
+    "lineCount_zero": "No lines",
+    "lineCount_one": "{{count}} line",
+    "lineCount_two": "{{count}} lines",
+    "lineCount_few": "{{count}} lines",
+    "lineCount_many": "{{count}} lines",
+    "lineCount_other": "{{count}} lines",
+    "open": "Open",
+    "linesTitle": "Lines",
+    "paymentsTitle": "Payments",
+    "noPayments": "No payments recorded.",
+    "paymentRecordedBy": "Recorded by {{name}} · {{method}} · {{date}}",
+    "recordedAt": "Entered in the system {{date}}",
+    "issue": "Issue",
+    "issueConfirm": "Issue this invoice and lock its PDF? It cannot be edited after this.",
+    "issued": "Invoice issued",
+    "recordPayment": "Record payment",
+    "paymentSaved": "Payment recorded",
+    "void": "Void",
+    "voidTitle": "Void this invoice",
+    "voidHint": "The invoice stays on record with your reason, and the same work order can be billed again with a replacement.",
+    "voided": "Invoice voided",
+    "downloadPdf": "Download PDF",
+    "editDraft": "Edit draft",
+    "saveDraft": "Save draft",
+    "draftSaved": "Draft saved",
+    "due": "Due {{date}}",
+    "issuedOn": "Issued {{date}}",
+    "voidedOn": "Voided {{date}}",
+    "reasonLabel": "Reason: {{reason}}",
+    "snapshotNote": "The PDF is fixed at issue time and never re-rendered.",
+    "filters": {
+      "all": "All statuses"
+    },
+    "errors": {
+      "workOrderRequired": "Choose a completed work order.",
+      "lineRequired": "Enter a description for every line.",
+      "amountRequired": "Enter an amount for every line.",
+      "amountInvalid": "Amounts must be a number with at most two decimals.",
+      "taxInvalid": "The tax rate must be between 0 and 100.",
+      "reasonRequired": "Say why the invoice is being voided."
+    }
   }
 }

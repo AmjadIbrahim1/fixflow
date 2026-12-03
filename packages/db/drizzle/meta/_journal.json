@@ -267,6 +267,27 @@
       "when": 1796326778842,
       "tag": "0037_billing_isolation",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796334497459,
+      "tag": "0038_tiny_the_hand",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796334551384,
+      "tag": "0039_billing_guards",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796338177075,
+      "tag": "0040_billing_cascade_guards",
+      "breakpoints": true
     }
   ]
 }

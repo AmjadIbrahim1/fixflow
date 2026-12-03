@@ -178,6 +178,13 @@ const MANAGER_GRANTS: readonly PermissionGrant[] = [
    * the same role that already owns dispatching.
    */
   { permission: 'preventive.manage', effect: 'allow' },
+  /**
+   * Billing (P11-T2). The manager already commits the tenant's money by
+   * approving a quote; issuing the invoice that bills the same job and recording
+   * the payment is the same desk, not a separate finance role. The database grant
+   * is backfilled by migration 0039 for existing tenants.
+   */
+  { permission: 'invoice.manage', effect: 'allow' },
 ];
 
 /**

@@ -12,6 +12,7 @@ export * from './requests.js';
 export * from './attachments.js';
 export * from './work-orders.js';
 export * from './vendors.js';
+export * from './billing.js';
 export * from './preventive.js';
 export * from './sla.js';
 export * from './jobs.js';

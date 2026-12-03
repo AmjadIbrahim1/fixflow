@@ -125,6 +125,8 @@ export const ERROR_CODES = {
   // billing
   INVOICE_ALREADY_ISSUED: 409,
   PAYMENT_EXCEEDS_BALANCE: 400,
+  /** An issued invoice whose stored snapshot is missing or fails its hash check. */
+  INVOICE_PDF_MISSING: 409,
 } as const;
 
 export type ErrorCode = keyof typeof ERROR_CODES;

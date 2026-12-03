@@ -8,6 +8,7 @@ import {
   createSignedDownloadRouter,
 } from '../modules/attachments/routes.js';
 import { createAuthRouter } from '../modules/auth/routes.js';
+import { createBillingRouter } from '../modules/billing/routes.js';
 import { createCategoriesRouter } from '../modules/categories/routes.js';
 import {
   createOrganizationInvitationsRouter,
@@ -34,6 +35,7 @@ import type { AssetService } from '../modules/assets/service.js';
 import type { AttachmentService } from '../modules/attachments/service.js';
 import type { AuthService } from '../modules/auth/service.js';
 import type { SessionCookie } from '../modules/auth/session-cookie.js';
+import type { BillingService } from '../modules/billing/service.js';
 import type { CategoryService } from '../modules/categories/service.js';
 import type { InvitationService } from '../modules/invitations/service.js';
 import type { ActivityService } from '../modules/maintenance/activity.js';
@@ -101,6 +103,8 @@ export interface ApiDependencies {
   vendors?: VendorService;
   /** Preventive maintenance schedules (P10-T5). */
   preventive?: PreventiveService;
+  /** Invoices, payments, and the issue snapshot (P11-T2). */
+  billing?: BillingService;
   /** One-time socket tickets (P8-T4). Mounted as `POST /realtime/ticket`. */
   realtimeTickets?: RealtimeTicketStore;
   /** Required alongside the modules: their routes set and clear the session cookie. */
@@ -162,6 +166,7 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
     roles,
     vendors,
     preventive,
+    billing,
   } = dependencies;
 
   // Signed download links are opened by an `<img>`, which carries no session
@@ -343,6 +348,20 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
     router.use(
       '/organizations/:organizationId',
       createPreventiveRouter(preventive, { cookie: sessionCookie, members: memberships }),
+    );
+  }
+
+  /**
+   * Invoices and their payments (P11-T2).
+   *
+   * `/invoices/**` is a prefix nothing else owns. The router is mounted only when
+   * the service is configured: a deployment without billing answers a 404 for a
+   * path it never implemented, not a misleading 500.
+   */
+  if (billing !== undefined && memberships !== undefined && sessionCookie !== undefined) {
+    router.use(
+      '/organizations/:organizationId',
+      createBillingRouter(billing, { cookie: sessionCookie, members: memberships }),
     );
   }
 

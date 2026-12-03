@@ -18,6 +18,7 @@ import { AttachmentService } from './modules/attachments/service.js';
 import { AuthService } from './modules/auth/service.js';
 import { SessionCookie } from './modules/auth/session-cookie.js';
 import { SessionStore } from './modules/auth/session-store.js';
+import { BillingService } from './modules/billing/service.js';
 import { CategoryService } from './modules/categories/service.js';
 import { InvitationService } from './modules/invitations/service.js';
 import { ActivityService } from './modules/maintenance/activity.js';
@@ -336,6 +337,12 @@ function buildInfrastructure(
       // Preventive schedules (P10-T5). It writes the plan; the worker's scan is
       // what turns a due plan into a request, so nothing here waits for a browser.
       preventive: new PreventiveService({ db }),
+      /**
+       * Billing (P11-T2). The same renderer and storage driver as reports, so the
+       * issue snapshot is produced by the one browser and written to the one
+       * storage root the process already owns.
+       */
+      billing: new BillingService({ db, renderer: pdf, storage }),
       // One statement, cached for a minute and invalidated by the writes above.
       reports: new DashboardService({ db, cache: dashboardCache }),
       // The CSV exports share the storage driver with uploads: one storage root,

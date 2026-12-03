@@ -97,6 +97,7 @@ describe('SYSTEM_ROLES', () => {
     // manager dispatches, a technician executes; either can start from a fresh
     // tenant without an admin editing the role editor first (P6-T3).
     expect([...permissionsOf('manager')].sort()).toEqual([
+      'invoice.manage',
       'preventive.manage',
       'quote.approve',
       'report.view',

@@ -4,6 +4,7 @@ export * from './jobs.js';
 export * from './notifications.js';
 export * from './email.js';
 export * from './request-code.js';
+export * from './invoice-code.js';
 export * from './schema/index.js';
 export {
   pingDatabase,

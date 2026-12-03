@@ -122,6 +122,12 @@ function asQuery(query: WorkOrderListQuery): Record<string, QueryValue> {
 }
 
 export const workOrdersApi = {
+  /** The whole board for a dispatcher; `status` narrows it. */
+  list: (organizationId: string, query: WorkOrderListQuery = {}) =>
+    api.get<WorkOrderListResponse>(`/organizations/${organizationId}/work-orders`, {
+      query: asQuery(query),
+    }),
+
   /** The caller's own queue. The server decides what "mine" means. */
   mine: (organizationId: string, query: WorkOrderListQuery = {}) =>
     api.get<WorkOrderListResponse>(`/organizations/${organizationId}/me/work-orders`, {

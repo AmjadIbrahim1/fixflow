@@ -5,6 +5,7 @@ import {
   INVOICE_STATUSES,
   INVOICE_TRANSITIONS,
   assertInvoiceTransition,
+  assertPaymentWithinBalance,
   canTransitionInvoice,
   computeInvoiceTotals,
   invoiceBalanceMinor,
@@ -107,5 +108,22 @@ describe('invoice status', () => {
     expect(invoiceBalanceMinor(10_000, 4_000)).toBe(6_000);
     expect(invoiceBalanceMinor(10_000, 12_000)).toBe(0);
     expect(INVOICE_STATUSES).toContain(invoiceStatusForPayments(1, 1));
+  });
+
+  it('refuses a payment past the outstanding balance', () => {
+    expect(() => assertPaymentWithinBalance(10_000, 4_000, 6_000)).not.toThrow();
+    expect(() => assertPaymentWithinBalance(10_000, 4_000, 1)).not.toThrow();
+
+    let thrown: unknown;
+    try {
+      assertPaymentWithinBalance(10_000, 4_000, 6_001);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(AppError);
+    expect((thrown as AppError).code).toBe('PAYMENT_EXCEEDS_BALANCE');
+    expect((thrown as AppError).status).toBe(400);
+
+    expect(() => assertPaymentWithinBalance(10_000, 0, 0)).toThrow(RangeError);
   });
 });

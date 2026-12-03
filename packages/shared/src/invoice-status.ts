@@ -27,6 +27,11 @@ export const INVOICE_STATUSES = ['draft', 'issued', 'partially_paid', 'paid', 'v
 
 export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
 
+/** How money actually arrived. A gateway is out of scope (D4). */
+export const PAYMENT_METHODS = ['cash', 'bank_transfer', 'cheque'] as const;
+
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
 /**
  * Where an invoice may go next.
  *
@@ -197,4 +202,45 @@ export function invoiceBalanceMinor(totalMinor: number, paidMinor: number): numb
   assertValidMinorUnits(totalMinor);
   assertValidMinorUnits(paidMinor);
   return Math.max(0, totalMinor - paidMinor);
+}
+
+/**
+ * Refuses a payment that would take the invoice past its total.
+ *
+ * This is the domain half of the overpayment rule; the database has the same rule
+ * as a trigger (P11-T2), because two writers can read the same balance before
+ * either inserts. The API checks here to answer `400 PAYMENT_EXCEEDS_BALANCE`
+ * with the remaining balance, and the trigger is what makes it true.
+ *
+ * An amount of zero is a malformed payment rather than a zero-value one: the
+ * `payments` table has no meaningful row for it, and a caller that sends it has
+ * confused "record a payment" with "do nothing".
+ */
+export function assertPaymentWithinBalance(
+  totalMinor: number,
+  paidMinor: number,
+  amountMinor: number,
+): void {
+  assertValidMinorUnits(totalMinor);
+  assertValidMinorUnits(paidMinor);
+  assertValidMinorUnits(amountMinor);
+
+  if (amountMinor === 0) {
+    throw new RangeError('payment amount must be greater than zero');
+  }
+
+  const balance = invoiceBalanceMinor(totalMinor, paidMinor);
+  if (amountMinor > balance) {
+    throw new AppError(
+      'PAYMENT_EXCEEDS_BALANCE',
+      400,
+      `الدفعة تتجاوز المتبقي (${minorUnitsToMoney(balance)}).`,
+      [
+        {
+          path: 'amount',
+          message: `payment of ${minorUnitsToMoney(amountMinor)} exceeds the outstanding ${minorUnitsToMoney(balance)}`,
+        },
+      ],
+    );
+  }
 }

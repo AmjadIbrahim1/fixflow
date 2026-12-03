@@ -14,11 +14,21 @@ import { requestsApi } from '@/features/requests/requests-api';
  */
 export const workOrderKeys = {
   all: ['work-orders'] as const,
+  list: (organizationId: string, query: WorkOrderListQuery) =>
+    ['work-orders', organizationId, 'list', query] as const,
   mine: (organizationId: string, query: WorkOrderListQuery) =>
     ['work-orders', organizationId, 'mine', query] as const,
   detail: (organizationId: string, workOrderId: string) =>
     ['work-orders', organizationId, 'detail', workOrderId] as const,
 };
+
+export function useWorkOrders(organizationId: string | undefined, query: WorkOrderListQuery = {}) {
+  return useQuery({
+    queryKey: workOrderKeys.list(organizationId ?? 'none', query),
+    enabled: organizationId !== undefined,
+    queryFn: () => workOrdersApi.list(organizationId as string, query),
+  });
+}
 
 export function useMyWorkOrders(
   organizationId: string | undefined,

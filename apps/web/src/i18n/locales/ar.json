@@ -18,7 +18,8 @@
     "roles": "الأدوار والصلاحيات",
     "members": "الأعضاء",
     "vendors": "المورّدون",
-    "preventive": "الصيانة الوقائية"
+    "preventive": "الصيانة الوقائية",
+    "invoices": "الفواتير"
   },
   "members": {
     "title": "الأعضاء",
@@ -177,7 +178,9 @@
     "clear": "مسح",
     "back": "رجوع",
     "next": "التالي",
-    "viewAll": "عرض الكل"
+    "viewAll": "عرض الكل",
+    "add": "إضافة",
+    "remove": "إزالة"
   },
   "state": {
     "loading": "جارٍ التحميل…",
@@ -568,7 +571,11 @@
       "work_order_task_updated": "تم تحديث بند المراجعة",
       "work_order_log_added": "تم تسجيل وقت",
       "work_order_auto_assigned": "إسناد تلقائي",
-      "work_order_auto_assign_failed": "فشل الإسناد التلقائي"
+      "work_order_auto_assign_failed": "فشل الإسناد التلقائي",
+      "invoice_created": "أُنشئت مسودة فاتورة",
+      "invoice_issued": "صدرت الفاتورة",
+      "payment_recorded": "سُجّلت دفعة",
+      "invoice_voided": "أُلغيت الفاتورة"
     },
     "noComments": "لا توجد تعليقات بعد.",
     "reason": {
@@ -844,6 +851,94 @@
     "reopenWindowExpired": "انتهت مهلة إعادة الفتح.",
     "depthExceeded": "يمكن أن تُعمَّق التصنيفات ثلاثة مستويات كحد أقصى.",
     "technicianUnavailable": "هذا الفني غير متاح حاليًا.",
-    "exportTooLarge": "ملف التصدير كبير جدًا. ضيّق الفلاتر ثم حاول."
+    "exportTooLarge": "ملف التصدير كبير جدًا. ضيّق الفلاتر ثم حاول.",
+    "paymentExceedsBalance": "الدفعة أكبر من المبلغ المتبقي.",
+    "invoiceAlreadyIssued": "هذه الفاتورة صادرة بالفعل. ألغِها وأصدر بديلة.",
+    "invoicePdfMissing": "نسخة الفاتورة الصادرة غير متاحة ولا يمكن إعادة توليدها."
+  },
+  "billing": {
+    "title": "الفواتير",
+    "description": "فواتير أوامر العمل المكتملة، والدفعات المسجلة عليها، ونسخة PDF الثابتة التي تُسلَّم للعميل.",
+    "listTitle": "قائمة الفواتير",
+    "empty": "لا توجد فواتير بعد. أنشئ فاتورة من أمر عمل مكتمل.",
+    "add": "فاتورة جديدة",
+    "addDescription": "فاتورة لأمر عمل مكتمل واحد. اترك البنود فارغة ليُعبّأ العرض من عرض السعر المعتمد أو الوقت المسجل.",
+    "fields": {
+      "workOrder": "أمر عمل مكتمل",
+      "workOrderPlaceholder": "اختر أمر عمل مكتملًا",
+      "lineDescription": "البيان",
+      "lineAmount": "القيمة (ج.م)",
+      "subtotal": "الإجمالي قبل الضريبة",
+      "tax": "الضريبة",
+      "taxRate": "نسبة الضريبة (%)",
+      "dueDate": "تاريخ الاستحقاق",
+      "amount": "المبلغ (ج.م)",
+      "method": "الوسيلة",
+      "reference": "المرجع",
+      "receivedAt": "تاريخ الاستلام",
+      "reason": "سبب الإلغاء"
+    },
+    "methods": {
+      "cash": "نقدًا",
+      "bank_transfer": "تحويل بنكي",
+      "cheque": "شيك"
+    },
+    "statuses": {
+      "draft": "مسودة",
+      "issued": "صادرة",
+      "partially_paid": "مدفوعة جزئيًا",
+      "paid": "مدفوعة",
+      "void": "ملغاة"
+    },
+    "columns": {
+      "number": "الفاتورة",
+      "job": "أمر العمل",
+      "total": "الإجمالي",
+      "paid": "المدفوع",
+      "balance": "المتبقي",
+      "status": "الحالة",
+      "issued": "الإصدار"
+    },
+    "lineCount_zero": "لا بنود",
+    "lineCount_one": "بند واحد",
+    "lineCount_two": "بندان",
+    "lineCount_few": "{{count}} بنود",
+    "lineCount_many": "{{count}} بندًا",
+    "lineCount_other": "{{count}} بند",
+    "open": "فتح",
+    "linesTitle": "البنود",
+    "paymentsTitle": "الدفعات",
+    "noPayments": "لا توجد دفعات مسجلة.",
+    "paymentRecordedBy": "سجّلها {{name}} · {{method}} · {{date}}",
+    "recordedAt": "أُدخلت في النظام {{date}}",
+    "issue": "إصدار",
+    "issueConfirm": "أصدر هذه الفاتورة وثبّت نسخة PDF؟ لن يمكن تعديلها بعد ذلك.",
+    "issued": "صدرت الفاتورة",
+    "recordPayment": "تسجيل دفعة",
+    "paymentSaved": "سُجّلت الدفعة",
+    "void": "إلغاء",
+    "voidTitle": "إلغاء الفاتورة",
+    "voidHint": "تبقى الفاتورة في السجل مع سببك، ويمكن إصدار فاتورة بديلة لأمر العمل نفسه.",
+    "voided": "أُلغيت الفاتورة",
+    "downloadPdf": "تنزيل PDF",
+    "editDraft": "تعديل المسودة",
+    "saveDraft": "حفظ المسودة",
+    "draftSaved": "حُفظت المسودة",
+    "due": "الاستحقاق {{date}}",
+    "issuedOn": "صدرت {{date}}",
+    "voidedOn": "أُلغيت {{date}}",
+    "reasonLabel": "السبب: {{reason}}",
+    "snapshotNote": "نسخة PDF ثابتة وقت الإصدار ولا يُعاد توليدها.",
+    "filters": {
+      "all": "كل الحالات"
+    },
+    "errors": {
+      "workOrderRequired": "اختر أمر عمل مكتملًا.",
+      "lineRequired": "أدخل بيانًا لكل بند.",
+      "amountRequired": "أدخل مبلغًا لكل بند.",
+      "amountInvalid": "يجب أن يكون المبلغ رقمًا بحد أقصى منزلتين عشريتين.",
+      "taxInvalid": "يجب أن تكون نسبة الضريبة بين 0 و100.",
+      "reasonRequired": "اذكر سبب إلغاء الفاتورة."
+    }
   }
 }

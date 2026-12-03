@@ -355,6 +355,29 @@ describe('OpenAPI document', () => {
 
   const realtimeOperations: [string, 'post'][] = [['/api/v1/realtime/ticket', 'post']];
 
+  const billingOperations: [string, 'get' | 'post' | 'patch'][] = [
+    ['/api/v1/organizations/{organizationId}/invoices', 'get'],
+    ['/api/v1/organizations/{organizationId}/invoices', 'post'],
+    ['/api/v1/organizations/{organizationId}/invoices/{invoiceId}', 'get'],
+    ['/api/v1/organizations/{organizationId}/invoices/{invoiceId}', 'patch'],
+    ['/api/v1/organizations/{organizationId}/invoices/{invoiceId}/issue', 'post'],
+    ['/api/v1/organizations/{organizationId}/invoices/{invoiceId}/payments', 'post'],
+    ['/api/v1/organizations/{organizationId}/invoices/{invoiceId}/void', 'post'],
+    ['/api/v1/organizations/{organizationId}/invoices/{invoiceId}/pdf', 'get'],
+  ];
+
+  it('documents every billing route under the Billing tag', () => {
+    for (const [path, method] of billingOperations) {
+      const operation = document.paths?.[path]?.[method];
+      expect(
+        operation,
+        `${method.toUpperCase()} ${path} is missing from the document`,
+      ).toBeDefined();
+      expect(operation?.tags).toContain('Billing');
+      expect(operation?.security, `${method} ${path}`).toEqual([{ sessionCookie: [] }]);
+    }
+  });
+
   const reportOperations: [string, 'get'][] = [
     ['/api/v1/organizations/{organizationId}/dashboard', 'get'],
   ];
@@ -482,6 +505,7 @@ describe('OpenAPI document', () => {
       ...notificationOperations.map(([path]) => path),
       ...vendorOperations.map(([path]) => path),
       ...preventiveOperations.map(([path]) => path),
+      ...billingOperations.map(([path]) => path),
       ...realtimeOperations.map(([path]) => path),
       ...reportOperations.map(([path]) => path),
       ...exportOperations.map(([path]) => path),

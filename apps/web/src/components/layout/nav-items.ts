@@ -2,6 +2,7 @@ import {
   Building2,
   CalendarClock,
   ClipboardList,
+  FileText,
   Gauge,
   LayoutDashboard,
   Package,
@@ -88,6 +89,14 @@ export const NAV_ITEMS: NavItem[] = [
     to: '/app/preventive',
     labelKey: 'nav.preventive',
     icon: CalendarClock,
+    visibleTo: ['org_admin', 'manager'],
+  },
+  {
+    // Billing is the manager's desk: `invoice.manage` ships with `org_admin` and
+    // `manager` (P11-T2), and a resident who opened the link would meet a 403.
+    to: '/app/invoices',
+    labelKey: 'nav.invoices',
+    icon: FileText,
     visibleTo: ['org_admin', 'manager'],
   },
   { to: '/app/settings', labelKey: 'nav.settings', icon: Settings },
