@@ -1090,6 +1090,7 @@ its tests:
 - **Deliverable:** `invoices` (tenant_id, invoice_number unique per tenant, work_order_id required, currency default `'EGP'`, subtotal/tax/total `numeric(12,2)`, status `draft|issued|partially_paid|paid|void`, issued_at, due_at), `invoice_lines`, `payments` (amount, method `cash|bank_transfer|cheque`, reference, received_at); documented transitions; amounts computed in integer minor units to avoid float error.
 - **Tests:** totals match line sums including tax rounding; `void` from `paid` rejected; partial payment yields `partially_paid`; currency defaults to EGP.
 - **Verify:** `pnpm -C packages/shared test invoice-status && pnpm -C packages/db test invoices` → 5 passing.
+- **Status:** ✅ done 2026-12-03 — `pnpm -C packages/shared test invoice-status` → **6 passing**, `pnpm -C packages/db test invoices` → **7 passing** (the plan asked for 5 across both). **The tables are `invoices` (number unique per tenant, `work_order_id` `NOT NULL` for Q90, `currency default 'EGP'`, `numeric(12,2)` totals, `tax_rate_basis_points`, `draft|issued|partially_paid|paid|void`, issue/due/void timestamps and reason), `invoice_lines`, and `payments` (`cash|bank_transfer|cheque`).** Composite FKs tie every row to its tenant and its work order/invoice; CHECKs enforce `total = subtotal + tax`, the tax-rate arithmetic, the state/timestamp pair, a non-empty void reason, EGP-only currency, positive payments, and non-negative lines. **Money is an integer end to end:** `packages/shared/src/invoice-status.ts` parses decimal strings to piasters, sums them, and applies basis-point tax with `BigInt` half-up rounding, so a third decimal or a float never reaches the column. **The lifecycle is one table** (`draft → issued → partially_paid → paid | void`; `paid → void` refused; `void` needs a reason), and `invoiceStatusForPayments` derives `partially_paid`/`paid` from the balance. Migrations **0036** (three tables) and **0037** (standard `ENABLE`+`FORCE` isolation policy on each) were applied to the development database; the catalogue-driven RLS coverage test passes. **Deliberately P11-T2:** the API, UI, PDF, timeline events, the invoice-number allocator, and the decision whether `manager` receives `invoice.manage` (today only `org_admin` holds it). Full evidence in `project.md` §27.
 
 ### P11-T2 — Invoice API and UI
 
@@ -1239,8 +1240,8 @@ Live demo URL returns 200; login with demo credentials works; one full request l
 | P7 SLA engine                  | ✅ done & verified       | 2026-11-29       |
 | P8 Notifications & realtime    | ✅ done & verified       | 2026-11-30       |
 | P9 Dashboard, reports, search  | ✅ done & verified       | 2026-12-01       |
-| P10 Admin, vendors, preventive | ⬜                       | —                |
-| P11 Billing                    | ⬜                       | —                |
+| P10 Admin, vendors, preventive | ✅ done & verified       | 2026-12-03       |
+| P11 Billing                    | 🟨 in progress (P11-T1)  | —                |
 | P12 Testing & quality          | ⬜                       | —                |
 | P13 DevOps & demo              | ⬜                       | —                |
 
