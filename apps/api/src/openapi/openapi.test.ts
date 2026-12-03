@@ -296,6 +296,43 @@ describe('OpenAPI document', () => {
     }
   });
 
+  /**
+   * Vendors, their engagements, and their quotes (P10-T4).
+   *
+   * The `/vendors/me/**` four are the firm's own portal: they carry the session
+   * scheme but **no** `vendor.manage` requirement, because being linked to a vendor
+   * record is the authority. Documenting them as administrative routes would tell
+   * an integrator to look for a permission that does not exist.
+   */
+  const vendorOperations: [string, 'get' | 'post' | 'patch' | 'delete'][] = [
+    ['/api/v1/organizations/{organizationId}/vendors', 'get'],
+    ['/api/v1/organizations/{organizationId}/vendors', 'post'],
+    ['/api/v1/organizations/{organizationId}/vendors/{vendorId}', 'patch'],
+    ['/api/v1/organizations/{organizationId}/vendors/{vendorId}', 'delete'],
+    ['/api/v1/organizations/{organizationId}/vendors/quotes', 'get'],
+    ['/api/v1/organizations/{organizationId}/vendors/{vendorId}/quotes', 'post'],
+    ['/api/v1/organizations/{organizationId}/vendors/quotes/{quoteId}/submit', 'post'],
+    ['/api/v1/organizations/{organizationId}/vendors/quotes/{quoteId}/decision', 'post'],
+    ['/api/v1/organizations/{organizationId}/work-orders/{workOrderId}/vendor', 'post'],
+    ['/api/v1/organizations/{organizationId}/work-orders/{workOrderId}/vendor/unassign', 'post'],
+    ['/api/v1/organizations/{organizationId}/vendors/me/work-orders', 'get'],
+    ['/api/v1/organizations/{organizationId}/vendors/me/work-orders/{workOrderId}', 'get'],
+    ['/api/v1/organizations/{organizationId}/vendors/me/quotes', 'get'],
+    ['/api/v1/organizations/{organizationId}/vendors/me/quotes', 'post'],
+  ];
+
+  it('documents every vendor route under the Vendors tag, cookie-authenticated', () => {
+    for (const [path, method] of vendorOperations) {
+      const operation = document.paths?.[path]?.[method];
+      expect(
+        operation,
+        `${method.toUpperCase()} ${path} is missing from the document`,
+      ).toBeDefined();
+      expect(operation?.tags).toContain('Vendors');
+      expect(operation?.security, `${method} ${path}`).toEqual([{ sessionCookie: [] }]);
+    }
+  });
+
   const realtimeOperations: [string, 'post'][] = [['/api/v1/realtime/ticket', 'post']];
 
   const reportOperations: [string, 'get'][] = [
@@ -423,6 +460,7 @@ describe('OpenAPI document', () => {
       ...invitationOperations.map(([path]) => path),
       ...publicInvitationOperations.map(([path]) => path),
       ...notificationOperations.map(([path]) => path),
+      ...vendorOperations.map(([path]) => path),
       ...realtimeOperations.map(([path]) => path),
       ...reportOperations.map(([path]) => path),
       ...exportOperations.map(([path]) => path),

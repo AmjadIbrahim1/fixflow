@@ -16,7 +16,8 @@
     "myWork": "My work",
     "sla": "Service levels",
     "roles": "Roles & permissions",
-    "members": "Members"
+    "members": "Members",
+    "vendors": "Vendors"
   },
   "members": {
     "title": "Members",
@@ -626,6 +627,41 @@
     "saved": "Policy saved",
     "policiesLink": "Policies",
     "formNameRequired": "Give the policy a name."
+  },
+  "vendors": {
+    "title": "Vendors",
+    "description": "The outside firms this organization hires, the jobs they hold, and the prices waiting for a decision.",
+    "listTitle": "Vendor list",
+    "empty": "No vendors yet. Add the first firm you work with.",
+    "add": "Add vendor",
+    "addDescription": "A firm, not a staff member: it receives work orders and quotes them.",
+    "fields": {
+      "name": "Firm name",
+      "contact": "Contact person",
+      "phone": "Phone",
+      "email": "Email"
+    },
+    "nameRequired": "Enter the firm's name.",
+    "portalHint": "A linked account lets the firm sign in and submit its own quotes.",
+    "active": "Active",
+    "inactive": "Retired",
+    "noContact": "No contact details",
+    "openOrders": "{{count}} open work orders",
+    "awaitingBadge": "{{count}} awaiting decision",
+    "portalLinked": "Portal: {{name}}",
+    "saved": "Vendor saved",
+    "retire": "Retire",
+    "reactivate": "Reactivate",
+    "retired": "Vendor retired — it keeps its history and takes no new work",
+    "reactivated": "Vendor reactivated",
+    "remove": "Remove",
+    "removed": "Vendor removed",
+    "queueTitle": "Quotes awaiting a decision",
+    "queueEmpty": "Nothing is waiting for approval.",
+    "approve": "Approve",
+    "reject": "Reject",
+    "approved": "Quote approved",
+    "rejected": "Quote rejected"
   },
   "roles": {
     "title": "Roles & permissions",

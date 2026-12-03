@@ -57,6 +57,14 @@ export type {
 export { WORK_ORDER_STATUSES, aggregateRequestStatus } from './work-order-aggregation.js';
 export type { WorkOrderStatus, WorkOrderStatusRow } from './work-order-aggregation.js';
 export {
+  QUOTE_STATUSES,
+  QUOTE_TRANSITIONS,
+  canTransitionQuote,
+  isApprovedQuote,
+  isSettledQuote,
+} from './quote-status.js';
+export type { QuoteStatus } from './quote-status.js';
+export {
   REALTIME_CLIENT_EVENTS,
   REALTIME_EVENTS,
   realtimeAudience,

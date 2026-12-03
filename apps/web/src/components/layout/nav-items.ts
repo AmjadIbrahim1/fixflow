@@ -6,6 +6,7 @@ import {
   Package,
   Settings,
   ShieldCheck,
+  Truck,
   Users,
   Wrench,
 } from 'lucide-react';
@@ -62,6 +63,15 @@ export const NAV_ITEMS: NavItem[] = [
     labelKey: 'nav.roles',
     icon: ShieldCheck,
     visibleTo: ['org_admin'],
+  },
+  {
+    // Vendors are an operations surface: the shipped `org_admin` and `manager`
+    // roles hold `vendor.manage` and `quote.approve` (P10-T4), and anyone else
+    // would meet a 403 from the first request.
+    to: '/app/vendors',
+    labelKey: 'nav.vendors',
+    icon: Truck,
+    visibleTo: ['org_admin', 'manager'],
   },
   {
     // The roster is behind `member.manage`, which the shipped roles grant only to

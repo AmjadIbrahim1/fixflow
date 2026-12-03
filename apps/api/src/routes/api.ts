@@ -25,6 +25,7 @@ import { createPropertiesRouter } from '../modules/properties/routes.js';
 import { createExportDownloadRouter, createReportsRouter } from '../modules/reports/routes.js';
 import { createRolesRouter } from '../modules/roles/routes.js';
 import { createSlaRouter } from '../modules/sla/routes.js';
+import { createVendorsRouter } from '../modules/vendors/routes.js';
 import { createWorkOrderRouter } from '../modules/work-orders/routes.js';
 import { createRealtimeRouter } from '../realtime/routes.js';
 
@@ -47,6 +48,7 @@ import type { CsvExportService } from '../modules/reports/export-csv.js';
 import type { PdfExportService } from '../modules/reports/export-pdf.js';
 import type { RoleService } from '../modules/roles/service.js';
 import type { SlaService } from '../modules/sla/service.js';
+import type { VendorService } from '../modules/vendors/service.js';
 import type { WorkOrderService } from '../modules/work-orders/service.js';
 import type { RealtimeTicketStore } from '../realtime/tickets.js';
 
@@ -93,6 +95,8 @@ export interface ApiDependencies {
   notifications?: NotificationService;
   /** The role editor: roles, their permission matrix, and duplication (P10-T1). */
   roles?: RoleService;
+  /** Vendors, their engagements, and their quotes (P10-T4). */
+  vendors?: VendorService;
   /** One-time socket tickets (P8-T4). Mounted as `POST /realtime/ticket`. */
   realtimeTickets?: RealtimeTicketStore;
   /** Required alongside the modules: their routes set and clear the session cookie. */
@@ -152,6 +156,7 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
     realtimeTickets,
     sessionCookie,
     roles,
+    vendors,
   } = dependencies;
 
   // Signed download links are opened by an `<img>`, which carries no session
@@ -304,6 +309,21 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
     router.use(
       '/organizations/:organizationId',
       createWorkOrderRouter(workOrders, { cookie: sessionCookie, members: memberships }),
+    );
+  }
+
+  /**
+   * Vendors, their engagements, and their quotes (P10-T4).
+   *
+   * Mounted on the same organization prefix and after the work-order router:
+   * `/vendors/**` is a prefix nothing else owns, and
+   * `/work-orders/:workOrderId/vendor*` are paths the work-order router declines,
+   * so Express falls through to this one.
+   */
+  if (vendors !== undefined && memberships !== undefined && sessionCookie !== undefined) {
+    router.use(
+      '/organizations/:organizationId',
+      createVendorsRouter(vendors, { cookie: sessionCookie, members: memberships }),
     );
   }
 

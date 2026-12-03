@@ -61,6 +61,8 @@ const KEY_PREFIXES = [
   // also the phase that retired the `placeholder.` group — no screen is a
   // placeholder any more.
   'settings.',
+  // P10-T4: the vendor list and the quote approval queue.
+  'vendors.',
 ];
 
 function lookup(locale: unknown, key: string): unknown {

@@ -18,6 +18,9 @@ import {
   unitMembers,
   units,
   users,
+  vendorQuotes,
+  vendors,
+  workOrderVendorAssignments,
   type Asset,
   type Building,
   type MaintenanceCategory,
@@ -37,6 +40,9 @@ import {
   type Unit,
   type UnitMember,
   type User,
+  type Vendor,
+  type VendorQuote,
+  type WorkOrderVendorAssignment,
 } from '../src/schema/index.js';
 
 import type { Database } from '../src/tenant.js';
@@ -267,6 +273,39 @@ export async function createWorkLog(
 ): Promise<WorkLog> {
   const [row] = await db.insert(workLogs).values(values).returning();
   if (!row) throw new Error('createWorkLog: insert returned no row');
+  return row;
+}
+
+export async function createVendor(
+  db: Database,
+  values: Pick<Vendor, 'tenantId'> & Partial<Vendor>,
+): Promise<Vendor> {
+  const n = nextSequence();
+  const [row] = await db
+    .insert(vendors)
+    .values({ name: `Vendor ${n}`, ...values })
+    .returning();
+  if (!row) throw new Error('createVendor: insert returned no row');
+  return row;
+}
+
+export async function createWorkOrderVendorAssignment(
+  db: Database,
+  values: Pick<WorkOrderVendorAssignment, 'tenantId' | 'workOrderId' | 'vendorId'> &
+    Partial<WorkOrderVendorAssignment>,
+): Promise<WorkOrderVendorAssignment> {
+  const [row] = await db.insert(workOrderVendorAssignments).values(values).returning();
+  if (!row) throw new Error('createWorkOrderVendorAssignment: insert returned no row');
+  return row;
+}
+
+export async function createVendorQuote(
+  db: Database,
+  values: Pick<VendorQuote, 'tenantId' | 'workOrderId' | 'vendorId' | 'amount'> &
+    Partial<VendorQuote>,
+): Promise<VendorQuote> {
+  const [row] = await db.insert(vendorQuotes).values(values).returning();
+  if (!row) throw new Error('createVendorQuote: insert returned no row');
   return row;
 }
 

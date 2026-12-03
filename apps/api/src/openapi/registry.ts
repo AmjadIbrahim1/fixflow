@@ -18,6 +18,7 @@ import { registerReportPaths } from './paths/reports.js';
 import { registerRequestPaths } from './paths/requests.js';
 import { registerRolePaths } from './paths/roles.js';
 import { registerSlaPaths } from './paths/sla.js';
+import { registerVendorPaths } from './paths/vendors.js';
 import { registerWorkOrderPaths } from './paths/work-orders.js';
 
 /**
@@ -161,6 +162,7 @@ registerRequestPaths();
 registerWorkOrderPaths();
 registerSlaPaths();
 registerRolePaths();
+registerVendorPaths();
 registerInvitationPaths();
 registerNotificationPaths();
 registerAttachmentPaths();

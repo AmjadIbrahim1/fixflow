@@ -155,6 +155,17 @@ const MANAGER_GRANTS: readonly PermissionGrant[] = [
   { permission: 'workorder.update_status', effect: 'allow' },
   { permission: 'workorder.log', effect: 'allow' },
   { permission: 'report.view', effect: 'allow' },
+  /**
+   * Vendors and their prices (P10-T4).
+   *
+   * A manager already dispatches work; handing a job to an outside firm is the
+   * same decision, and approving the price that comes back is the desk that owns
+   * the maintenance budget (edgeCases Q89 — "manager approves"). Deliberately not
+   * `role.manage` or `member.manage`: the operations manager runs the queue, not
+   * the authority model.
+   */
+  { permission: 'vendor.manage', effect: 'allow' },
+  { permission: 'quote.approve', effect: 'allow' },
 ];
 
 /**

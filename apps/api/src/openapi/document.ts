@@ -121,6 +121,11 @@ export function generateOpenApiDocument(baseUrl: string): OpenAPIObject {
           description:
             'Tenant roles and their allow/deny permission matrix. Deny wins; system roles are read-only.',
         },
+        {
+          name: 'Vendors',
+          description:
+            'External firms, the work orders they hold, and their quotes. A vendor sees its own jobs and never the resident behind one.',
+        },
       ],
     }),
   );

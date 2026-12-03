@@ -35,6 +35,7 @@ import { CsvExportService } from './modules/reports/export-csv.js';
 import { PdfExportService } from './modules/reports/export-pdf.js';
 import { RoleService } from './modules/roles/service.js';
 import { SlaService } from './modules/sla/service.js';
+import { VendorService } from './modules/vendors/service.js';
 import { WorkOrderService } from './modules/work-orders/service.js';
 import { noopRealtimeEmitter, type RealtimeEmitter } from './realtime/emitter.js';
 import { attachRealtime } from './realtime/socket-server.js';
@@ -327,6 +328,10 @@ function buildInfrastructure(
       // tenant transaction, and nothing is cached, so an edit lands on the
       // holder's next request rather than at the next expiry (edgeCases Q20).
       roles: new RoleService({ db }),
+      // Vendors and quotes (P10-T4). Stateless for the same reason; the vendor's
+      // own portal resolves its record from the caller's account inside each
+      // request, so a re-link takes effect on the next click.
+      vendors: new VendorService({ db }),
       // One statement, cached for a minute and invalidated by the writes above.
       reports: new DashboardService({ db, cache: dashboardCache }),
       // The CSV exports share the storage driver with uploads: one storage root,

@@ -13,6 +13,7 @@ export * from './assets.js';
 export * from './categories.js';
 export * from './requests.js';
 export * from './work-orders.js';
+export * from './vendors.js';
 export * from './sla.js';
 export * from './jobs.js';
 export * from './notifications.js';
