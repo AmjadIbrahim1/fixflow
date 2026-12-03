@@ -1,9 +1,12 @@
 import {
   assets,
   buildings,
+  invoiceLines,
+  invoices,
   maintenanceCategories,
   maintenanceRequests,
   memberRoles,
+  payments,
   workOrderAssignments,
   workOrderTasks,
   workLogs,
@@ -25,8 +28,11 @@ import {
   workOrderVendorAssignments,
   type Asset,
   type Building,
+  type Invoice,
+  type InvoiceLine,
   type MaintenanceCategory,
   type MaintenanceRequest,
+  type Payment,
   type WorkLog,
   type WorkOrder,
   type WorkOrderAssignment,
@@ -399,6 +405,44 @@ export async function createSlaInstance(
     })
     .returning();
   if (!row) throw new Error('createSlaInstance: insert returned no row');
+  return row;
+}
+
+export async function createInvoice(
+  db: Database,
+  values: Pick<Invoice, 'tenantId' | 'workOrderId'> & Partial<Invoice>,
+): Promise<Invoice> {
+  const n = nextSequence();
+  const [row] = await db
+    .insert(invoices)
+    .values({ invoiceNumber: `INV-${String(n).padStart(6, '0')}`, ...values })
+    .returning();
+  if (!row) throw new Error('createInvoice: insert returned no row');
+  return row;
+}
+
+export async function createInvoiceLine(
+  db: Database,
+  values: Pick<InvoiceLine, 'tenantId' | 'invoiceId' | 'amount'> & Partial<InvoiceLine>,
+): Promise<InvoiceLine> {
+  const n = nextSequence();
+  const [row] = await db
+    .insert(invoiceLines)
+    .values({ description: `Invoice line ${n}`, ...values })
+    .returning();
+  if (!row) throw new Error('createInvoiceLine: insert returned no row');
+  return row;
+}
+
+export async function createPayment(
+  db: Database,
+  values: Pick<Payment, 'tenantId' | 'invoiceId' | 'amount'> & Partial<Payment>,
+): Promise<Payment> {
+  const [row] = await db
+    .insert(payments)
+    .values({ method: 'cash', ...values })
+    .returning();
+  if (!row) throw new Error('createPayment: insert returned no row');
   return row;
 }
 

@@ -65,6 +65,19 @@ export {
 } from './quote-status.js';
 export type { QuoteStatus } from './quote-status.js';
 export {
+  INVOICE_STATUSES,
+  INVOICE_TRANSITIONS,
+  MAX_INVOICE_MINOR_UNITS,
+  assertInvoiceTransition,
+  canTransitionInvoice,
+  computeInvoiceTotals,
+  invoiceBalanceMinor,
+  invoiceStatusForPayments,
+  minorUnitsToMoney,
+  moneyToMinorUnits,
+} from './invoice-status.js';
+export type { InvoiceStatus, InvoiceTotals, InvoiceTransitionOptions } from './invoice-status.js';
+export {
   MAX_PREVENTIVE_INTERVAL_DAYS,
   MIN_PREVENTIVE_INTERVAL_DAYS,
   PREVENTIVE_DAY_MS,
