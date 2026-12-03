@@ -126,6 +126,11 @@ export function generateOpenApiDocument(baseUrl: string): OpenAPIObject {
           description:
             'External firms, the work orders they hold, and their quotes. A vendor sees its own jobs and never the resident behind one.',
         },
+        {
+          name: 'Preventive',
+          description:
+            'Recurring maintenance schedules. The API writes the plan; the worker turns a due plan into a request and work order.',
+        },
       ],
     }),
   );

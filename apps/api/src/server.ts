@@ -1,4 +1,4 @@
-import { createServer } from 'node:http';
+﻿import { createServer } from 'node:http';
 
 import { openDatabase, pingDatabase, type Database } from '@fixflow/db';
 import { createAdapter } from '@socket.io/redis-adapter';
@@ -29,6 +29,7 @@ import { createNotificationScheduler } from './modules/notifications/producer.js
 import { NotificationService } from './modules/notifications/service.js';
 import { OrganizationService } from './modules/organizations/service.js';
 import { OrganizationSettingsService } from './modules/organizations/settings.js';
+import { PreventiveService } from './modules/preventive/service.js';
 import { PropertyService } from './modules/properties/service.js';
 import { DashboardService } from './modules/reports/dashboard.js';
 import { CsvExportService } from './modules/reports/export-csv.js';
@@ -332,6 +333,9 @@ function buildInfrastructure(
       // own portal resolves its record from the caller's account inside each
       // request, so a re-link takes effect on the next click.
       vendors: new VendorService({ db }),
+      // Preventive schedules (P10-T5). It writes the plan; the worker's scan is
+      // what turns a due plan into a request, so nothing here waits for a browser.
+      preventive: new PreventiveService({ db }),
       // One statement, cached for a minute and invalidated by the writes above.
       reports: new DashboardService({ db, cache: dashboardCache }),
       // The CSV exports share the storage driver with uploads: one storage root,

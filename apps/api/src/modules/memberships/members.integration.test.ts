@@ -1,4 +1,4 @@
-import { organizationDirectory, organizationMembers } from '@fixflow/db';
+﻿import { organizationDirectory, organizationMembers } from '@fixflow/db';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -128,13 +128,13 @@ describe('organizations and memberships', () => {
         where r.tenant_id = $1 and r.system_key = 'org_admin'`,
       [created.organization.id],
     );
-    expect(Number(grantRows[0]?.n)).toBe(20);
+    expect(Number(grantRows[0]?.n)).toBe(21);
 
     const context = await members.context(admin.sessionId);
     expect(context.tenantId).toBe(created.organization.id);
     expect(context.permissions.has('member.manage')).toBe(true);
     expect(context.permissions.has('organization.manage')).toBe(true);
-    expect(context.permissions.size).toBe(20);
+    expect(context.permissions.size).toBe(21);
   });
 
   it('refuses a second organization while the user already belongs to one', async () => {

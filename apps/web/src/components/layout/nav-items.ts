@@ -1,5 +1,6 @@
 import {
   Building2,
+  CalendarClock,
   ClipboardList,
   Gauge,
   LayoutDashboard,
@@ -80,6 +81,14 @@ export const NAV_ITEMS: NavItem[] = [
     labelKey: 'nav.members',
     icon: Users,
     visibleTo: ['org_admin'],
+  },
+  {
+    // Preventive planning is an operations surface too: `preventive.manage` ships
+    // with `org_admin` and `manager` (P10-T5).
+    to: '/app/preventive',
+    labelKey: 'nav.preventive',
+    icon: CalendarClock,
+    visibleTo: ['org_admin', 'manager'],
   },
   { to: '/app/settings', labelKey: 'nav.settings', icon: Settings },
 ];

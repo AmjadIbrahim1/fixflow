@@ -17,7 +17,8 @@
     "sla": "مستويات الخدمة",
     "roles": "الأدوار والصلاحيات",
     "members": "الأعضاء",
-    "vendors": "المورّدون"
+    "vendors": "المورّدون",
+    "preventive": "الصيانة الوقائية"
   },
   "members": {
     "title": "الأعضاء",
@@ -557,6 +558,7 @@
       "related": "رُبط بطلب آخر",
       "attachment": "أُرفق دليل",
       "sla_escalated": "تم تصعيد مستوى الخدمة",
+      "preventive_generated": "مُولَّد من جدول صيانة وقائية",
       "work_order_created": "أُنشئ أمر العمل",
       "work_order_updated": "تم تعديل أمر العمل",
       "work_order_assigned": "تم إسناد فني",
@@ -663,6 +665,47 @@
     "approved": "تم اعتماد عرض السعر",
     "rejected": "تم رفض عرض السعر"
   },
+  "preventive": {
+    "title": "الصيانة الوقائية",
+    "description": "الأعمال المتكررة التي تخطط لها المؤسسة مقدمًا: ما يُصان، وأين، وكل كم.",
+    "listTitle": "الجداول",
+    "empty": "لا توجد جداول بعد. أضف أول صيانة متكررة.",
+    "add": "إضافة جدول",
+    "addDescription": "خطة وليست مهمة: العامل يحوّل الخطة المستحقة إلى طلب وأمر عمل.",
+    "fields": {
+      "title": "اسم الخدمة",
+      "description": "ما يُنفَّذ",
+      "property": "العقار",
+      "propertyPlaceholder": "اختر عقارًا",
+      "category": "التصنيف",
+      "categoryPlaceholder": "بدون تصنيف",
+      "mode": "نوع التكرار",
+      "interval": "كل (أيام)"
+    },
+    "errors": {
+      "titleRequired": "أدخل اسمًا للخدمة.",
+      "descriptionRequired": "اكتب ما يُنفَّذ.",
+      "propertyRequired": "اختر عقارًا.",
+      "intervalRange": "الفاصل الزمني بين يوم و365 يومًا."
+    },
+    "modeFixed": "فاصل ثابت",
+    "modeFromCompletion": "من تاريخ الإنجاز",
+    "active": "نشط",
+    "pausedBadge": "متوقف",
+    "everyDays": "كل {{count}} يوم",
+    "fromCompletion": "بعد {{count}} يوم من الإنجاز",
+    "nextRun": "الاستحقاق القادم {{date}}",
+    "waitingForCompletion": "بانتظار إنجاز المهمة المُولَّدة",
+    "neverRan": "لم يُنفَّذ بعد",
+    "lastRun": "الأخير: {{code}} · {{status}}",
+    "pause": "إيقاف",
+    "resume": "تفعيل",
+    "remove": "حذف",
+    "saved": "تم حفظ الجدول",
+    "paused": "تم إيقاف الجدول — لن يولّد أعمالًا",
+    "resumed": "تم تفعيل الجدول",
+    "removed": "تم حذف الجدول"
+  },
   "roles": {
     "title": "الأدوار والصلاحيات",
     "description": "مَن يفعل ماذا. المنع الصريح يتقدّم على أي سماح، والأدوار الستة المدمجة للقراءة فقط — انسخ أحدها لتعديله.",
@@ -717,6 +760,7 @@
       "sla": "اتفاقيات الخدمة",
       "vendor": "الموردون",
       "quote": "عروض الأسعار",
+      "preventive": "الصيانة الوقائية",
       "report": "التقارير",
       "invoice": "الفواتير"
     },
@@ -737,6 +781,7 @@
       "member": { "manage": "إدارة الأعضاء" },
       "role": { "manage": "إدارة الأدوار والصلاحيات" },
       "organization": { "manage": "تغيير اسم المؤسسة وحذفها" },
+      "preventive": { "manage": "تخطيط الصيانة الوقائية" },
       "property": { "manage": "إدارة العقارات والوحدات" },
       "asset": { "manage": "إدارة الأصول" },
       "category": { "manage": "إدارة التصنيفات" },
@@ -774,7 +819,8 @@
       "work_order_status_changed": "تحديث أمر عمل",
       "work_order_reminder": "أمر عمل ينتظر إجراءً منك",
       "request_resolution_reminder": "هل تم إصلاح الطلب؟",
-      "sla_breached": "تجاوز مستوى الخدمة"
+      "sla_breached": "تجاوز مستوى الخدمة",
+      "preventive_blocked": "صيانة وقائية متعطلة"
     },
     "channels": {
       "in_app": "داخل التطبيق",

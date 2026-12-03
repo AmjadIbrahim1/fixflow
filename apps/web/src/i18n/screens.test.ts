@@ -63,6 +63,8 @@ const KEY_PREFIXES = [
   'settings.',
   // P10-T4: the vendor list and the quote approval queue.
   'vendors.',
+  // P10-T5: preventive schedules — the plan, its cadence, and its cycles.
+  'preventive.',
 ];
 
 function lookup(locale: unknown, key: string): unknown {
@@ -161,12 +163,25 @@ describe('screen copy comes from the catalogue', () => {
     // rather than a raw slug in a user's timeline.
     const apiModules = join(process.cwd(), '..', 'api', 'src', 'modules');
     const scans = join(process.cwd(), '..', '..', 'packages', 'db', 'src', 'sla-scan.ts');
+    // The preventive generator writes its own event from `packages/db` (P10-T5), so
+    // it is scanned by name: a new generator that forgot its copy would otherwise
+    // print a slug in the timeline exactly like the SLA scan once did.
+    const preventiveWrites = join(
+      process.cwd(),
+      '..',
+      '..',
+      'packages',
+      'db',
+      'src',
+      'preventive.ts',
+    );
 
     const sources = [
       ...readdirSync(apiModules, { recursive: true, encoding: 'utf8' })
         .filter((name) => name.endsWith('.ts') && !name.includes('.test.'))
         .map((name) => readFileSync(join(apiModules, name), 'utf8')),
       readFileSync(scans, 'utf8'),
+      readFileSync(preventiveWrites, 'utf8'),
     ].join('\n');
 
     const types = new Set<string>();

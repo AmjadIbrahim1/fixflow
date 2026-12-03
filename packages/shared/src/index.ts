@@ -65,6 +65,19 @@ export {
 } from './quote-status.js';
 export type { QuoteStatus } from './quote-status.js';
 export {
+  MAX_PREVENTIVE_INTERVAL_DAYS,
+  MIN_PREVENTIVE_INTERVAL_DAYS,
+  PREVENTIVE_DAY_MS,
+  PREVENTIVE_MODES,
+  isPreventiveMode,
+  isScheduleDue,
+  missedCycles,
+  nextSlotAfter,
+  preventiveIntervalMs,
+  resumeFromCompletion,
+} from './preventive.js';
+export type { PreventiveMode } from './preventive.js';
+export {
   REALTIME_CLIENT_EVENTS,
   REALTIME_EVENTS,
   realtimeAudience,

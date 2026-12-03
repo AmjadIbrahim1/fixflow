@@ -1,6 +1,7 @@
 import {
   AlarmClock,
   BellRing,
+  CalendarClock,
   CheckCircle2,
   ClipboardCheck,
   MessageSquare,
@@ -36,6 +37,7 @@ const ICONS: Record<NotificationType, LucideIcon> = {
   work_order_reminder: AlarmClock,
   request_resolution_reminder: ClipboardCheck,
   sla_breached: BellRing,
+  preventive_blocked: CalendarClock,
 };
 
 /**

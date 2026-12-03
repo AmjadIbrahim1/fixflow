@@ -40,6 +40,12 @@ export const PERMISSIONS = [
   'sla.manage',
   'vendor.manage',
   'quote.approve',
+  /**
+   * Preventive maintenance: create, reschedule, pause and delete recurring
+   * schedules (P10-T5). Separate from `request.assign` because planning next
+   * quarter's maintenance is a different job from dispatching today's.
+   */
+  'preventive.manage',
   'report.view',
   'invoice.manage',
 ] as const;
@@ -166,6 +172,12 @@ const MANAGER_GRANTS: readonly PermissionGrant[] = [
    */
   { permission: 'vendor.manage', effect: 'allow' },
   { permission: 'quote.approve', effect: 'allow' },
+  /**
+   * Preventive planning (P10-T5). The operations manager is the person who knows
+   * which riser needs servicing every quarter, so the schedule editor ships with
+   * the same role that already owns dispatching.
+   */
+  { permission: 'preventive.manage', effect: 'allow' },
 ];
 
 /**

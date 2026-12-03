@@ -63,5 +63,15 @@ export default defineConfig({
     include: ['src/**/*.test.{ts,tsx}', 'test/**/*.test.{ts,tsx}'],
     css: false,
     restoreMocks: true,
+    /**
+     * Ten seconds, not the five-second default.
+     *
+     * These are component tests driven by `userEvent`, which types character by
+     * character with a real event each time. The suite now spins up 34 files in
+     * parallel on a laptop, and a dialog that takes 2.5 s alone can take 6 s while
+     * thirty other files are rendering — a flaky timeout says nothing about the
+     * product and everything about the machine.
+     */
+    testTimeout: 10_000,
   },
 });

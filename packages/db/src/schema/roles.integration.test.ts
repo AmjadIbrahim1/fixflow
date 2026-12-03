@@ -41,13 +41,14 @@ describe('role-based access control', () => {
     it('is seeded by migration with every implemented capability', async () => {
       const rows = await tdb.db.select({ key: permissions.key }).from(permissions);
 
-      // Twenty since P10-T3 added `organization.manage`. The exact number is the
+      // Twenty-one since P10-T5 added `preventive.manage`. The exact number is the
       // point: a capability added to the code without a catalogue row fails a
       // foreign key when a role grants it, and a row added without code is a
       // permission nobody can exercise.
-      expect(rows).toHaveLength(20);
+      expect(rows).toHaveLength(21);
       expect(rows.map((row) => row.key)).toContain('quote.approve');
       expect(rows.map((row) => row.key)).toContain('organization.manage');
+      expect(rows.map((row) => row.key)).toContain('preventive.manage');
     });
 
     it('rejects a key that is not `domain.action`', async () => {

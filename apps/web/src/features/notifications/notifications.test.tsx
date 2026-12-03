@@ -558,8 +558,9 @@ describe('notification preferences', () => {
 
     // Every event type × two channels: the endpoint takes decisions as a set, so a
     // screen that sent one row would silently re-enable everything else. The count
-    // follows `NOTIFICATION_TYPES`, which gained the two P8-T6 reminder types.
-    expect(saved).toHaveLength(16);
+    // follows `NOTIFICATION_TYPES` — nine types since P10-T5 added
+    // `preventive_blocked`.
+    expect(saved).toHaveLength(18);
     expect(saved).toEqual(
       expect.arrayContaining([
         { type: 'request_status_changed', channel: 'email', enabled: false },

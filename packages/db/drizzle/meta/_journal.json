@@ -239,6 +239,20 @@
       "when": 1796305900000,
       "tag": "0033_vendor_permissions",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796315817163,
+      "tag": "0034_workable_saracen",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796315900000,
+      "tag": "0035_preventive_isolation",
+      "breakpoints": true
     }
   ]
 }

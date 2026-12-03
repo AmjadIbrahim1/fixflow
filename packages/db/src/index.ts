@@ -42,6 +42,15 @@ export {
   tenantStorageKeys,
 } from './cleanup.js';
 export {
+  isPastSlot,
+  nextRunForNewSchedule,
+  runPreventiveScan,
+  scanTenantPreventive,
+  type PreventiveScanOptions,
+  type PreventiveScanReport,
+  type TenantPreventiveOutcome,
+} from './preventive.js';
+export {
   memberRecipient,
   membersWithPermission,
   workOrderAssigneeMemberIds,

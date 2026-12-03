@@ -21,6 +21,7 @@ import {
 import { createNotificationRouter } from '../modules/notifications/routes.js';
 import { createOrganizationsRouter } from '../modules/organizations/routes.js';
 import { createOrganizationSettingsRouter } from '../modules/organizations/settings-routes.js';
+import { createPreventiveRouter } from '../modules/preventive/routes.js';
 import { createPropertiesRouter } from '../modules/properties/routes.js';
 import { createExportDownloadRouter, createReportsRouter } from '../modules/reports/routes.js';
 import { createRolesRouter } from '../modules/roles/routes.js';
@@ -42,6 +43,7 @@ import type { MembershipService } from '../modules/memberships/service.js';
 import type { NotificationService } from '../modules/notifications/service.js';
 import type { OrganizationService } from '../modules/organizations/service.js';
 import type { OrganizationSettingsService } from '../modules/organizations/settings.js';
+import type { PreventiveService } from '../modules/preventive/service.js';
 import type { PropertyService } from '../modules/properties/service.js';
 import type { DashboardService } from '../modules/reports/dashboard.js';
 import type { CsvExportService } from '../modules/reports/export-csv.js';
@@ -97,6 +99,8 @@ export interface ApiDependencies {
   roles?: RoleService;
   /** Vendors, their engagements, and their quotes (P10-T4). */
   vendors?: VendorService;
+  /** Preventive maintenance schedules (P10-T5). */
+  preventive?: PreventiveService;
   /** One-time socket tickets (P8-T4). Mounted as `POST /realtime/ticket`. */
   realtimeTickets?: RealtimeTicketStore;
   /** Required alongside the modules: their routes set and clear the session cookie. */
@@ -157,6 +161,7 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
     sessionCookie,
     roles,
     vendors,
+    preventive,
   } = dependencies;
 
   // Signed download links are opened by an `<img>`, which carries no session
@@ -324,6 +329,20 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
     router.use(
       '/organizations/:organizationId',
       createVendorsRouter(vendors, { cookie: sessionCookie, members: memberships }),
+    );
+  }
+
+  /**
+   * Preventive maintenance schedules (P10-T5).
+   *
+   * `/preventive-schedules` is a prefix nothing else owns. Generation is not here:
+   * it is the worker's periodic scan, so a schedule keeps firing whether or not
+   * anybody has the screen open.
+   */
+  if (preventive !== undefined && memberships !== undefined && sessionCookie !== undefined) {
+    router.use(
+      '/organizations/:organizationId',
+      createPreventiveRouter(preventive, { cookie: sessionCookie, members: memberships }),
     );
   }
 

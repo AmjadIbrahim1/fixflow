@@ -343,8 +343,8 @@ describe('notifications', () => {
     expect(response.status).toBe(200);
     // Every event type × two channels, all on: the table stores decisions, not a
     // full matrix, so the API is where the default becomes visible. The count is
-    // derived from `NOTIFICATION_TYPES` (eight since the P8-T6 reminders).
-    expect(response.body.data).toHaveLength(16);
+    // derived from `NOTIFICATION_TYPES` (nine since P10-T5's `preventive_blocked`).
+    expect(response.body.data).toHaveLength(18);
     expect(response.body.data.every((row: { enabled: boolean }) => row.enabled)).toBe(true);
   });
 

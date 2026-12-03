@@ -34,6 +34,12 @@ export const NOTIFICATION_TYPES = [
    */
   'request_resolution_reminder',
   'sla_breached',
+  /**
+   * A preventive schedule came due while its previous job was still open
+   * (edge Q87). Sent to the dispatchers, once per cycle, instead of creating a
+   * second work order or silently skipping the schedule.
+   */
+  'preventive_blocked',
 ] as const;
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];

@@ -11,6 +11,7 @@ import {
   readWorkOrderExportBatch,
   resolvedExportFilters,
   runSlaScan,
+  runPreventiveScan,
   tenantStorageKeys,
   withTenant,
 } from '@fixflow/db';
@@ -32,6 +33,7 @@ import { BullMqDeadLetterSink } from './dead-letter.js';
 import { createLogger } from './logger.js';
 import { createMailDriver } from './mail/index.js';
 import { startPeriodicLoop } from './periodic-loop.js';
+import { runPreventiveSweep } from './preventive-sweep.js';
 import { createCleanupProcessor } from './processors/cleanup.js';
 import { createEmailProcessor } from './processors/email.js';
 import { createExportProcessor, createExportStorage } from './processors/exports.js';
@@ -576,6 +578,19 @@ async function main(): Promise<void> {
       });
 
       const tenantIds = await listActiveTenantIds(ownerDatabase.db);
+
+      /**
+       * Preventive maintenance (P10-T5).
+       *
+       * After the reminders and before the cleanup fan-out: the scan generates
+       * requests, and a request that exists for one more tick is a work order a
+       * dispatcher sees one sweep later. It speaks only when it did something.
+       */
+      await runPreventiveSweep({
+        scan: () => runPreventiveScan({ db: appDatabase.db, ownerDb: ownerDatabase.db, now }),
+        log,
+      });
+
       for (const tenantId of tenantIds) {
         await cleanupQueue.add(
           'prune',

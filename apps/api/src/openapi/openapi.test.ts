@@ -333,6 +333,26 @@ describe('OpenAPI document', () => {
     }
   });
 
+  const preventiveOperations: [string, 'get' | 'post' | 'patch' | 'delete'][] = [
+    ['/api/v1/organizations/{organizationId}/preventive-schedules', 'get'],
+    ['/api/v1/organizations/{organizationId}/preventive-schedules', 'post'],
+    ['/api/v1/organizations/{organizationId}/preventive-schedules/{scheduleId}', 'get'],
+    ['/api/v1/organizations/{organizationId}/preventive-schedules/{scheduleId}', 'patch'],
+    ['/api/v1/organizations/{organizationId}/preventive-schedules/{scheduleId}', 'delete'],
+  ];
+
+  it('documents every preventive route under the Preventive tag', () => {
+    for (const [path, method] of preventiveOperations) {
+      const operation = document.paths?.[path]?.[method];
+      expect(
+        operation,
+        `${method.toUpperCase()} ${path} is missing from the document`,
+      ).toBeDefined();
+      expect(operation?.tags).toContain('Preventive');
+      expect(operation?.security, `${method} ${path}`).toEqual([{ sessionCookie: [] }]);
+    }
+  });
+
   const realtimeOperations: [string, 'post'][] = [['/api/v1/realtime/ticket', 'post']];
 
   const reportOperations: [string, 'get'][] = [
@@ -461,6 +481,7 @@ describe('OpenAPI document', () => {
       ...publicInvitationOperations.map(([path]) => path),
       ...notificationOperations.map(([path]) => path),
       ...vendorOperations.map(([path]) => path),
+      ...preventiveOperations.map(([path]) => path),
       ...realtimeOperations.map(([path]) => path),
       ...reportOperations.map(([path]) => path),
       ...exportOperations.map(([path]) => path),

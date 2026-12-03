@@ -18,6 +18,8 @@ import {
   unitMembers,
   units,
   users,
+  preventiveRuns,
+  preventiveSchedules,
   vendorQuotes,
   vendors,
   workOrderVendorAssignments,
@@ -43,6 +45,8 @@ import {
   type Vendor,
   type VendorQuote,
   type WorkOrderVendorAssignment,
+  type PreventiveRun,
+  type PreventiveSchedule,
 } from '../src/schema/index.js';
 
 import type { Database } from '../src/tenant.js';
@@ -306,6 +310,41 @@ export async function createVendorQuote(
 ): Promise<VendorQuote> {
   const [row] = await db.insert(vendorQuotes).values(values).returning();
   if (!row) throw new Error('createVendorQuote: insert returned no row');
+  return row;
+}
+
+export async function createPreventiveSchedule(
+  db: Database,
+  values: Pick<
+    PreventiveSchedule,
+    'tenantId' | 'propertyId' | 'createdByMemberId' | 'intervalDays'
+  > &
+    Partial<PreventiveSchedule>,
+): Promise<PreventiveSchedule> {
+  const n = nextSequence();
+  const [row] = await db
+    .insert(preventiveSchedules)
+    .values({
+      title: `Quarterly service ${n}`,
+      description: 'Service the riser and check the valves.',
+      nextRunAt: new Date(),
+      ...values,
+    })
+    .returning();
+  if (!row) throw new Error('createPreventiveSchedule: insert returned no row');
+  return row;
+}
+
+export async function createPreventiveRun(
+  db: Database,
+  values: Pick<PreventiveRun, 'tenantId' | 'scheduleId' | 'requestId' | 'workOrderId'> &
+    Partial<PreventiveRun>,
+): Promise<PreventiveRun> {
+  const [row] = await db
+    .insert(preventiveRuns)
+    .values({ cycleDueAt: new Date(), ...values })
+    .returning();
+  if (!row) throw new Error('createPreventiveRun: insert returned no row');
   return row;
 }
 

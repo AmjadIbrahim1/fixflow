@@ -79,9 +79,9 @@ describe('SYSTEM_ROLES', () => {
         })),
       );
 
-    // The administrator holds the whole catalogue — twenty capabilities since
-    // P10-T3 added `organization.manage`, which is what the settings screen needs.
-    expect(permissionsOf('org_admin').size).toBe(20);
+    // The administrator holds the whole catalogue — twenty-one capabilities since
+    // P10-T5 added `preventive.manage`.
+    expect(permissionsOf('org_admin').size).toBe(21);
 
     // A resident can report an issue, follow their own, and withdraw it — the
     // minimum for the product to work without visiting the role editor first.
@@ -97,6 +97,7 @@ describe('SYSTEM_ROLES', () => {
     // manager dispatches, a technician executes; either can start from a fresh
     // tenant without an admin editing the role editor first (P6-T3).
     expect([...permissionsOf('manager')].sort()).toEqual([
+      'preventive.manage',
       'quote.approve',
       'report.view',
       'request.assign',

@@ -41,6 +41,7 @@ const OrganizationSettingsPage = lazy(
 const RolesPage = lazy(() => import('@/features/settings/roles/roles-page'));
 const MembersPage = lazy(() => import('@/features/settings/members/members-page'));
 const VendorsPage = lazy(() => import('@/features/vendors/vendors-page'));
+const PreventivePage = lazy(() => import('@/features/preventive/preventive-page'));
 const NotificationsPage = lazy(() => import('@/features/notifications/notifications-page'));
 const NotificationPreferencesPage = lazy(
   () => import('@/features/notifications/notification-preferences-page'),
@@ -133,6 +134,7 @@ export const routes: RouteObject[] = [
       { path: 'units/:unitId', element: withSuspense(<UnitDetailPage />) },
       { path: 'assets', element: withSuspense(<AssetsPage />) },
       { path: 'vendors', element: withSuspense(<VendorsPage />) },
+      { path: 'preventive', element: withSuspense(<PreventivePage />) },
       { path: 'sla', element: withSuspense(<SlaOverduePage />) },
       { path: 'sla/policies', element: withSuspense(<SlaPoliciesPage />) },
       // The bell's panel shows the last few rows; this is the full inbox. Both
