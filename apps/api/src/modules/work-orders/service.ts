@@ -17,6 +17,7 @@ import {
   AppError,
   aggregateRequestStatus,
   evaluatePermissions,
+  readOrganizationSettings,
   type PermissionGrant,
   type PermissionKey,
   type RoleGrants,
@@ -67,9 +68,6 @@ const FROZEN_REQUEST_STATUSES: ReadonlySet<string> = new Set([
   'rejected',
   'cancelled',
 ]);
-
-/** How many open orders one technician takes before the cap refuses more (edge Q52). */
-const DEFAULT_MAX_OPEN_WORK_ORDERS = 10;
 
 /**
  * The work-order lifecycle, as the four edges the product uses.
@@ -1136,19 +1134,22 @@ async function requireAssignableMember(tx: Transaction, tenantId: string, member
   return row;
 }
 
-/** The tenant's cap, read from `organizations.settings` with a documented default. */
+/**
+ * The tenant's cap, read from `organizations.settings`.
+ *
+ * Read through `readOrganizationSettings` rather than by reaching into the jsonb
+ * here: the defaults, the key names, and the range check are the settings
+ * screen's contract (P10-T3), and a second reader that believed `0` meant
+ * "unlimited" would refill a technician's queue the moment somebody saved the
+ * form.
+ */
 async function maxOpenWorkOrders(tx: Transaction, tenantId: string): Promise<number> {
   const [row] = await tx
     .select({ settings: organizations.settings })
     .from(organizations)
     .where(eq(organizations.id, tenantId));
 
-  const raw = (row?.settings as { maxOpenWorkOrdersPerTechnician?: unknown } | undefined)
-    ?.maxOpenWorkOrdersPerTechnician;
-
-  return typeof raw === 'number' && Number.isInteger(raw) && raw > 0
-    ? raw
-    : DEFAULT_MAX_OPEN_WORK_ORDERS;
+  return readOrganizationSettings(row?.settings).maxOpenWorkOrdersPerTechnician;
 }
 
 /** Live open orders assigned to this member, excluding the order being assigned. */
@@ -1189,9 +1190,7 @@ async function autoAssignEnabled(tx: Transaction, tenantId: string): Promise<boo
     .from(organizations)
     .where(eq(organizations.id, tenantId));
 
-  const raw = (row?.settings as { autoAssignWorkOrders?: unknown } | undefined)
-    ?.autoAssignWorkOrders;
-  return raw === true;
+  return readOrganizationSettings(row?.settings).autoAssignWorkOrders;
 }
 
 /**

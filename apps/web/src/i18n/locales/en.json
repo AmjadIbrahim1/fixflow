@@ -69,6 +69,52 @@
     "revoke": "Revoke",
     "revoked": "Invitation withdrawn"
   },
+  "settings": {
+    "title": "Settings",
+    "description": "The organization itself, who works in it, and what each of them may do.",
+    "summary": "{{name}} · {{slug}} · {{timezone}}",
+    "sections": {
+      "organization": "Organization details",
+      "organizationBody": "Name, handle, time zone, join policy, workload — and deleting the organization.",
+      "roles": "Roles & permissions",
+      "rolesBody": "Who holds what: an allow/deny matrix for every role.",
+      "members": "Members",
+      "membersBody": "Join requests, invitations, suspensions, and role assignment.",
+      "notifications": "Notifications",
+      "notificationsBody": "Which events reach your inbox, and which of them also arrive by email."
+    },
+    "organizationTitle": "Organization details",
+    "organizationDescription": "What identifies this workspace: its name, handle, time, and policies.",
+    "identityTitle": "Identity",
+    "identityBody": "The name residents search for, the handle their links carry, and the clock every deadline is measured against.",
+    "name": "Organization name",
+    "slug": "Handle (slug)",
+    "slugHint": "Lowercase letters, digits and hyphens. Changing it keeps the previous handle working as a permanent redirect.",
+    "timezone": "Time zone",
+    "timezoneHint": "SLA deadlines and report boundaries are computed in it. Use an IANA zone such as Africa/Cairo.",
+    "defaultLocale": "Default language",
+    "defaultLocaleHint": "The language a new member starts in. Everyone can change it for themselves.",
+    "operationsTitle": "Operations",
+    "operationsBody": "How much work one technician carries, who staffs it, and who may join.",
+    "maxOpenWorkOrders": "Open work orders per technician",
+    "maxOpenWorkOrdersHint": "From 1 to 50. Automatic assignment never exceeds it.",
+    "capInvalid": "Enter a whole number between 1 and 50.",
+    "autoAssign": "Assign automatically",
+    "autoAssignHint": "When a work order is created, choose the eligible technician with the lightest load.",
+    "joinApproval": "Join requests need approval",
+    "joinApprovalHint": "When off, a person who asks to join becomes an active resident immediately.",
+    "saved": "Settings saved",
+    "dangerTitle": "Delete the organization",
+    "dangerBody": "Every member loses access at once and is signed out; the content is deleted for good after thirty days.",
+    "deleteAction": "Delete organization",
+    "deleteTitle": "Delete this organization?",
+    "deleteHint": "There is no undo in the app. Everyone is signed out now, and you have 30 days before the data and files are purged.",
+    "deleted": "Organization deleted. Every member has been signed out.",
+    "errors": {
+      "slugTaken": "That handle is taken, or belonged to another organization and is kept for its old links. Choose another.",
+      "timezone": "That time zone is not recognised. Use a name such as Africa/Cairo."
+    }
+  },
   "dashboard": {
     "description": "The operations picture right now: open work, broken service levels, and who is carrying it.",
     "openRequests": "Open the queue",
@@ -144,13 +190,6 @@
     "title": "Page not found",
     "body": "This link is incorrect, or the page has moved. Check the address or return to the home page.",
     "backHome": "Back to home"
-  },
-  "placeholder": {
-    "deliveredIn": "Delivered in phase {{phase}}.",
-    "settings": {
-      "description": "Organization details, members, roles, and SLA policies.",
-      "body": "Membership approvals, a role editor with explicit deny, and SLA policy versions."
-    }
   },
   "theme": {
     "label": "Theme",
@@ -265,6 +304,7 @@
       "singleMembership": "You already belong to an organization.",
       "lastAdmin": "The last organization admin cannot be removed.",
       "forbidden": "You do not have permission for this action.",
+      "organizationDeleted": "This organization has been deleted. Its content will be purged when the grace window closes.",
       "rateLimited": "Too many attempts. Wait a moment and try again."
     },
     "invitation": {
@@ -634,6 +674,7 @@
       "workorder": "Work orders",
       "member": "Members",
       "role": "Roles",
+      "organization": "Organization",
       "property": "Properties & units",
       "asset": "Assets",
       "category": "Categories",
@@ -659,6 +700,7 @@
       },
       "member": { "manage": "Manage members" },
       "role": { "manage": "Manage roles and permissions" },
+      "organization": { "manage": "Rename and delete the organization" },
       "property": { "manage": "Manage properties and units" },
       "asset": { "manage": "Manage assets" },
       "category": { "manage": "Manage categories" },

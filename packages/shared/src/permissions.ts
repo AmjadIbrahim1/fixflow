@@ -26,6 +26,14 @@ export const PERMISSIONS = [
   'workorder.log',
   'member.manage',
   'role.manage',
+  /**
+   * Rename, re-slug, re-timezone, re-policy and delete the organization itself
+   * (P10-T3). Separate from `member.manage` and `role.manage` because it is the
+   * only permission that can make the workspace stop existing, and because a
+   * tenant may well want an office manager who runs people without being able to
+   * change the company's public handle.
+   */
+  'organization.manage',
   'property.manage',
   'asset.manage',
   'category.manage',

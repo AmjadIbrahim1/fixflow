@@ -3,13 +3,15 @@ import { loadEnvFile } from 'node:process';
 import {
   findReminderTargets,
   listActiveTenantIds,
+  listExpiredOrganizationIds,
   memberRecipient,
   openDatabase,
-  purgeExpiredOrganizations,
+  purgeOrganizations,
   readRequestExportBatch,
   readWorkOrderExportBatch,
   resolvedExportFilters,
   runSlaScan,
+  tenantStorageKeys,
   withTenant,
 } from '@fixflow/db';
 import {
@@ -41,6 +43,7 @@ import { runReminderSweep } from './reminder-sweep.js';
 import { createErrorReporter } from './reporter.js';
 import { createWorkerRuntime } from './runtime.js';
 import { startScanLoop } from './scan-loop.js';
+import { runTenantPurge } from './tenant-purge.js';
 
 import type { DrainResult } from './shutdown.js';
 import type { MailDriver } from '@fixflow/shared';
@@ -340,6 +343,22 @@ async function main(): Promise<void> {
   });
 
   /**
+   * One storage driver for the process (P9-T3, P10-T3).
+   *
+   * Stored exports need it to write the file, and the tenant purge needs it to
+   * delete a departing organization's attachments. One instance means one storage
+   * root and one signing secret: a second `new LocalStorageDriver(...)` with a
+   * different `STORAGE_LOCAL_DIR` would write exports the API cannot serve.
+   */
+  const storage = new LocalStorageDriver({
+    // Anchored to the workspace root: `./uploads` must mean the same directory
+    // to the API, which serves the link, and to the worker, which writes it.
+    root: resolveStorageRoot(env.STORAGE_LOCAL_DIR, import.meta.url),
+    secret: env.SESSION_SECRET,
+    baseUrl: env.API_PUBLIC_URL,
+  });
+
+  /**
    * Stored exports (P9-T3).
    *
    * The reader is the **API's** query (`readRequestExportBatch`), so a queued
@@ -348,15 +367,7 @@ async function main(): Promise<void> {
    * API resolved visibility before enqueuing, and a payload never carries a
    * permission decision.
    */
-  const exportStorage = createExportStorage(
-    new LocalStorageDriver({
-      // Anchored to the workspace root: `./uploads` must mean the same directory
-      // to the API, which serves the link, and to the worker, which writes it.
-      root: resolveStorageRoot(env.STORAGE_LOCAL_DIR, import.meta.url),
-      secret: env.SESSION_SECRET,
-      baseUrl: env.API_PUBLIC_URL,
-    }),
-  );
+  const exportStorage = createExportStorage(storage);
 
   processors.push(
     createExportProcessor({
@@ -573,13 +584,25 @@ async function main(): Promise<void> {
         );
       }
 
-      const purged = await purgeExpiredOrganizations(ownerDatabase.db, now);
-      if (purged.length > 0) {
-        log('purged organizations past their grace window', {
-          count: purged.length,
-          ids: purged,
-        });
-      }
+      /**
+       * Organization grace (P10-T3). The one purge that has to see every tenant,
+       * run from the owner connection.
+       *
+       * Objects go first: the rows are the only index of where a tenant's stored
+       * files live, so a tenant whose storage could not be emptied is postponed a
+       * sweep rather than purged — see `tenant-purge.ts`.
+       */
+      await runTenantPurge({
+        now: () => now,
+        log,
+        store: {
+          listExpired: (at) => listExpiredOrganizationIds(ownerDatabase.db, at),
+          storageKeys: (tenantId) =>
+            withTenant(appDatabase.db, tenantId, (tx) => tenantStorageKeys(tx, tenantId)),
+          deleteObject: (key) => storage.delete(key),
+          purge: (ids) => purgeOrganizations(ownerDatabase.db, ids),
+        },
+      });
     },
     onError: (error) => {
       log('sweep failed', { error: String(error) });

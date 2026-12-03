@@ -20,6 +20,7 @@ import {
 } from '../modules/memberships/routes.js';
 import { createNotificationRouter } from '../modules/notifications/routes.js';
 import { createOrganizationsRouter } from '../modules/organizations/routes.js';
+import { createOrganizationSettingsRouter } from '../modules/organizations/settings-routes.js';
 import { createPropertiesRouter } from '../modules/properties/routes.js';
 import { createExportDownloadRouter, createReportsRouter } from '../modules/reports/routes.js';
 import { createRolesRouter } from '../modules/roles/routes.js';
@@ -39,6 +40,7 @@ import type { MaintenanceService } from '../modules/maintenance/service.js';
 import type { MembershipService } from '../modules/memberships/service.js';
 import type { NotificationService } from '../modules/notifications/service.js';
 import type { OrganizationService } from '../modules/organizations/service.js';
+import type { OrganizationSettingsService } from '../modules/organizations/settings.js';
 import type { PropertyService } from '../modules/properties/service.js';
 import type { DashboardService } from '../modules/reports/dashboard.js';
 import type { CsvExportService } from '../modules/reports/export-csv.js';
@@ -63,6 +65,13 @@ import type { RealtimeTicketStore } from '../realtime/tickets.js';
 export interface ApiDependencies {
   auth?: AuthService;
   organizations?: OrganizationService;
+  /**
+   * The organization's own settings and its deletion (P10-T3). Mounted on the
+   * same `/organizations` prefix as `organizations`: this router owns the tenancy
+   * paths (`/:organizationId/settings`, `/resolve/:slug`), the other owns the
+   * collection (`/search`, `POST /`).
+   */
+  organizationSettings?: OrganizationSettingsService;
   memberships?: MembershipService;
   /** Invitations: the admin surface and the public accept path (P10-T2). */
   invitations?: InvitationService;
@@ -124,6 +133,7 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
   const {
     auth,
     organizations,
+    organizationSettings,
     memberships,
     invitations,
     properties,
@@ -163,6 +173,24 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
       ? createOrganizationsRouter(organizations, { cookie: sessionCookie })
       : unconfiguredModule('organizations'),
   );
+
+  /**
+   * The tenant's own settings, and the public slug resolver (P10-T3).
+   *
+   * Mounted after the collection router above. Both use `/organizations`, and
+   * Express tries them in order: `/search` and `POST /` are answered first, then
+   * this one sees `/:organizationId/settings`, `DELETE /:organizationId`, and
+   * `/resolve/:slug`.
+   */
+  if (organizationSettings !== undefined && memberships !== undefined && sessionCookie) {
+    router.use(
+      '/organizations',
+      createOrganizationSettingsRouter(organizationSettings, {
+        cookie: sessionCookie,
+        members: memberships,
+      }),
+    );
+  }
 
   router.use(
     '/organizations/:organizationId/members',

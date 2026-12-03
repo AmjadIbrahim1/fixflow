@@ -49,6 +49,22 @@ export const ERROR_CODES = {
   MEMBERSHIP_REJECTED: 403,
   SINGLE_MEMBERSHIP: 409,
   LAST_ADMIN: 409,
+  /**
+   * The tenant was deleted and is inside its grace window (edgeCases Q17).
+   *
+   * `410`, not `404`: the organization existed, the caller is a member of it,
+   * and the honest answer is "this workspace is closed and will be purged on
+   * <date>" rather than a bare not-found that reads like a typo in the URL.
+   */
+  ORGANIZATION_DELETED: 410,
+  /**
+   * The requested slug is taken — by a live tenant, or by the recorded history
+   * of one that renamed itself (edgeCases Q16).
+   *
+   * A distinct code from `CONFLICT` because the answer is one field: the screen
+   * highlights the slug input and offers no other advice.
+   */
+  SLUG_TAKEN: 409,
 
   // workflow
   ILLEGAL_TRANSITION: 409,

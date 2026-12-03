@@ -117,6 +117,16 @@ export {
 export type { SlaClock, SlaPolicyTiming, SlaState, SlaStateInput } from './sla.js';
 export type { Locale } from './locale.js';
 export { PERMISSIONS, SYSTEM_ROLES, can, evaluatePermissions } from './permissions.js';
+export {
+  DEFAULT_MAX_OPEN_WORK_ORDERS,
+  DEFAULT_ORGANIZATION_SETTINGS,
+  MAX_OPEN_WORK_ORDERS_LIMIT,
+  isTimeZone,
+  isValidWorkOrderCap,
+  mergeOrganizationSettings,
+  readOrganizationSettings,
+} from './organization-settings.js';
+export type { OrganizationSettings } from './organization-settings.js';
 export type {
   PermissionEffect,
   PermissionGrant,

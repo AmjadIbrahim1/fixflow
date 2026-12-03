@@ -128,12 +128,13 @@ describe('organizations and memberships', () => {
         where r.tenant_id = $1 and r.system_key = 'org_admin'`,
       [created.organization.id],
     );
-    expect(Number(grantRows[0]?.n)).toBe(19);
+    expect(Number(grantRows[0]?.n)).toBe(20);
 
     const context = await members.context(admin.sessionId);
     expect(context.tenantId).toBe(created.organization.id);
     expect(context.permissions.has('member.manage')).toBe(true);
-    expect(context.permissions.size).toBe(19);
+    expect(context.permissions.has('organization.manage')).toBe(true);
+    expect(context.permissions.size).toBe(20);
   });
 
   it('refuses a second organization while the user already belongs to one', async () => {
@@ -150,9 +151,12 @@ describe('organizations and memberships', () => {
     const second = await newUser('second@example.test');
     await newOrganization(first.sessionId);
 
+    // `SLUG_TAKEN` rather than a bare `CONFLICT` since P10-T3: the answer names the
+    // field the operator has to change, and it is the same code a retired handle
+    // produces.
     await expect(
       newOrganization(second.sessionId, 'Another', 'al-nile-tower'),
-    ).rejects.toMatchObject({ code: 'CONFLICT' });
+    ).rejects.toMatchObject({ code: 'SLUG_TAKEN' });
   });
 
   it('finds an organization by part of its name, case-insensitively', async () => {

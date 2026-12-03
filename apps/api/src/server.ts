@@ -28,6 +28,7 @@ import { createQueuedEmailQueue } from './modules/notifications/email/queued-ema
 import { createNotificationScheduler } from './modules/notifications/producer.js';
 import { NotificationService } from './modules/notifications/service.js';
 import { OrganizationService } from './modules/organizations/service.js';
+import { OrganizationSettingsService } from './modules/organizations/settings.js';
 import { PropertyService } from './modules/properties/service.js';
 import { DashboardService } from './modules/reports/dashboard.js';
 import { CsvExportService } from './modules/reports/export-csv.js';
@@ -287,6 +288,13 @@ function buildInfrastructure(
     dependencies: {
       sessionCookie,
       organizations: new OrganizationService({ db, sessions }),
+      /**
+       * The tenant's own settings (P10-T3). It shares the session store with the
+       * roster so deleting an organization and suspending a member sign people out
+       * the same way, and the realtime emitter so a live socket does not outlast
+       * the workspace it was opened against.
+       */
+      organizationSettings: new OrganizationSettingsService({ db, sessions, realtime }),
       memberships,
       // Invitations reuse the membership service for authority: the roster and
       // the invitation list answer to the same `member.manage`, so they load the

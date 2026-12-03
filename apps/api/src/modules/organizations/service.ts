@@ -5,6 +5,7 @@ import {
   organizations,
   rolePermissions,
   roles,
+  slugHistory,
   withTenant,
   withUser,
   type Database,
@@ -129,6 +130,30 @@ export class OrganizationService {
     const name = input.name.trim();
     const slug = input.slug.trim();
 
+    /**
+     * A slug another tenant used to have is not available (P10-T3).
+     *
+     * The unique index on `organizations.slug` only protects live handles; a
+     * former one lives in `slug_history` and must stay reserved, or a link a
+     * resident saved before the rename would resolve to a different organization
+     * than the one they saved it for (edgeCases Q16). Reading the history needs no
+     * tenant context: the table is deliberately public.
+     */
+    const reserved = await this.db
+      .select({ slug: slugHistory.slug })
+      .from(slugHistory)
+      .where(eq(slugHistory.slug, slug))
+      .limit(1);
+
+    if (reserved.length > 0) {
+      throw new AppError('SLUG_TAKEN', 409, 'هذا المعرّف (slug) مستخدم بالفعل. اختر معرّفًا آخر.', [
+        {
+          path: 'slug',
+          message: 'this slug was used by another organization and is kept for its old links',
+        },
+      ]);
+    }
+
     try {
       const created = await withTenant(this.db, organizationId, async (tx) => {
         const [organization] = await tx
@@ -225,7 +250,7 @@ export class OrganizationService {
       // URL. The database decides that, not a pre-flight SELECT that two
       // simultaneous requests would both pass.
       if (isUniqueViolation(error)) {
-        throw new AppError('CONFLICT', 409, 'هذا المعرّف (slug) مستخدم بالفعل. اختر معرّفًا آخر.');
+        throw new AppError('SLUG_TAKEN', 409, 'هذا المعرّف (slug) مستخدم بالفعل. اختر معرّفًا آخر.');
       }
       throw error;
     }

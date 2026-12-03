@@ -1,6 +1,7 @@
 /** Shared API contracts. Zod schemas land here as each module is built. */
 export * from './auth.js';
 export * from './organizations.js';
+export * from './organization-settings.js';
 export * from './memberships.js';
 export * from './invitations.js';
 export * from './roles.js';

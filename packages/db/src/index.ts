@@ -34,9 +34,12 @@ export {
 } from './reminders.js';
 export {
   listActiveTenantIds,
+  listExpiredOrganizationIds,
   purgeDeletedAttachments,
   purgeExpiredOrganizations,
+  purgeOrganizations,
   purgePendingAttachments,
+  tenantStorageKeys,
 } from './cleanup.js';
 export {
   memberRecipient,

@@ -34,7 +34,8 @@ import { RoleService } from './service.js';
  *     the member can *do*, not what the matrix renders.
  */
 const APP_ORIGIN = 'https://app.fixflow.test';
-const ALL_PERMISSIONS = 19;
+/** The catalogue size: nineteen capabilities, twenty since P10-T3's `organization.manage`. */
+const ALL_PERMISSIONS = 20;
 
 describe('roles', () => {
   let tdb: TestDatabase;

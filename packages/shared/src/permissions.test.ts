@@ -79,8 +79,9 @@ describe('SYSTEM_ROLES', () => {
         })),
       );
 
-    // The administrator holds the whole catalogue.
-    expect(permissionsOf('org_admin').size).toBe(19);
+    // The administrator holds the whole catalogue — twenty capabilities since
+    // P10-T3 added `organization.manage`, which is what the settings screen needs.
+    expect(permissionsOf('org_admin').size).toBe(20);
 
     // A resident can report an issue, follow their own, and withdraw it — the
     // minimum for the product to work without visiting the role editor first.

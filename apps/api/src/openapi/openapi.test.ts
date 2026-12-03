@@ -31,6 +31,9 @@ describe('OpenAPI document', () => {
   const organizationPaths = [
     '/api/v1/organizations/search',
     '/api/v1/organizations',
+    '/api/v1/organizations/resolve/{slug}',
+    '/api/v1/organizations/{organizationId}/settings',
+    '/api/v1/organizations/{organizationId}',
     '/api/v1/memberships/me',
     '/api/v1/memberships/join',
     '/api/v1/organizations/{organizationId}/members',

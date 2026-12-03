@@ -14,6 +14,7 @@ import {
 import {
   AppError,
   evaluatePermissions,
+  readOrganizationSettings,
   type Locale,
   type PermissionEffect,
   type PermissionGrant,
@@ -146,15 +147,23 @@ export class MembershipService {
         .where(eq(organizationMembers.userId, session.userId)),
     );
 
+    // A deleted organization keeps its membership rows until the purge job runs,
+    // but it is no longer a workspace: the shell must not open into a tenant that
+    // answers `410` to everything. Filtering here, by the public directory row
+    // that deletion removes in the same transaction, is what keeps `me()` honest
+    // without a tenant-scoped read (P10-T3).
+    const liveTenantIds = await this.liveTenantIds(rows.map((row) => row.tenantId));
+    const candidates = rows.filter((row) => liveTenantIds.has(row.tenantId));
+
     // An active membership wins over a pending one: a user who left a tenant and
     // asked to join another has both rows, and the shell must open the workspace
     // they actually belong to. A suspended row is reported last so the UI can say
     // "your request was not approved" instead of "you belong to nothing" — those
     // are different situations with different next steps.
     const chosen =
-      rows.find((row) => row.status === 'active') ??
-      rows.find((row) => row.status === 'pending') ??
-      rows.find((row) => row.status === 'suspended');
+      candidates.find((row) => row.status === 'active') ??
+      candidates.find((row) => row.status === 'pending') ??
+      candidates.find((row) => row.status === 'suspended');
     if (!chosen) return { data: null };
 
     const [organization] = await this.db
@@ -357,6 +366,22 @@ export class MembershipService {
       this.db,
       input.organizationId,
       async (tx) => {
+        /**
+         * The tenant's join policy (P10-T3). Read inside the tenant transaction
+         * because `organizations` is RLS-protected, and read *before* the upsert so
+         * the row is written in the state the policy asks for rather than flipped
+         * afterwards — a second write would leave a window in which the person is
+         * pending for no reason.
+         */
+        const [organization] = await tx
+          .select({ settings: organizations.settings })
+          .from(organizations)
+          .where(eq(organizations.id, input.organizationId))
+          .limit(1);
+        const approvalRequired = readOrganizationSettings(
+          organization?.settings,
+        ).joinApprovalRequired;
+
         // Upsert, not insert: a previously rejected or removed person is
         // `suspended`, and the (tenant, user) unique constraint means a second row
         // is not an option. Asking again is a state transition, not a new record.
@@ -365,17 +390,60 @@ export class MembershipService {
           .values({
             tenantId: input.organizationId,
             userId: session.userId,
-            status: 'pending',
+            status: approvalRequired ? 'pending' : 'active',
+            joinedAt: approvalRequired ? null : now,
             createdAt: now,
             updatedAt: now,
           })
           .onConflictDoUpdate({
             target: [organizationMembers.tenantId, organizationMembers.userId],
-            set: { status: 'pending', joinedAt: null, updatedAt: now },
+            set: {
+              status: approvalRequired ? 'pending' : 'active',
+              joinedAt: approvalRequired ? null : now,
+              updatedAt: now,
+            },
           })
           .returning({ id: organizationMembers.id });
 
         if (!membership) throw new Error('join: upsert returned no membership');
+
+        /**
+         * Open enrolment still needs a role. Without one the person is an active
+         * member who can do nothing at all — signed in, in the tenant, refused by
+         * every route — which is a worse first day than waiting for approval. The
+         * `resident` role is the narrowest of the six: report, read your own,
+         * cancel your own.
+         */
+        if (!approvalRequired) {
+          const [resident] = await tx
+            .select({ id: roles.id })
+            .from(roles)
+            .where(
+              and(
+                eq(roles.tenantId, input.organizationId),
+                eq(roles.systemKey, 'resident'),
+                eq(roles.isDisabled, false),
+              ),
+            )
+            .limit(1);
+
+          if (resident !== undefined) {
+            await tx
+              .insert(memberRoles)
+              .values({
+                tenantId: input.organizationId,
+                memberId: membership.id,
+                roleId: resident.id,
+              })
+              .onConflictDoNothing();
+          }
+
+          // Nobody has a decision to make, so nobody is told about one.
+          return {
+            membershipId: membership.id,
+            managerEmails: [] as Array<{ email: string; locale: string }>,
+          };
+        }
 
         // Everyone who can actually decide. Reading the grant table is the only
         // honest way to answer that: a member holding a custom role with
@@ -896,6 +964,31 @@ export class MembershipService {
       // A stranger learns nothing: no code distinguishes "wrong tenant" from
       // "not a member", which is the rule the resource checks follow too (Q23).
       if (!member) throw new AppError('NOT_FOUND', 404, 'العضوية غير موجودة.');
+
+      /**
+       * A deleted tenant is closed, not missing (P10-T3).
+       *
+       * Checked after membership so a stranger still gets the 404 that reveals
+       * nothing, but before the status checks: a pending member of a deleted
+       * organization should hear that the workspace is gone, not that their request
+       * is still under review. This single check is why deletion ends access to
+       * every tenant route at once rather than route by route.
+       */
+      const [organization] = await tx
+        .select({ deletedAt: organizations.deletedAt })
+        .from(organizations)
+        .where(eq(organizations.id, tenantId))
+        .limit(1);
+
+      if (organization === undefined) throw new AppError('NOT_FOUND', 404, 'العضوية غير موجودة.');
+      if (organization.deletedAt !== null) {
+        throw new AppError(
+          'ORGANIZATION_DELETED',
+          410,
+          'هذه المؤسسة محذوفة ولا يمكن الوصول إليها. سيُحذف محتواها نهائيًا بعد انتهاء مهلة السماح.',
+        );
+      }
+
       if (member.status === 'pending') {
         throw new AppError('MEMBERSHIP_PENDING', 403, 'طلب انضمامك ما زال قيد المراجعة.');
       }
@@ -968,14 +1061,42 @@ export class MembershipService {
         .where(eq(organizationMembers.userId, userId)),
     );
 
-    const active = rows.find((row) => row.status === 'active');
+    // A deleted tenant is not somewhere a session can act (P10-T3). The directory
+    // row is the public marker that deletion removes, and it is readable without a
+    // tenant context — which is the whole point here: there is no tenant to filter
+    // by yet.
+    const liveTenantIds = await this.liveTenantIds(rows.map((row) => row.tenantId));
+
+    const active = rows.find((row) => row.status === 'active' && liveTenantIds.has(row.tenantId));
     if (active) return active.tenantId;
 
-    if (rows.some((row) => row.status === 'pending')) {
+    if (rows.some((row) => row.status === 'pending' && liveTenantIds.has(row.tenantId))) {
       throw new AppError('MEMBERSHIP_PENDING', 403, 'طلب انضمامك ما زال قيد المراجعة.');
     }
 
     throw new AppError('NOT_FOUND', 404, 'لست عضوًا في أي مؤسسة بعد.');
+  }
+
+  /**
+   * Which of these tenants still exist, by their public directory rows.
+   *
+   * The lookup a tenant resolver and `me()` both need, and it goes through the
+   * directory rather than `organizations` for a reason that is structural: a
+   * membership is discovered *before* a tenant context exists, so a
+   * RLS-protected read would return nothing — including the row that says which
+   * tenant to read. Deletion removes the directory row in its own transaction, so
+   * the marker cannot be stale in the direction that matters (a live tenant with no
+   * entry is impossible; a dead one with an entry is one commit away).
+   */
+  private async liveTenantIds(tenantIds: readonly string[]): Promise<Set<string>> {
+    if (tenantIds.length === 0) return new Set();
+
+    const rows = await this.db
+      .select({ id: organizationDirectory.organizationId })
+      .from(organizationDirectory)
+      .where(inArray(organizationDirectory.organizationId, [...new Set(tenantIds)]));
+
+    return new Set(rows.map((row) => row.id));
   }
 
   /** One membership of this tenant, or a 404 that reveals nothing else. */

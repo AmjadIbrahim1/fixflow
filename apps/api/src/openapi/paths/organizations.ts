@@ -3,6 +3,7 @@ import {
   approveMemberRequestSchema,
   createOrganizationRequestSchema,
   createOrganizationResponseSchema,
+  deleteOrganizationResponseSchema,
   joinRequestSchema,
   memberListResponseSchema,
   memberSummarySchema,
@@ -11,10 +12,14 @@ import {
   myMembershipSchema,
   organizationSearchQuerySchema,
   organizationSearchResponseSchema,
+  organizationSettingsResponseSchema,
   organizationSummarySchema,
+  resolveOrganizationSlugResponseSchema,
   roleSummarySchema,
+  slugSchema,
   switchTenantRequestSchema,
   switchTenantResponseSchema,
+  updateOrganizationSettingsRequestSchema,
 } from '@fixflow/contracts';
 import { z } from 'zod';
 
@@ -56,6 +61,19 @@ const MemberListResponse = memberListResponseSchema.openapi('MemberListResponse'
 const OrganizationParams = z
   .object({ organizationId: z.string().uuid() })
   .openapi('OrganizationParams');
+const OrganizationSettingsResponse = organizationSettingsResponseSchema.openapi(
+  'OrganizationSettingsResponse',
+);
+const UpdateOrganizationSettingsRequest = updateOrganizationSettingsRequestSchema.openapi(
+  'UpdateOrganizationSettingsRequest',
+);
+const DeleteOrganizationResponse = deleteOrganizationResponseSchema.openapi(
+  'DeleteOrganizationResponse',
+);
+const ResolveOrganizationSlugResponse = resolveOrganizationSlugResponseSchema.openapi(
+  'ResolveOrganizationSlugResponse',
+);
+const SlugParams = z.object({ slug: slugSchema }).openapi('SlugParams');
 
 export function registerOrganizationPaths(): void {
   const errorResponse = (description: string) => ({
@@ -63,6 +81,94 @@ export function registerOrganizationPaths(): void {
     content: { 'application/json': { schema: ErrorEnvelope } },
   });
   const ValidationError = errorResponse('The request did not satisfy the contract.');
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/organizations/resolve/{slug}',
+    tags: ['Organizations'],
+    summary: 'Resolve a slug to its organization',
+    description:
+      'Unauthenticated, and the redirect behind a rename: a slug the tenant no longer uses still answers with the organization that owns it **today**, with `redirected: true` (edgeCases Q16). A slug that is live answers `redirected: false`, so a client can tell the two apart without comparing strings. A handle that belonged to a deleted organization answers 404: the directory entry is removed when the tenant ends.',
+    request: { params: SlugParams },
+    responses: {
+      200: {
+        description: 'The organization that owns this slug now.',
+        content: { 'application/json': { schema: ResolveOrganizationSlugResponse } },
+      },
+      400: ValidationError,
+      404: errorResponse('`NOT_FOUND`: no organization has ever used this slug.'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/organizations/{organizationId}/settings',
+    tags: ['Organizations'],
+    summary: 'Read the organization settings',
+    description:
+      'Requires `organization.manage`, which the shipped roles grant only to `org_admin` (P10-T3). Returns the tenant identity and its typed preferences flattened: name, slug, timezone, default locale, the join-approval toggle, the auto-assignment toggle, and the per-technician work-order cap. `organizations.settings` is jsonb and read leniently, so a malformed stored key arrives as its documented default rather than as an error.',
+    security: [{ sessionCookie: [] }],
+    request: { params: OrganizationParams },
+    responses: {
+      200: {
+        description: 'The organization’s identity and preferences.',
+        content: { 'application/json': { schema: OrganizationSettingsResponse } },
+      },
+      400: ValidationError,
+      401: errorResponse('`SESSION_EXPIRED`: sign in again.'),
+      403: errorResponse('`FORBIDDEN`, `MEMBERSHIP_PENDING`, or `MEMBERSHIP_REJECTED`.'),
+      404: errorResponse('`NOT_FOUND`: the caller does not belong to this organization.'),
+      410: errorResponse('`ORGANIZATION_DELETED`: the workspace is closed and awaiting purge.'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'patch',
+    path: '/api/v1/organizations/{organizationId}/settings',
+    tags: ['Organizations'],
+    summary: 'Update the organization settings',
+    description:
+      'Requires `organization.manage`. Every field is optional, and only the fields present are changed. **Renaming the slug reserves the previous handle** in `slug_history` and moves the public directory entry in the same transaction, so old links keep resolving (edgeCases Q16). A slug that is live, or that another tenant used to have, answers `409 SLUG_TAKEN`. The timezone must be a zone the runtime can format in, because every SLA deadline is computed from it.',
+    security: [{ sessionCookie: [] }],
+    request: {
+      params: OrganizationParams,
+      body: { content: { 'application/json': { schema: UpdateOrganizationSettingsRequest } } },
+    },
+    responses: {
+      200: {
+        description: 'The settings after the change.',
+        content: { 'application/json': { schema: OrganizationSettingsResponse } },
+      },
+      400: ValidationError,
+      401: errorResponse('`SESSION_EXPIRED`: sign in again.'),
+      403: errorResponse('`FORBIDDEN`, `MEMBERSHIP_PENDING`, or `MEMBERSHIP_REJECTED`.'),
+      404: errorResponse('`NOT_FOUND`: the caller does not belong to this organization.'),
+      409: errorResponse('`SLUG_TAKEN`: another organization holds, or held, this handle.'),
+      410: errorResponse('`ORGANIZATION_DELETED`: the workspace is closed and awaiting purge.'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'delete',
+    path: '/api/v1/organizations/{organizationId}',
+    tags: ['Organizations'],
+    summary: 'Delete the organization',
+    description:
+      'Requires `organization.manage`. Two phases (edgeCases Q17): access ends **immediately** — the directory entry is removed, so the tenant cannot be found or joined, and every member’s sessions and sockets are destroyed — while the data survives a thirty-day grace window before the worker pumps it, and the objects it stored, out of the database. Answers `410 ORGANIZATION_DELETED` on a second call.',
+    security: [{ sessionCookie: [] }],
+    request: { params: OrganizationParams },
+    responses: {
+      200: {
+        description: 'Access has ended; the purge is scheduled.',
+        content: { 'application/json': { schema: DeleteOrganizationResponse } },
+      },
+      400: ValidationError,
+      401: errorResponse('`SESSION_EXPIRED`: sign in again.'),
+      403: errorResponse('`FORBIDDEN`, `MEMBERSHIP_PENDING`, or `MEMBERSHIP_REJECTED`.'),
+      404: errorResponse('`NOT_FOUND`: the caller does not belong to this organization.'),
+      410: errorResponse('`ORGANIZATION_DELETED`: it was already deleted.'),
+    },
+  });
 
   registry.registerPath({
     method: 'get',
@@ -87,7 +193,7 @@ export function registerOrganizationPaths(): void {
     tags: ['Organizations'],
     summary: 'Create an organization',
     description:
-      'Creates the tenant, its six system roles, its public directory entry, and an **active** membership for the caller holding `org_admin` with all eighteen permissions — in one transaction. Refused with 409 when the caller already has a pending or active membership (rule R1) or when the slug is taken. The session cookie is re-issued with the same id, now pointing at the new tenant.',
+      'Creates the tenant, its six system roles, its public directory entry, and an **active** membership for the caller holding `org_admin` with the whole permission catalogue — in one transaction. Refused with 409 when the caller already has a pending or active membership (rule R1), when the slug is live, or when another organization used to hold that slug: a former handle stays reserved so its old links keep resolving (edgeCases Q16). The session cookie is re-issued with the same id, now pointing at the new tenant.',
     security: [{ sessionCookie: [] }],
     request: {
       body: { content: { 'application/json': { schema: CreateOrganizationRequest } } },
@@ -127,7 +233,7 @@ export function registerOrganizationPaths(): void {
     tags: ['Memberships'],
     summary: 'Ask to join an organization',
     description:
-      'Creates one **pending** membership for the caller and emails every active member who holds `member.manage`. Answers 409 when the caller already has a pending or active membership (rule R1). Nothing in the tenant becomes readable until a manager approves the request.',
+      'Creates one membership for the caller and, when the tenant requires approval, emails every active member who holds `member.manage`. Answers 409 when the caller already has a pending or active membership (rule R1). **An organization that has turned approval off gets an active `resident` membership immediately** (P10-T3): open enrolment still needs a role, or the person arrives able to do nothing. Nothing in the tenant becomes readable until the membership is active.',
     security: [{ sessionCookie: [] }],
     request: { body: { content: { 'application/json': { schema: JoinRequest } } } },
     responses: {
@@ -271,6 +377,11 @@ export function registerOrganizationPaths(): void {
     ['MemberSummary', MemberSummary],
     ['MemberListResponse', MemberListResponse],
     ['OrganizationParams', OrganizationParams],
+    ['OrganizationSettingsResponse', OrganizationSettingsResponse],
+    ['UpdateOrganizationSettingsRequest', UpdateOrganizationSettingsRequest],
+    ['DeleteOrganizationResponse', DeleteOrganizationResponse],
+    ['ResolveOrganizationSlugResponse', ResolveOrganizationSlugResponse],
+    ['SlugParams', SlugParams],
     ['SwitchTenantRequest', SwitchTenantRequest],
     ['SwitchTenantResponse', SwitchTenantResponse],
   ] as const;

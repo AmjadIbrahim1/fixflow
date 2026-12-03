@@ -2,8 +2,7 @@ import { and, eq, isNotNull, lt, sql } from 'drizzle-orm';
 
 import { organizations } from './schema/organizations.js';
 import { requestAttachments } from './schema/requests.js';
-
-import type { Database, Transaction } from './tenant.js';
+import { withTenant, type Database, type Transaction } from './tenant.js';
 
 /**
  * Retention sweeps (P8-T6).
@@ -87,6 +86,58 @@ export async function listActiveTenantIds(ownerDb: Database): Promise<string[]> 
 }
 
 /**
+ * The tenants whose grace window has closed, read **before** the purge runs.
+ *
+ * `purgeExpiredOrganizations` deletes the rows, and once they are gone there is
+ * no way to name their objects any more. The worker therefore asks this first,
+ * empties the storage namespaces, and only then calls the delete — in that
+ * order, because a file whose row is already gone is a file nobody can find
+ * again (P10-T3).
+ *
+ * **Discovery needs a role that can see every tenant**, and this one does not
+ * provide it by itself: `organizations` is `FORCE ROW LEVEL SECURITY`, so a
+ * context-free read returns nothing for any role the policy applies to —
+ * including the table owner. The local container runs as a superuser, which is
+ * exactly how this can look correct in development and return an empty list on a
+ * managed Postgres. P13-T4 owns the fix: a discovery role with `BYPASSRLS`. The
+ * *delete* does not need it — `purgeOrganizations` sets the tenant per row.
+ */
+export async function listExpiredOrganizationIds(ownerDb: Database, now: Date): Promise<string[]> {
+  const rows = await ownerDb
+    .select({ id: organizations.id })
+    .from(organizations)
+    .where(
+      and(
+        isNotNull(organizations.deletedGraceUntil),
+        sql`${organizations.deletedGraceUntil} <= ${now}`,
+      ),
+    );
+
+  return rows.map((row) => row.id);
+}
+
+/**
+ * Every object key one tenant owns, for the purge to delete.
+ *
+ * Runs inside `withTenant`: the keys live in a tenant-owned table, and a
+ * tenant-free read would return nothing at all. Both attached and soft-deleted
+ * rows are listed — the tenant is leaving, so the retention rule that keeps a
+ * deleted attachment for a month no longer applies to anybody.
+ *
+ * Stored exports are deliberately absent: they are written to
+ * `exports/<tenantId>/…` with no row to enumerate them, so the driver's own
+ * lifecycle rule owns those bytes. Guessing keys is not a purge.
+ */
+export async function tenantStorageKeys(tx: Transaction, tenantId: string): Promise<string[]> {
+  const rows = await tx
+    .select({ storageKey: requestAttachments.storageKey })
+    .from(requestAttachments)
+    .where(eq(requestAttachments.tenantId, tenantId));
+
+  return rows.map((row) => row.storageKey);
+}
+
+/**
  * Deletes organizations whose grace window has closed.
  *
  * Runs on the owner connection because it is the one query that has to see every
@@ -96,15 +147,45 @@ export async function listActiveTenantIds(ownerDb: Database): Promise<string[]> 
  * be reconciled against a support ticket.
  */
 export async function purgeExpiredOrganizations(ownerDb: Database, now: Date): Promise<string[]> {
-  const removed = await ownerDb
-    .delete(organizations)
-    .where(
-      and(
-        isNotNull(organizations.deletedGraceUntil),
-        sql`${organizations.deletedGraceUntil} <= ${now}`,
-      ),
-    )
-    .returning({ id: organizations.id });
+  return purgeOrganizations(ownerDb, await listExpiredOrganizationIds(ownerDb, now));
+}
 
-  return removed.map((row) => row.id);
+/**
+ * Deletes the named organizations, and everything that cascades from them.
+ *
+ * Takes ids rather than a cutoff because the worker decides *which* expired
+ * tenants are safe to remove: one whose stored objects could not be deleted is
+ * postponed a sweep, and a `<= now` predicate here would remove it anyway —
+ * leaving files nobody can ever name again (P10-T3).
+ *
+ * **One transaction per tenant, inside its own context.** A context-free
+ * `delete from organizations` is filtered by `FORCE ROW LEVEL SECURITY` unless the
+ * connection is a superuser or holds `BYPASSRLS`, and the deployment's owner role
+ * is neither (the local container happens to be both, which is exactly how this
+ * passes a test and fails on Neon). Setting the tenant makes the policy
+ * `id = current_tenant` true for the row being removed, so the purge works for
+ * every role the product documents.
+ *
+ * Every tenant table cascades from `organizations.id`, so this one delete is the
+ * whole data purge.
+ */
+export async function purgeOrganizations(
+  ownerDb: Database,
+  ids: readonly string[],
+): Promise<string[]> {
+  const removed: string[] = [];
+
+  for (const tenantId of ids) {
+    const deleted = await withTenant(ownerDb, tenantId, async (tx) => {
+      const rows = await tx
+        .delete(organizations)
+        .where(eq(organizations.id, tenantId))
+        .returning({ id: organizations.id });
+      return rows.length > 0;
+    });
+
+    if (deleted) removed.push(tenantId);
+  }
+
+  return removed;
 }

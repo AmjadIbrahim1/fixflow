@@ -1,14 +1,4 @@
-import { useTranslation } from 'react-i18next';
-
 import type { ReactNode } from 'react';
-
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/primitives';
 
 export interface PageProps {
   title: string;
@@ -40,38 +30,5 @@ export function Page({ title, description, actions, children }: PageProps) {
 
       {children}
     </div>
-  );
-}
-
-export interface PlaceholderProps {
-  title: string;
-  body: string;
-  /** Plan phase that delivers this screen, e.g. `P9`. */
-  phase: string;
-}
-
-/**
- * Describes a screen that is not implemented yet.
- *
- * Explicitly labelled rather than filled with sample data: fake rows in a
- * portfolio build are indistinguishable from broken ones, and a reviewer cannot
- * tell which parts actually work. The note names the phase so progress is
- * legible instead of hidden.
- */
-export function Placeholder({ title, body, phase }: PlaceholderProps) {
-  const { t } = useTranslation();
-
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
-        <CardDescription>{body}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <p className="rounded-md bg-[var(--color-surface-raised)] px-3 py-2 text-xs text-[var(--color-ink-subtle)]">
-          {t('placeholder.deliveredIn', { phase })}
-        </p>
-      </CardContent>
-    </Card>
   );
 }

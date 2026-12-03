@@ -30,6 +30,7 @@ const CODE_KEYS: Record<string, string> = {
   MEMBERSHIP_REJECTED: 'auth.errors.membershipRejected',
   SINGLE_MEMBERSHIP: 'auth.errors.singleMembership',
   LAST_ADMIN: 'auth.errors.lastAdmin',
+  ORGANIZATION_DELETED: 'auth.errors.organizationDeleted',
   FORBIDDEN: 'auth.errors.forbidden',
   RATE_LIMITED: 'auth.errors.rateLimited',
   NETWORK_ERROR: 'auth.errors.network',
@@ -51,6 +52,10 @@ const CODE_KEYS: Record<string, string> = {
   PERMISSION_NOT_HELD: 'roles.errors.permissionNotHeld',
   SYSTEM_ROLE: 'roles.errors.systemRole',
   ROLE_NAME_TAKEN: 'roles.errors.nameTaken',
+
+  // P10-T3: the settings screen. A taken handle is the one failure an operator
+  // can fix in place, so it gets its own sentence instead of a generic conflict.
+  SLUG_TAKEN: 'settings.errors.slugTaken',
 };
 
 export function errorMessageKey(error: unknown): string {

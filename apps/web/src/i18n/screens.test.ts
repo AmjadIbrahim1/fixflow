@@ -28,7 +28,6 @@ const KEY_PREFIXES = [
   'actions.',
   'state.',
   'notFound.',
-  'placeholder.',
   'landing.',
   'auth.',
   'theme.',
@@ -58,6 +57,10 @@ const KEY_PREFIXES = [
   // P10-T2: the roster, the invitation list, and the accept-invitation page's
   // form copy (the page's own labels live under `auth.invitation`).
   'members.',
+  // P10-T3: the settings hub and the organization's own settings screen. It is
+  // also the phase that retired the `placeholder.` group — no screen is a
+  // placeholder any more.
+  'settings.',
 ];
 
 function lookup(locale: unknown, key: string): unknown {
@@ -91,24 +94,6 @@ function hasKey(locale: unknown, key: string): boolean {
 }
 
 describe('screen copy comes from the catalogue', () => {
-  it('defines the placeholder copy for every placeholder screen', () => {
-    // Only the screens that still are placeholders. The others are real screens
-    // now, and their placeholder copy was removed along with the placeholder.
-    // P9-T2 made the dashboard real, so `settings` (P10) is the last one.
-    for (const screen of ['settings']) {
-      for (const field of ['description', 'body']) {
-        const key = `placeholder.${screen}.${field}`;
-        expect(lookup(ar, key), `ar:${key}`).toEqual(expect.any(String));
-        expect(lookup(en, key), `en:${key}`).toEqual(expect.any(String));
-      }
-    }
-  });
-
-  it('provides an interpolation slot for the delivery phase', () => {
-    expect(ar.placeholder.deliveredIn).toContain('{{phase}}');
-    expect(en.placeholder.deliveredIn).toContain('{{phase}}');
-  });
-
   it('has copy for the not-found screen in both languages', () => {
     for (const key of ['title', 'body', 'backHome']) {
       expect(lookup(ar, `notFound.${key}`)).toEqual(expect.any(String));
