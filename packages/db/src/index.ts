@@ -8,6 +8,7 @@ export * from './schema/index.js';
 export {
   pingDatabase,
   TenantContextMissingError,
+  withInvitationToken,
   withTenant,
   withUser,
   withoutTenant,

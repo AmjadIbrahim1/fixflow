@@ -22,6 +22,7 @@ const ForgotPasswordPage = lazy(() => import('@/features/auth/forgot-password-pa
 const ResetPasswordPage = lazy(() => import('@/features/auth/reset-password-page'));
 const PendingPage = lazy(() => import('@/features/auth/pending-page'));
 const JoinPage = lazy(() => import('@/features/auth/join-page'));
+const AcceptInvitationPage = lazy(() => import('@/features/auth/accept-invitation-page'));
 const DashboardPage = lazy(() => import('@/features/dashboard/dashboard-page'));
 const RequestsPage = lazy(() => import('@/features/requests/requests-page'));
 const RequestDetailPage = lazy(() => import('@/features/requests/request-detail-page'));
@@ -35,6 +36,7 @@ const SlaOverduePage = lazy(() => import('@/features/sla/overdue-page'));
 const SlaPoliciesPage = lazy(() => import('@/features/sla/policies-page'));
 const SettingsPage = lazy(() => import('@/features/settings/settings-page'));
 const RolesPage = lazy(() => import('@/features/settings/roles/roles-page'));
+const MembersPage = lazy(() => import('@/features/settings/members/members-page'));
 const NotificationsPage = lazy(() => import('@/features/notifications/notifications-page'));
 const NotificationPreferencesPage = lazy(
   () => import('@/features/notifications/notification-preferences-page'),
@@ -95,6 +97,13 @@ export const routes: RouteObject[] = [
     errorElement: <RouteError />,
   },
   {
+    // Public on purpose: the person accepting an invitation usually has no
+    // account yet, and the token in the link is the credential (P10-T2).
+    path: '/accept-invitation',
+    element: withSuspense(<AcceptInvitationPage />),
+    errorElement: <RouteError />,
+  },
+  {
     path: '/app',
     element: (
       <RequireActiveMembership>
@@ -128,6 +137,7 @@ export const routes: RouteObject[] = [
       // The role editor lives under settings so the sidebar keeps one entry per
       // area; P10-T3 gives `/app/settings` its own hub that links here.
       { path: 'settings/roles', element: withSuspense(<RolesPage />) },
+      { path: 'settings/members', element: withSuspense(<MembersPage />) },
       {
         path: 'settings/notifications',
         element: withSuspense(<NotificationPreferencesPage />),

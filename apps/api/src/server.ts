@@ -19,6 +19,7 @@ import { AuthService } from './modules/auth/service.js';
 import { SessionCookie } from './modules/auth/session-cookie.js';
 import { SessionStore } from './modules/auth/session-store.js';
 import { CategoryService } from './modules/categories/service.js';
+import { InvitationService } from './modules/invitations/service.js';
 import { ActivityService } from './modules/maintenance/activity.js';
 import { CommentService } from './modules/maintenance/comments.js';
 import { MaintenanceService } from './modules/maintenance/service.js';
@@ -260,6 +261,19 @@ function buildInfrastructure(
     },
   });
 
+  /**
+   * The roster, one instance shared by the membership routes and the invitation
+   * module (P10-T2). Invitations do not keep their own copy of "may this caller
+   * manage members": they ask this service, so the two surfaces cannot disagree.
+   */
+  const memberships = new MembershipService({
+    db,
+    sessions,
+    emailQueue,
+    webBaseUrl: env.WEB_PUBLIC_URL,
+    realtime,
+  });
+
   return {
     redis,
     jobQueue,
@@ -273,12 +287,15 @@ function buildInfrastructure(
     dependencies: {
       sessionCookie,
       organizations: new OrganizationService({ db, sessions }),
-      memberships: new MembershipService({
+      memberships,
+      // Invitations reuse the membership service for authority: the roster and
+      // the invitation list answer to the same `member.manage`, so they load the
+      // caller's grants through the same code (P10-T2).
+      invitations: new InvitationService({
         db,
-        sessions,
+        members: memberships,
         emailQueue,
         webBaseUrl: env.WEB_PUBLIC_URL,
-        realtime,
       }),
       properties: new PropertyService({ db }),
       assets: new AssetService({ db }),

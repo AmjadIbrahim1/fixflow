@@ -6,6 +6,7 @@ import {
   Package,
   Settings,
   ShieldCheck,
+  Users,
   Wrench,
 } from 'lucide-react';
 
@@ -60,6 +61,14 @@ export const NAV_ITEMS: NavItem[] = [
     to: '/app/settings/roles',
     labelKey: 'nav.roles',
     icon: ShieldCheck,
+    visibleTo: ['org_admin'],
+  },
+  {
+    // The roster is behind `member.manage`, which the shipped roles grant only to
+    // the organization admin (P10-T2).
+    to: '/app/settings/members',
+    labelKey: 'nav.members',
+    icon: Users,
     visibleTo: ['org_admin'],
   },
   { to: '/app/settings', labelKey: 'nav.settings', icon: Settings },

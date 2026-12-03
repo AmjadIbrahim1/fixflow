@@ -1,4 +1,8 @@
-import { approveMemberRequestSchema, joinRequestSchema } from '@fixflow/contracts';
+import {
+  approveMemberRequestSchema,
+  joinRequestSchema,
+  replaceMemberRolesRequestSchema,
+} from '@fixflow/contracts';
 import { Router } from 'express';
 import { z } from 'zod';
 
@@ -110,6 +114,47 @@ export function createOrganizationMembersRouter(
       const membershipId = parseParam(uuidParam, req.params['membershipId']);
       await members.remove(options.cookie.read(req), organizationId, membershipId);
       res.status(204).end();
+    }),
+  );
+
+  /** Replaces the roles a member holds. Appointing is a grant (edgeCases Q21). */
+  router.put(
+    '/:membershipId/roles',
+    asyncHandler(async (req, res) => {
+      const organizationId = parseParam(uuidParam, req.params['organizationId']);
+      const membershipId = parseParam(uuidParam, req.params['membershipId']);
+      const input = parseBody(replaceMemberRolesRequestSchema, req.body ?? {});
+      res
+        .status(200)
+        .json(
+          await members.replaceRoles(options.cookie.read(req), organizationId, membershipId, input),
+        );
+    }),
+  );
+
+  /**
+   * Ends access immediately, keeping the grants so a reactivation restores the
+   * member exactly as they were. `remove` drops the grants as well.
+   */
+  router.post(
+    '/:membershipId/suspend',
+    asyncHandler(async (req, res) => {
+      const organizationId = parseParam(uuidParam, req.params['organizationId']);
+      const membershipId = parseParam(uuidParam, req.params['membershipId']);
+      res
+        .status(200)
+        .json(await members.suspend(options.cookie.read(req), organizationId, membershipId));
+    }),
+  );
+
+  router.post(
+    '/:membershipId/reactivate',
+    asyncHandler(async (req, res) => {
+      const organizationId = parseParam(uuidParam, req.params['organizationId']);
+      const membershipId = parseParam(uuidParam, req.params['membershipId']);
+      res
+        .status(200)
+        .json(await members.reactivate(options.cookie.read(req), organizationId, membershipId));
     }),
   );
 

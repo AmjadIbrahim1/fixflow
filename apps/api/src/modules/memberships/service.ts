@@ -20,7 +20,7 @@ import {
   type PermissionKey,
   type RoleGrants,
 } from '@fixflow/shared';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 
 import { requireSession } from '../../lib/require-session.js';
 
@@ -30,11 +30,14 @@ import type { SessionStore } from '../auth/session-store.js';
 import type {
   ApproveMemberRequest,
   JoinRequest,
+  MemberRolesResponse,
   MembershipActionResponse,
   MembershipStatus,
   MemberSummary,
   MyMembership,
   MyMembershipResponse,
+  ReplaceMemberRolesRequest,
+  RoleOptionsResponse,
 } from '@fixflow/contracts';
 
 /**
@@ -85,6 +88,25 @@ export interface MembershipServiceOptions {
    */
   realtime?: RealtimeEmitter;
 }
+
+/**
+ * The six shipped roles in product order.
+ *
+ * By `system_key` rather than by name: names are Arabic display strings, so a
+ * name sort would present a different hierarchy in each locale and the role
+ * picker would reorder itself when the operator switches language.
+ */
+const SYSTEM_ROLE_ORDER = sql`
+  case ${roles.systemKey}
+    when 'org_admin' then 0
+    when 'manager' then 1
+    when 'technician' then 2
+    when 'employee' then 3
+    when 'resident' then 4
+    when 'vendor' then 5
+    else 9
+  end
+`;
 
 export class MembershipService {
   private readonly db: Database;
@@ -578,36 +600,7 @@ export class MembershipService {
       }
 
       if (await this.holdsAdminRole(tx, organizationId, found.id)) {
-        const admins = await tx
-          .select({ memberId: memberRoles.memberId })
-          .from(memberRoles)
-          .innerJoin(
-            roles,
-            and(eq(roles.id, memberRoles.roleId), eq(roles.tenantId, memberRoles.tenantId)),
-          )
-          .innerJoin(
-            organizationMembers,
-            and(
-              eq(organizationMembers.id, memberRoles.memberId),
-              eq(organizationMembers.tenantId, memberRoles.tenantId),
-            ),
-          )
-          .where(
-            and(
-              eq(memberRoles.tenantId, organizationId),
-              eq(roles.systemKey, 'org_admin'),
-              eq(roles.isDisabled, false),
-              eq(organizationMembers.status, 'active'),
-            ),
-          );
-
-        if (new Set(admins.map((row) => row.memberId)).size <= 1) {
-          throw new AppError(
-            'LAST_ADMIN',
-            409,
-            'لا يمكن إزالة آخر مدير للمؤسسة. عيّن مديرًا آخر أولًا.',
-          );
-        }
+        await this.assertNotLastAdmin(tx, organizationId, found.id);
       }
 
       await tx
@@ -644,6 +637,249 @@ export class MembershipService {
     await this.sessions.destroyAllForUser(target.userId);
     // Same reasoning for the socket: it is a second door, and it must close too.
     this.realtime?.evictUser(target.userId);
+  }
+
+  /**
+   * The slim role picker an invitation or approval dialog needs (P10-T1 §22.6).
+   *
+   * Deliberately *not* the matrix read: which permission a role carries is the
+   * tenant's authority model and stays behind `role.manage`. A roster screen only
+   * needs names and ids, so it gets a projection behind `member.manage` — the
+   * capability it already requires to be on the screen at all.
+   */
+  async roleOptions(sessionId: string | null, tenantId: string): Promise<RoleOptionsResponse> {
+    const session = await requireSession(this.sessions, sessionId);
+    await this.requireManage(session.userId, tenantId);
+
+    return withTenant(this.db, tenantId, async (tx) => {
+      const rows = await tx
+        .select({
+          id: roles.id,
+          name: roles.name,
+          systemKey: roles.systemKey,
+          isDisabled: roles.isDisabled,
+        })
+        .from(roles)
+        .where(eq(roles.tenantId, tenantId))
+        .orderBy(desc(roles.isSystem), SYSTEM_ROLE_ORDER, roles.name);
+
+      return { data: rows };
+    });
+  }
+
+  /**
+   * Replaces the roles a member holds.
+   *
+   * Two guards, both from rules the role editor already follows:
+   *
+   *  - **Appointing someone is a grant** (edgeCases Q21). The actor must hold
+   *    every permission the chosen roles carry, or `403 PERMISSION_NOT_HELD`.
+   *    Without it a delegated roster manager could promote themselves through a
+   *    second account, which is the escalation the rule exists to stop.
+   *  - **The last administrator cannot lose the role** (edgeCases Q14). Taking
+   *    `org_admin` away from the only holder leaves a workspace nobody can
+   *    administer — the same reason removal refuses.
+   */
+  async replaceRoles(
+    sessionId: string | null,
+    organizationId: string,
+    membershipId: string,
+    input: ReplaceMemberRolesRequest,
+  ): Promise<MemberRolesResponse> {
+    const session = await requireSession(this.sessions, sessionId);
+    const actor = await this.requireManage(session.userId, organizationId);
+
+    const chosen = await withTenant(this.db, organizationId, async (tx) => {
+      const target = await this.findTarget(tx, organizationId, membershipId);
+      if (target.status !== 'active') {
+        throw new AppError('ILLEGAL_TRANSITION', 409, 'لا يمكن تعديل أدوار عضوية غير فعّالة.');
+      }
+
+      const selected = await tx
+        .select({
+          id: roles.id,
+          name: roles.name,
+          systemKey: roles.systemKey,
+        })
+        .from(roles)
+        .where(
+          and(
+            eq(roles.tenantId, organizationId),
+            inArray(roles.id, input.roleIds),
+            eq(roles.isDisabled, false),
+          ),
+        );
+
+      // A short answer means at least one id is foreign, unknown, or disabled —
+      // all three are the same refusal, and naming which would confirm the
+      // existence of a row from another tenant.
+      if (selected.length !== input.roleIds.length) {
+        throw new AppError('NOT_FOUND', 404, 'أحد الأدوار غير موجود أو معطّل.');
+      }
+
+      const grants = await tx
+        .select({ permission: rolePermissions.permissionKey })
+        .from(rolePermissions)
+        .where(
+          and(
+            eq(rolePermissions.tenantId, organizationId),
+            inArray(rolePermissions.roleId, input.roleIds),
+            eq(rolePermissions.effect, 'allow'),
+          ),
+        );
+
+      const missing = [...new Set(grants.map((row) => row.permission))].filter(
+        (permission) => !actor.permissions.has(permission as PermissionKey),
+      );
+      if (missing.length > 0) {
+        throw new AppError(
+          'PERMISSION_NOT_HELD',
+          403,
+          'لا يمكنك منح دور يحمل صلاحيات لا تملكها أنت.',
+          missing.map((permission) => ({ path: 'roleIds', message: permission })),
+        );
+      }
+
+      const keepsAdmin = selected.some((role) => role.systemKey === 'org_admin');
+      if (!keepsAdmin && (await this.holdsAdminRole(tx, organizationId, membershipId))) {
+        await this.assertNotLastAdmin(tx, organizationId, membershipId);
+      }
+
+      await tx
+        .delete(memberRoles)
+        .where(
+          and(eq(memberRoles.tenantId, organizationId), eq(memberRoles.memberId, membershipId)),
+        );
+      await tx.insert(memberRoles).values(
+        selected.map((role) => ({
+          tenantId: organizationId,
+          memberId: membershipId,
+          roleId: role.id,
+        })),
+      );
+
+      return selected;
+    });
+
+    return { roles: chosen.map(({ id, name, systemKey }) => ({ id, name, systemKey })) };
+  }
+
+  /**
+   * Ends a member's access immediately, keeping their grants.
+   *
+   * The difference from `remove` is what a later reactivation restores: a
+   * suspended member still holds the roles they were given, so `reactivate` puts
+   * them back exactly as they were. A removed one holds nothing and has to be
+   * invited again.
+   */
+  async suspend(
+    sessionId: string | null,
+    organizationId: string,
+    membershipId: string,
+  ): Promise<MembershipActionResponse> {
+    const session = await requireSession(this.sessions, sessionId);
+    await this.requireManage(session.userId, organizationId);
+
+    const now = this.now();
+    const target = await withTenant(this.db, organizationId, async (tx) => {
+      const found = await this.findTarget(tx, organizationId, membershipId);
+      if (found.status !== 'active') {
+        throw new AppError('ILLEGAL_TRANSITION', 409, 'هذه العضوية غير فعّالة.');
+      }
+
+      // The same guard removal applies: suspending the only administrator locks
+      // the workspace just as effectively (edgeCases Q14).
+      if (await this.holdsAdminRole(tx, organizationId, found.id)) {
+        await this.assertNotLastAdmin(tx, organizationId, found.id);
+      }
+
+      await tx
+        .update(organizationMembers)
+        .set({ status: 'suspended', updatedAt: now })
+        .where(
+          and(
+            eq(organizationMembers.tenantId, organizationId),
+            eq(organizationMembers.id, membershipId),
+          ),
+        );
+
+      return found;
+    });
+
+    // Redis cannot join the transaction, so this runs after the commit. The worst
+    // case is one round-trip in which a suspended member still holds a cookie —
+    // every request in that window reads the row and refuses anyway.
+    await this.sessions.destroyAllForUser(target.userId);
+    this.realtime?.evictUser(target.userId);
+
+    return { status: 'suspended' };
+  }
+
+  /**
+   * Restores a suspended member.
+   *
+   * Only meaningful for a membership that still holds roles: a removed member or
+   * a refused applicant has none, and quietly reactivating them would hand back a
+   * signed-in-but-powerless account without anybody deciding to. Those cases
+   * answer `409 ILLEGAL_TRANSITION`, and the person is invited again.
+   */
+  async reactivate(
+    sessionId: string | null,
+    organizationId: string,
+    membershipId: string,
+  ): Promise<MembershipActionResponse> {
+    const session = await requireSession(this.sessions, sessionId);
+    await this.requireManage(session.userId, organizationId);
+
+    const target = await withTenant(this.db, organizationId, (tx) =>
+      this.findTarget(tx, organizationId, membershipId),
+    );
+    if (target.status !== 'suspended') {
+      throw new AppError('ILLEGAL_TRANSITION', 409, 'هذه العضوية ليست موقوفة.');
+    }
+
+    // Rule R1: while suspended they may have joined somewhere else, and restoring
+    // this row would leave two live memberships.
+    const live = await withUser(this.db, target.userId, (tx) =>
+      tx
+        .select({ tenantId: organizationMembers.tenantId, status: organizationMembers.status })
+        .from(organizationMembers)
+        .where(eq(organizationMembers.userId, target.userId)),
+    );
+    if (live.some((row) => row.tenantId !== organizationId && row.status !== 'suspended')) {
+      throw new AppError(
+        'SINGLE_MEMBERSHIP',
+        409,
+        'انضم هذا الشخص إلى مؤسسة أخرى، فلا يمكن إعادة تفعيل عضويته هنا.',
+      );
+    }
+
+    const now = this.now();
+    await withTenant(this.db, organizationId, async (tx) => {
+      const [held] = await tx
+        .select({ roleId: memberRoles.roleId })
+        .from(memberRoles)
+        .where(
+          and(eq(memberRoles.tenantId, organizationId), eq(memberRoles.memberId, membershipId)),
+        )
+        .limit(1);
+
+      if (!held) {
+        throw new AppError('ILLEGAL_TRANSITION', 409, 'انتهت هذه العضوية. أرسل دعوة جديدة.');
+      }
+
+      await tx
+        .update(organizationMembers)
+        .set({ status: 'active', joinedAt: now, updatedAt: now })
+        .where(
+          and(
+            eq(organizationMembers.tenantId, organizationId),
+            eq(organizationMembers.id, membershipId),
+          ),
+        );
+    });
+
+    return { status: 'active' };
   }
 
   /** Loads the caller's membership row *and* its effective permissions. */
@@ -794,6 +1030,48 @@ export class MembershipService {
       throw new AppError('INTERNAL_ERROR', 500, 'دور «مقيم» غير مهيأ لهذه المؤسسة.');
     }
     return resident.id;
+  }
+
+  /**
+   * Refuses when this membership is the only active holder of `org_admin`.
+   *
+   * Shared by removal, suspension, and role replacement: all three can leave a
+   * workspace with nobody able to administer it, and the answer is the same
+   * (edgeCases Q14). The count includes the target, so the check is
+   * "this is the last one", not "there is exactly one other".
+   */
+  private async assertNotLastAdmin(
+    tx: Transaction,
+    tenantId: string,
+    memberId: string,
+  ): Promise<void> {
+    const admins = await tx
+      .select({ memberId: memberRoles.memberId })
+      .from(memberRoles)
+      .innerJoin(
+        roles,
+        and(eq(roles.id, memberRoles.roleId), eq(roles.tenantId, memberRoles.tenantId)),
+      )
+      .innerJoin(
+        organizationMembers,
+        and(
+          eq(organizationMembers.id, memberRoles.memberId),
+          eq(organizationMembers.tenantId, memberRoles.tenantId),
+        ),
+      )
+      .where(
+        and(
+          eq(memberRoles.tenantId, tenantId),
+          eq(roles.systemKey, 'org_admin'),
+          eq(roles.isDisabled, false),
+          eq(organizationMembers.status, 'active'),
+        ),
+      );
+
+    const holders = new Set(admins.map((row) => row.memberId));
+    if (holders.has(memberId) && holders.size <= 1) {
+      throw new AppError('LAST_ADMIN', 409, 'لا يمكن ترك المؤسسة بلا مدير. عيّن مديرًا آخر أولًا.');
+    }
   }
 
   /** Whether this membership holds an enabled `org_admin` role. */

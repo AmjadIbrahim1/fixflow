@@ -55,6 +55,9 @@ const KEY_PREFIXES = [
   // P10-T1: the role editor — roles, the allow/deny matrix, and the permission
   // catalogue it renders.
   'roles.',
+  // P10-T2: the roster, the invitation list, and the accept-invitation page's
+  // form copy (the page's own labels live under `auth.invitation`).
+  'members.',
 ];
 
 function lookup(locale: unknown, key: string): unknown {

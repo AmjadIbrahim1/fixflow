@@ -2,6 +2,7 @@
 export * from './auth.js';
 export * from './organizations.js';
 export * from './memberships.js';
+export * from './invitations.js';
 export * from './roles.js';
 export * from './properties.js';
 export * from './assets.js';

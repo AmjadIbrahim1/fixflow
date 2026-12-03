@@ -217,6 +217,52 @@ describe('OpenAPI document', () => {
     ['/api/v1/organizations/{organizationId}/roles/{roleId}/duplicate', 'post'],
   ];
 
+  /**
+   * Invitations and the roster (P10-T2).
+   *
+   * The six team operations carry `member.manage`; the two public ones
+   * (`/invitations/preview`, `/invitations/accept`) deliberately document no
+   * session, because the link is the credential.
+   */
+  const invitationOperations: [string, 'get' | 'post' | 'put' | 'delete'][] = [
+    ['/api/v1/organizations/{organizationId}/invitations', 'get'],
+    ['/api/v1/organizations/{organizationId}/invitations', 'post'],
+    ['/api/v1/organizations/{organizationId}/invitations/{invitationId}/resend', 'post'],
+    ['/api/v1/organizations/{organizationId}/invitations/{invitationId}', 'delete'],
+    ['/api/v1/organizations/{organizationId}/roles/options', 'get'],
+    ['/api/v1/organizations/{organizationId}/members/{membershipId}/roles', 'put'],
+    ['/api/v1/organizations/{organizationId}/members/{membershipId}/suspend', 'post'],
+    ['/api/v1/organizations/{organizationId}/members/{membershipId}/reactivate', 'post'],
+  ];
+
+  const publicInvitationOperations: [string, 'post'][] = [
+    ['/api/v1/invitations/preview', 'post'],
+    ['/api/v1/invitations/accept', 'post'],
+  ];
+
+  it('documents every invitation and roster route under the Invitations tag', () => {
+    for (const [path, method] of [...invitationOperations, ...publicInvitationOperations]) {
+      const operation = document.paths?.[path]?.[method];
+      expect(
+        operation,
+        `${method.toUpperCase()} ${path} is missing from the document`,
+      ).toBeDefined();
+      expect(operation?.tags).toContain('Invitations');
+    }
+  });
+
+  it('guards the roster routes with the session cookie and leaves the link routes public', () => {
+    for (const [path, method] of invitationOperations) {
+      expect(document.paths?.[path]?.[method]?.security, `${method} ${path}`).toEqual([
+        { sessionCookie: [] },
+      ]);
+    }
+    // The whole point of the accept pair: no cookie exists yet in the common case.
+    for (const [path, method] of publicInvitationOperations) {
+      expect(document.paths?.[path]?.[method]?.security, `${method} ${path}`).toBeUndefined();
+    }
+  });
+
   const notificationOperations: [string, 'get' | 'post' | 'patch' | 'delete'][] = [
     ['/api/v1/organizations/{organizationId}/me/notifications', 'get'],
     ['/api/v1/organizations/{organizationId}/me/notifications/unread-count', 'get'],
@@ -371,6 +417,8 @@ describe('OpenAPI document', () => {
       ...workOrderOperations.map(([path]) => path),
       ...slaOperations.map(([path]) => path),
       ...roleOperations.map(([path]) => path),
+      ...invitationOperations.map(([path]) => path),
+      ...publicInvitationOperations.map(([path]) => path),
       ...notificationOperations.map(([path]) => path),
       ...realtimeOperations.map(([path]) => path),
       ...reportOperations.map(([path]) => path),

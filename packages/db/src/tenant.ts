@@ -119,6 +119,47 @@ export async function withUser<T>(
   });
 }
 
+/**
+ * Runs `fn` with **no tenant context** but with an invitation-token context: the
+ * one invitation row whose `token_hash` matches becomes readable.
+ *
+ * This exists for the same ordering reason `withUser` does (P10-T2). Accepting an
+ * invitation happens before the person has a session or a membership, so the
+ * tenant that owns the row is exactly what the lookup is trying to discover. A
+ * tenant-owned table with no context returns nothing, which would make an
+ * invitation impossible to accept.
+ *
+ * `0029` adds one `FOR SELECT` policy keyed on `app.invitation_token`, and the
+ * grant is narrow on purpose:
+ *
+ *   - `SELECT` only, so no write can happen through it;
+ *   - an exact match on a SHA-256 of a 256-bit token, so guessing is not a
+ *     realistic path to a row;
+ *   - one row at most, and it says nothing about the tenant beyond the
+ *     organization's public name;
+ *   - nothing at all when the setting is absent.
+ *
+ * The tenant setting is cleared explicitly, so the semantics do not depend on
+ * whether a pooled connection carried something over.
+ */
+export async function withInvitationToken<T>(
+  db: Database,
+  tokenHash: string,
+  fn: (tx: Transaction) => Promise<T>,
+): Promise<T> {
+  if (!/^[0-9a-f]{64}$/.test(tokenHash)) {
+    throw new TenantContextMissingError(
+      'Invitation token hash must be a 64-character lowercase hex digest',
+    );
+  }
+
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select set_config('app.current_tenant', '', true)`);
+    await tx.execute(sql`select set_config('app.invitation_token', ${tokenHash}, true)`);
+    return fn(tx);
+  });
+}
+
 /** Minimal connectivity probe used by `/health/ready`. */
 export async function pingDatabase(pool: Pool): Promise<void> {
   const client: PoolClient = await pool.connect();

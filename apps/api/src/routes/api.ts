@@ -9,6 +9,10 @@ import {
 } from '../modules/attachments/routes.js';
 import { createAuthRouter } from '../modules/auth/routes.js';
 import { createCategoriesRouter } from '../modules/categories/routes.js';
+import {
+  createOrganizationInvitationsRouter,
+  createPublicInvitationsRouter,
+} from '../modules/invitations/routes.js';
 import { createMaintenanceRouter } from '../modules/maintenance/routes.js';
 import {
   createMembershipsRouter,
@@ -28,6 +32,7 @@ import type { AttachmentService } from '../modules/attachments/service.js';
 import type { AuthService } from '../modules/auth/service.js';
 import type { SessionCookie } from '../modules/auth/session-cookie.js';
 import type { CategoryService } from '../modules/categories/service.js';
+import type { InvitationService } from '../modules/invitations/service.js';
 import type { ActivityService } from '../modules/maintenance/activity.js';
 import type { CommentService } from '../modules/maintenance/comments.js';
 import type { MaintenanceService } from '../modules/maintenance/service.js';
@@ -59,6 +64,8 @@ export interface ApiDependencies {
   auth?: AuthService;
   organizations?: OrganizationService;
   memberships?: MembershipService;
+  /** Invitations: the admin surface and the public accept path (P10-T2). */
+  invitations?: InvitationService;
   properties?: PropertyService;
   assets?: AssetService;
   attachments?: AttachmentService;
@@ -118,6 +125,7 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
     auth,
     organizations,
     memberships,
+    invitations,
     properties,
     assets,
     attachments,
@@ -168,6 +176,25 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
     memberships !== undefined && sessionCookie !== undefined
       ? createMembershipsRouter(memberships, { cookie: sessionCookie })
       : unconfiguredModule('memberships'),
+  );
+
+  /**
+   * The public invitation surface (P10-T2).
+   *
+   * Mounted without a session guard because the token is the credential: the
+   * person accepting has no account yet in the common case. `/preview` and
+   * `/accept` are the only two routes there, and neither reads a tenant without
+   * the token-scoped policy (`withInvitationToken`).
+   */
+  if (invitations !== undefined) {
+    router.use('/invitations', createPublicInvitationsRouter(invitations));
+  }
+
+  router.use(
+    '/organizations/:organizationId/invitations',
+    invitations !== undefined && sessionCookie !== undefined
+      ? createOrganizationInvitationsRouter(invitations, { cookie: sessionCookie })
+      : unconfiguredModule('invitations'),
   );
 
   // The socket's only HTTP surface: a one-time ticket for the handshake (R14).

@@ -45,6 +45,27 @@ export function createRolesRouter(service: RoleService, options: RolesRouterOpti
   });
   const manage = requirePermission('role.manage');
 
+  /**
+   * The slim role picker for an invitation or approval dialog (P10-T1 §22.6).
+   *
+   * A projection behind `member.manage`, not a widening of `GET …/roles`: the
+   * matrix is the tenant's authority model and stays readable only by an actor
+   * who may edit it. It lives in this router because the path is
+   * `/roles/options`; the guard is the roster's capability, not the editor's.
+   */
+  router.get(
+    '/roles/options',
+    tenantGuard,
+    requirePermission('member.manage'),
+    asyncHandler(async (req, res) => {
+      res
+        .status(200)
+        .json(
+          await options.members.roleOptions(options.cookie.read(req), getTenantScope(req).tenantId),
+        );
+    }),
+  );
+
   router.get(
     '/roles',
     tenantGuard,
