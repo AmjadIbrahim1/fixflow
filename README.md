@@ -117,7 +117,7 @@ API documentation: <http://127.0.0.1:4000/api/v1/docs> (document JSON at `/api/v
 
 ## Checks
 
-Every one of these runs in CI and passes on `master`:
+Every one of these runs in CI and passes on `main`:
 
 ```bash
 pnpm -r typecheck      # seven packages
