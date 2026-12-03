@@ -1098,6 +1098,7 @@ its tests:
 - **Deliverable:** create from a completed work order (prefilled lines from work logs/vendor quote), issue, record payment, void with reason, list with filters; invoice PDF (reuses P9-T4) with Arabic support; timeline events for every transition.
 - **Tests:** issuing twice → 409; recording a payment larger than the balance → 400; PDF contains the invoice number and the EGP total; a resident cannot read invoices (permission).
 - **Verify:** `pnpm -C apps/api test billing` → 4 passing.
+- **Status:** ✅ done 2026-12-03 — `pnpm -C apps/api test billing` → **7 passing** (the plan asked for 4), plus **2** web tests, **5 more** database guard tests (14 total in `invoices.integration.test.ts`), and **1** shared overpayment test. **The API** creates a draft from a completed work order (prefilled from the approved quote, then work logs, then the title), edits drafts only, issues, lists/filters, records payments, voids with a reason, and serves the PDF. **The four instruction-file rules are enforced twice, once in the service and once where the row lives:** (1) an overpayment is `400 PAYMENT_EXCEEDS_BALANCE`, and the `payments` trigger locks the invoice and refuses a sum above the total; a payment on a draft/void is refused; (2) each payment records `recorded_by_member_id` from the session, `method`, `reference`, `received_at`, and `created_at` (the screen shows both times); a direct receipt delete is refused; (3) after issue the financial fields, lines, and issue snapshot are frozen by the service and by triggers — the only correction path is `void` with a reason plus a replacement, and `paid → void` is refused; (4) issue renders the PDF once, stores the bytes, and pins `key`/`sha256`/size/created-at; download verifies and serves those bytes and never re-renders, and a missing/altered snapshot is `409 INVOICE_PDF_MISSING`. **Also:** one live invoice per work order (partial unique index; void frees the job), `INV-000001` allocated atomically per tenant, timeline events are `internal` so the resident who cannot read invoices cannot read their amounts, `manager` receives `invoice.manage` (migration 0039 + `MANAGER_GRANTS`), migrations **0038–0040** applied, OpenAPI now **104 paths**, and `/app/invoices` + `/app/invoices/:id` cover list, create, edit draft, issue, pay, void, and download. Live proof: real PDF **70,791 bytes**, SHA-256 `d43e52c2…54a58`, byte-identical after payments; overpayment `121.07` refused against balance `121.06`; paid void `409 ILLEGAL_TRANSITION`. Full evidence in `project.md` §28.
 
 ---
 
@@ -1241,7 +1242,7 @@ Live demo URL returns 200; login with demo credentials works; one full request l
 | P8 Notifications & realtime    | ✅ done & verified       | 2026-11-30       |
 | P9 Dashboard, reports, search  | ✅ done & verified       | 2026-12-01       |
 | P10 Admin, vendors, preventive | ✅ done & verified       | 2026-12-03       |
-| P11 Billing                    | 🟨 in progress (P11-T1)  | —                |
+| P11 Billing                    | ✅ done & verified       | 2026-12-03       |
 | P12 Testing & quality          | ⬜                       | —                |
 | P13 DevOps & demo              | ⬜                       | —                |
 
