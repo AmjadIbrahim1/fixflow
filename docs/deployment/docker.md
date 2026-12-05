@@ -138,5 +138,77 @@ bootstrap `sql/`, then Drizzle migrations recorded in the journal).
 | Pruned runtime                                              | `/app` contains only `dist`, `node_modules`, `package.json`, `uploads`; no `src`, `test`, or `coverage`                                                    |
 | Migration release command                                   | exit 0 inside the image; roles, bootstrap SQL, and Drizzle migrations applied                                                                              |
 
-Not in this task: the production compose profile (P13-T2), image publishing to
-GHCR (P13-T3), platform deployment config (P13-T4), and observability (P13-T5).
+Not in this task: image publishing to GHCR (P13-T3), platform deployment config
+(P13-T4), and observability (P13-T5).
+
+## Production compose profile (P13-T2)
+
+`infrastructure/compose/docker-compose.prod.yml` runs the three images plus
+`postgres:17-alpine` and `redis:7-alpine` on one host. **Only the web port is
+published** (default 8080); the API, Postgres, and Redis are reachable only on
+the compose network. `/api` and `/socket.io` reach the API through nginx, so the
+`SameSite=Lax` session cookie stays same-origin.
+
+```sh
+cp infrastructure/compose/production.env.example .env.production
+# fill every placeholder in .env.production, then:
+pnpm docker:prod:config   # validates the rendered configuration
+pnpm docker:prod:up       # starts all five services
+```
+
+The profile guarantees:
+
+- `restart: unless-stopped` on every service, with a `stop_grace_period` that
+  matches each process's shutdown ceiling (API 15 s, worker 40 s, web 10 s,
+  Postgres 30 s, Redis 15 s).
+- One `fixflow-prod-uploads` named volume mounted at `/app/uploads` in **both**
+  the API and the worker: a stored export the worker writes is the file the
+  API's signed link serves.
+- `json-file` logs with `max-size=10m` and `max-file=3` on every service.
+- Health-gated startup: API and worker wait for healthy Postgres and Redis; web
+  waits for a healthy API. Each Node service runs under the image's `tini` PID 1.
+- Postgres and Redis data in named volumes (`fixflow-prod-postgres-data`,
+  `fixflow-prod-redis-data`).
+
+Migrations are a **release command**, not a boot step:
+
+```sh
+docker compose -p fixflow-prod --env-file .env.production \
+  -f infrastructure/compose/docker-compose.prod.yml \
+  run --rm -T --no-deps api node node_modules/@fixflow/db/dist/migrate.js
+```
+
+The demo seed deliberately refuses `NODE_ENV=production`; for a demo host, opt in
+explicitly:
+
+```sh
+docker compose -p fixflow-prod --env-file .env.production \
+  -f infrastructure/compose/docker-compose.prod.yml \
+  run --rm -T --no-deps -e SEED_ALLOW_PRODUCTION=true \
+  api node node_modules/@fixflow/db/dist/seed/index.js
+```
+
+### Verification performed (2026-12-05)
+
+The stack was booted from the P13-T1 images (`fixflow-*:p13-t1`) with a
+generated `.env.production` whose public origin was `http://localhost:8080`:
+
+| Check                               | Result                                                                                                                                   |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `docker compose ... config --quiet` | exit 0; services `postgres, redis, api, web, worker`                                                                                     |
+| Boot                                | all five containers up; Postgres, Redis, API, and web **healthy**                                                                        |
+| Published ports                     | only `0.0.0.0:8080->8080/tcp`; API 4000, Postgres 5432, Redis 6379 are network-only                                                      |
+| Migrations (release command)        | exit 0 — roles, bootstrap SQL, Drizzle, roles re-applied                                                                                 |
+| Demo seed (explicit opt-in)         | exit 0 — `created: true`, 5 requests / 3 work orders / 1 invoice                                                                         |
+| Web shell                           | `GET /` → **200** `text/html`                                                                                                            |
+| Login through the proxy             | `POST /api/v1/auth/login` on :8080 → **200**, session cookie set                                                                         |
+| Authenticated read                  | `GET /api/v1/auth/me` through :8080 → **200**                                                                                            |
+| PDF through the whole stack         | `GET /organizations/<id>/exports/requests.pdf?lang=ar` → **200**, 75,329 B, 1 page, **134 Arabic chars** extracted                       |
+| Worker                              | `worker started`, consuming `cleanup/email/notifications/reminders/exports`                                                              |
+| Uploads volume                      | API and worker both mount `fixflow-prod-uploads` at `/app/uploads`                                                                       |
+| Restart policy                      | SIGTERM to the API's `tini` → graceful `shutdown complete`, exit 0, Docker restarted it (`RestartCount=1`), healthy again, login **200** |
+| Availability during the restart     | web `/` stayed **200**, `/api/...` answered **502** instead of the container dying                                                       |
+| Logging                             | `json-file` `max-size=10m`, `max-file=3` on all five services                                                                            |
+
+The profile is deliberately single-host: it does not provision TLS, object
+storage, managed Postgres, or Sentry. Those are P13-T4/P13-T5.

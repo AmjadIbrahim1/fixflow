@@ -1,0 +1,152 @@
+# Production-shaped single-host stack (P13-T2).
+#
+# Images come from P13-T1 (`infrastructure/docker/*.Dockerfile`); this profile
+# does not build anything. P13-T3 publishes the same images to GHCR with semver
+# tags, and the `FIXFLOW_*_IMAGE` values below are how a release picks them.
+#
+#   1. cp infrastructure/compose/production.env.example .env.production
+#   2. fill every secret in .env.production (never commit that file)
+#   3. pnpm docker:prod:config            # validate the rendered configuration
+#   4. pnpm docker:prod:up                # boot it
+#   5. once, as the release step:         # migrate before the new API serves
+#      docker compose -p fixflow-prod --env-file .env.production \
+#        -f infrastructure/compose/docker-compose.prod.yml \
+#        run --rm api node node_modules/@fixflow/db/dist/migrate.js
+#
+# Only the web port is published. Postgres and Redis are reachable on the compose
+# network only, and the API is reached through the web image's `/api` and
+# `/socket.io` proxy — the same origin the `SameSite=Lax` session cookie needs.
+name: fixflow-prod
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: '10m'
+    max-file: '3'
+
+# One file for every service that needs configuration; Compose also reads it for
+# ${...} interpolation when invoked with `--env-file`. Override the path when the
+# secrets live outside the checkout (for example a mounted platform secret file).
+x-env-file: &production-env
+  - ${FIXFLOW_ENV_FILE:-../../.env.production}
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    env_file: *production-env
+    environment:
+      # Deterministic collation, so the trigram/ILIKE behaviour matches the
+      # development stack and the CI service container.
+      POSTGRES_INITDB_ARGS: '--locale=C.UTF-8 --encoding=UTF8'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      # `$$` escapes Compose interpolation: the container's shell expands the
+      # variables from its own environment.
+      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+    logging: *default-logging
+    stop_grace_period: 30s
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ['redis-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+    logging: *default-logging
+    stop_grace_period: 15s
+
+  api:
+    image: ${FIXFLOW_API_IMAGE:-fixflow-api:local}
+    restart: unless-stopped
+    env_file: *production-env
+    environment:
+      NODE_ENV: production
+      # The web container is the one reverse proxy in front of the API. Without
+      # this, the login limiter keys on the proxy's address; with `true`, it would
+      # believe any X-Forwarded-For a client invents.
+      TRUST_PROXY_HOPS: '1'
+      STORAGE_LOCAL_DIR: /app/uploads
+    volumes:
+      # Shared with the worker: the API serves the signed link, the worker writes
+      # the queued export. Two separate volumes would verify links to missing files.
+      - uploads:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:' + (process.env.API_PORT || '4000') + '/health/ready').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    logging: *default-logging
+    # The API drains HTTP, closes Chromium, and exits within its own 10s ceiling.
+    stop_grace_period: 15s
+
+  worker:
+    image: ${FIXFLOW_WORKER_IMAGE:-fixflow-worker:local}
+    restart: unless-stopped
+    env_file: *production-env
+    environment:
+      NODE_ENV: production
+      STORAGE_LOCAL_DIR: /app/uploads
+    volumes:
+      - uploads:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    logging: *default-logging
+    # The worker's shutdown ceiling is 30s (queue drain + hard deadline).
+    stop_grace_period: 40s
+
+  web:
+    image: ${FIXFLOW_WEB_IMAGE:-fixflow-web:local}
+    restart: unless-stopped
+    # Deliberately no env_file: the web process needs an upstream and a resolver,
+    # not the database password or the session secret.
+    environment:
+      API_UPSTREAM: http://api:4000
+      DNS_RESOLVER: 127.0.0.11
+    ports:
+      - '${WEB_PORT:-8080}:8080'
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8080/']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging: *default-logging
+    stop_grace_period: 10s
+
+volumes:
+  postgres-data:
+    name: fixflow-prod-postgres-data
+  redis-data:
+    name: fixflow-prod-redis-data
+  uploads:
+    name: fixflow-prod-uploads

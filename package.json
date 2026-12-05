@@ -30,6 +30,10 @@
     "infra:up": "docker compose -f infrastructure/compose/docker-compose.yml up -d",
     "infra:down": "docker compose -f infrastructure/compose/docker-compose.yml down",
     "infra:logs": "docker compose -f infrastructure/compose/docker-compose.yml logs -f",
+    "docker:prod:config": "docker compose -p fixflow-prod --env-file .env.production -f infrastructure/compose/docker-compose.prod.yml config --quiet",
+    "docker:prod:up": "docker compose -p fixflow-prod --env-file .env.production -f infrastructure/compose/docker-compose.prod.yml up -d",
+    "docker:prod:down": "docker compose -p fixflow-prod --env-file .env.production -f infrastructure/compose/docker-compose.prod.yml down",
+    "docker:prod:logs": "docker compose -p fixflow-prod --env-file .env.production -f infrastructure/compose/docker-compose.prod.yml logs -f",
     "e2e": "playwright test",
     "prepare": "husky",
     "generate:api": "pnpm -C apps/api openapi:write && pnpm -C packages/contracts generate:api"

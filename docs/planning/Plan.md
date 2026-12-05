@@ -1208,6 +1208,7 @@ its tests:
 - **Files:** `infrastructure/compose/docker-compose.prod.yml`
 - **Deliverable:** api + worker + web + postgres + redis with restart policies, env from file, volume for uploads in local driver, log driver settings.
 - **Verify:** the prod profile boots and serves the app on one host.
+- **Status:** ✅ done 2026-12-05 — `infrastructure/compose/docker-compose.prod.yml` (project `fixflow-prod`) runs **all five services** from the P13-T1 images: `postgres:17-alpine`, `redis:7-alpine`, `api`, `worker`, `web`, with `restart: unless-stopped` and a `stop_grace_period` that matches each process (API 15 s, worker 40 s, web 10 s, DB 30 s, Redis 15 s). **Only web:8080 is published**; API:4000, Postgres:5432, and Redis:6379 stay on the compose network, and `/api` + `/socket.io` reach the API through nginx so the session cookie remains same-origin. Configuration comes from one **env file** (`infrastructure/compose/production.env.example` → `.env.production`, git-ignored; secrets only there, and the web service deliberately gets no `env_file`). The API and worker share the named **`fixflow-prod-uploads`** volume at `/app/uploads`; Postgres and Redis have their own named data volumes. Every service logs with `json-file`, `max-size=10m`, `max-file=3`. Startup is health-gated (API/worker wait for healthy Postgres+Redis; web waits for a healthy API). Migrations run as a release command (`node node_modules/@fixflow/db/dist/migrate.js` in the API image), not at boot; the demo seed is blocked in production unless `SEED_ALLOW_PRODUCTION=true`. **Verified live on one host:** `docker compose config --quiet` exit 0 with all five services; all five healthy; migrations exit 0 (roles → bootstrap SQL → Drizzle → roles re-applied); seed opt-in created the demo tenant; `GET /` → **200**; `POST /api/v1/auth/login` and `GET /api/v1/auth/me` through :8080 → **200**; a PDF through web→api→Chromium → **200** (75,329 B, 134 Arabic chars); worker consumed its queues; **restart policy proved** by SIGTERM to the API's tini → graceful shutdown → Docker restarted it (`RestartCount=1`) and login was 200 again, while the web shell stayed 200 and `/api` answered 502 during the gap. Convenience scripts: `pnpm docker:prod:{config,up,down,logs}`; full commands and evidence in `docs/deployment/docker.md`.
 
 ### P13-T3 — CI image publish
 
@@ -1289,22 +1290,22 @@ Live demo URL returns 200; login with demo credentials works; one full request l
 
 ## 7. Progress Tracker
 
-| Phase                          | Status                                                                                | Exit verified on |
-| ------------------------------ | ------------------------------------------------------------------------------------- | ---------------- |
-| P0 Monorepo & tooling          | ✅ done & verified                                                                    | 2026-11-26       |
-| P1 Backend foundation          | ✅ done & verified                                                                    | 2026-11-26       |
-| P2 Frontend foundation         | ✅ done & verified                                                                    | 2026-11-26       |
-| P3 Auth & RLS spine            | ✅ done & verified                                                                    | 2026-11-27       |
-| P4 Properties & assets         | ✅ done & verified                                                                    | 2026-11-28       |
-| P5 Requests slice              | ✅ done & verified                                                                    | 2026-11-28       |
-| P6 Work orders & technician    | ✅ done & verified                                                                    | 2026-11-28       |
-| P7 SLA engine                  | ✅ done & verified                                                                    | 2026-11-29       |
-| P8 Notifications & realtime    | ✅ done & verified                                                                    | 2026-11-30       |
-| P9 Dashboard, reports, search  | ✅ done & verified                                                                    | 2026-12-01       |
-| P10 Admin, vendors, preventive | ✅ done & verified                                                                    | 2026-12-03       |
-| P11 Billing                    | ✅ done & verified                                                                    | 2026-12-03       |
-| P12 Testing & quality          | ✅ done & verified (T1–T5; hosted run 47525377385 green)                              | 2026-12-05       |
-| P13 DevOps & demo              | 🟨 in progress (T1 Dockerfiles ✅; T6 seed ✅, sandbox pending; T2–T5, T7–T8 pending) | —                |
+| Phase                          | Status                                                                                                       | Exit verified on |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------ | ---------------- |
+| P0 Monorepo & tooling          | ✅ done & verified                                                                                           | 2026-11-26       |
+| P1 Backend foundation          | ✅ done & verified                                                                                           | 2026-11-26       |
+| P2 Frontend foundation         | ✅ done & verified                                                                                           | 2026-11-26       |
+| P3 Auth & RLS spine            | ✅ done & verified                                                                                           | 2026-11-27       |
+| P4 Properties & assets         | ✅ done & verified                                                                                           | 2026-11-28       |
+| P5 Requests slice              | ✅ done & verified                                                                                           | 2026-11-28       |
+| P6 Work orders & technician    | ✅ done & verified                                                                                           | 2026-11-28       |
+| P7 SLA engine                  | ✅ done & verified                                                                                           | 2026-11-29       |
+| P8 Notifications & realtime    | ✅ done & verified                                                                                           | 2026-11-30       |
+| P9 Dashboard, reports, search  | ✅ done & verified                                                                                           | 2026-12-01       |
+| P10 Admin, vendors, preventive | ✅ done & verified                                                                                           | 2026-12-03       |
+| P11 Billing                    | ✅ done & verified                                                                                           | 2026-12-03       |
+| P12 Testing & quality          | ✅ done & verified (T1–T5; hosted run 47525377385 green)                                                     | 2026-12-05       |
+| P13 DevOps & demo              | 🟨 in progress (T1 Dockerfiles ✅; T2 compose profile ✅; T6 seed ✅, sandbox pending; T3–T5, T7–T8 pending) | —                |
 
 Status legend: ⬜ not started · 🟨 in progress · ✅ done & verified · ⛔ blocked (note why in `project.md`).
 
