@@ -6,52 +6,81 @@ A multi-tenant maintenance and service-management platform for property managers
 compounds, and office buildings: a resident reports an issue, the operations team triages it, a
 technician does the work against an SLA, and the manager watches the numbers.
 
-This is a portfolio build written to production standards — not a prototype. Where something is not
-finished, this README says so instead of showing a screenshot of it.
+This is a portfolio build written to production standards. Where something is not finished, this
+README says so instead of showing a screenshot of it.
+
+---
+
+## Screenshots
+
+|                                                                  |                                                                   |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------- |
+| ![The landing page](docs/images/landing-ar.png)                  | ![The operations dashboard](docs/images/dashboard-ar.png)         |
+| The landing page (Arabic, light)                                 | The dashboard: open requests, overdue SLA, workload               |
+| ![The request queue](docs/images/requests-ar.png)                | ![A request with its timeline](docs/images/request-detail-ar.png) |
+| The request queue with SLA badges                                | One request: status, evidence, and the activity timeline          |
+| ![The dashboard in dark mode](docs/images/dashboard-ar-dark.png) | ![The dashboard in English](docs/images/dashboard-en.png)         |
+| The same dashboard, dark                                         | The same product, English and LTR                                 |
+
+Captured from the seeded demo tenant with Playwright; the script is deliberately not in the
+repository because it is a documentation tool, not a gate.
 
 ---
 
 ## Status
 
-Built and tested today:
+| Area                    | What exists                                                                                                                                                                                                                                                                 |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Accounts**            | Register → verify by email → sign in, password reset, email change confirmed from both sides, sessions in Redis with immediate revocation                                                                                                                                   |
+| **Tenancy**             | Self-serve organization creation, public directory search, join request + approval, one active membership per user, roles with **deny-wins** permissions, per-request permission checks                                                                                     |
+| **Isolation**           | `tenant_id` on every tenant table, `ENABLE` + `FORCE` row-level security, composite foreign keys, a runtime role that cannot bypass RLS, and a suite that attacks all of it on real PostgreSQL ([how it works](docs/architecture/tenancy.md))                               |
+| **Properties**          | Properties → buildings → units, unit members (owner/tenant/occupant, one primary), soft delete with restore, keyset pagination                                                                                                                                              |
+| **Assets**              | Per-property or per-unit equipment, retire vs delete, serial uniqueness per tenant, maintenance history per asset                                                                                                                                                           |
+| **Requests**            | Raise with photos, per-tenant code, category-suggested priority, filters in the URL, public/internal comments, activity timeline, edit before settlement, cancel with a reason, reopen inside 7 days                                                                        |
+| **Work orders**         | Several jobs per request, lead/helper assignment with availability warnings and an open-order cap, checklists that record who and when, work logs, optimistic locking, request status derived from its orders                                                               |
+| **Service levels**      | Versioned policies (saving supersedes), absolute-UTC deadlines, pause while on hold, a badge on every list and detail, an overdue queue, and a worker scan that escalates through a bounded three-level ladder                                                              |
+| **Technician**          | A “my work” queue grouped by what needs attention, start / waiting-for-parts / complete, checklist with who ticked it and when, work logs, photo evidence                                                                                                                   |
+| **Board**               | Table/board switch on the queue, pointer and keyboard drag between statuses, an optimistic move that rolls back when the server refuses it                                                                                                                                  |
+| **Queue & email**       | BullMQ with an idempotent database claim committed in the same transaction as the work, a dead-letter queue, per-queue retry/backoff, SIGTERM drain, and a worker that renders bilingual (AR/EN) email and delivers through SMTP (Mailpit) or Resend, flagging hard bounces |
+| **Notifications**       | An inbox per member and a preference matrix per person; rows written inside the mutation transaction, email batched per request, duplicates impossible through a unique dedupe key                                                                                          |
+| **Realtime**            | One socket per tab authenticated with a one-time ticket, tenant/user/staff rooms, audience-filtered events (an internal note never reaches a resident), TanStack Query invalidation on every event                                                                          |
+| **Reminders**           | A five-minute sweep nudges an unacknowledged assignee inside the priority window, escalates after a second window, flags a silent order, reminds the requester at day 3 and closes unconfirmed work at day 7                                                                |
+| **Dashboard & reports** | Live counts, overdue queue, per-technician workload (cached per tenant, invalidated by writes), CSV export (streamed or as a queued job above the row cap), and an Arabic-shaped PDF report through Chromium                                                                |
+| **Admin**               | Role editor with a permission matrix and duplication, members and invitations, organization settings/rename/deletion, and a vendor module with quotes awaiting a decision                                                                                                   |
+| **Preventive**          | Recurring schedules with calendar or completion anchoring, one request per missed cycle, generated by the worker                                                                                                                                                            |
+| **Billing**             | Invoices from a work order, EGP-only `numeric(12,2)` money, a state machine with reasoned voids, payments that cannot overpay, and an immutable PDF snapshot verified by hash                                                                                               |
+| **API**                 | REST under `/api/v1`, Zod-validated, OpenAPI 3.1 + Swagger UI generated from the same contracts, `x-request-id` on every response ([conventions](docs/api/conventions.md), [ERD](docs/database/erd.md))                                                                     |
+| **Operations**          | Docker images, a production compose profile, Render/Vercel blueprints, Sentry with release tags and a PII scrub, a queue-backlog probe, and an expiring public sandbox ([demo](docs/demo.md), [observability](docs/observability.md))                                       |
+| **Quality**             | 1409 tests across 174 files, 80% coverage floors on the domain packages, 9 Playwright journeys, and five required CI checks ([docs/ci.md](docs/ci.md))                                                                                                                      |
 
-| Area               | What exists                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Accounts**       | Register → verify by email → sign in, password reset, email change confirmed from both sides, sessions stored in Redis with immediate revocation                                                                                                                                                                                                                                                                                                                                                       |
-| **Tenancy**        | Self-serve organization creation, public directory search, join request + approval, one active membership per user, roles with **deny-wins** permissions, per-request permission checks                                                                                                                                                                                                                                                                                                                |
-| **Isolation**      | `tenant_id` on every tenant table, `ENABLE` + `FORCE` row-level security, composite foreign keys, a runtime role that cannot bypass RLS, and a test suite that proves all of it on real PostgreSQL                                                                                                                                                                                                                                                                                                     |
-| **Properties**     | Properties → buildings → units, unit members (owner/tenant/occupant, one primary), soft delete with restore, keyset pagination                                                                                                                                                                                                                                                                                                                                                                         |
-| **Assets**         | Per-property or per-unit equipment, retire vs delete, serial uniqueness per tenant, maintenance history (newest 20 requests per asset)                                                                                                                                                                                                                                                                                                                                                                 |
-| **UI**             | Arabic-first (RTL) and English, light/dark, responsive shell, properties tree, unit detail, request queue + detail, auth screens                                                                                                                                                                                                                                                                                                                                                                       |
-| **Requests**       | Raise a request with photos, code per tenant, category-suggested priority, filters in the URL, public/internal comments, activity timeline, edit before it settles, cancel with a reason, reopen inside 7 days                                                                                                                                                                                                                                                                                         |
-| **Work orders**    | Several jobs per request, lead/helper assignment with availability warnings and an open-order cap, checklists that record who and when, work logs, optimistic locking, and a request status derived from its orders                                                                                                                                                                                                                                                                                    |
-| **Service levels** | Versioned SLA policies (saving creates a new version and supersedes the old), absolute-UTC deadlines, pause while on hold, a badge on every list and detail, an overdue queue, and a worker scan that escalates through a bounded three-level ladder once per level                                                                                                                                                                                                                                    |
-| **Technician**     | A “my work” queue grouped by what needs attention, start / waiting-for-parts / complete, a checklist with who ticked it and when, work logs in minutes, photo evidence, and the request status derived from its orders                                                                                                                                                                                                                                                                                 |
-| **Board**          | Table/board switch on the request queue, pointer and keyboard drag between statuses, and an optimistic move that rolls back when the server refuses it                                                                                                                                                                                                                                                                                                                                                 |
-| **Queue & email**  | BullMQ queues with an idempotent database claim committed in the same transaction as the work, a dead-letter queue, per-queue retry/backoff, SIGTERM drain, and a worker that renders bilingual (AR/EN) HTML + text email and delivers it through SMTP (Mailpit) or Resend, flagging hard bounces so nothing is sent again                                                                                                                                                                             |
-| **Notifications**  | An inbox per member and a preference matrix per person: rows are written inside the mutation transaction (immediate), the email is batched per request after a configurable window, duplicates are impossible through a unique dedupe key, and turning off one channel leaves the other untouched                                                                                                                                                                                                      |
-| **Realtime**       | One socket per tab authenticated with a one-time ticket, tenant/user/staff rooms, audience-filtered events (an internal note never reaches a resident), and TanStack Query invalidation on every event — with reconnect recovery instead of replay                                                                                                                                                                                                                                                     |
-| **Reminders**      | A five-minute sweep nudges an assignee who has not acknowledged inside the priority window (30 min critical, 4 h high, 24 h otherwise), escalates to anyone holding `request.assign` after a second window, flags an in-progress order silent for a day, reminds the requester at day 3 and closes unconfirmed work at day 7 with a system timeline entry. Abandoned uploads expire after 24 h, soft-deleted metadata after 30 days, and a deleted organization is purged when its grace window closes |
-| **API**            | REST under `/api/v1`, Zod-validated, OpenAPI 3.1 + Swagger UI generated from the same contracts                                                                                                                                                                                                                                                                                                                                                                                                        |
+Not built, and not pretended otherwise:
 
-Not built yet, and not pretended otherwise: the dashboard and reports, CSV/PDF
-exports, vendors, preventive maintenance, billing, the admin screens for roles and
-members, and Playwright end-to-end tests. The plan for each is in
-[`docs/planning/Plan.md`](docs/planning/Plan.md), phase by phase.
+- **A public demo URL.** The deployment configuration exists and is validated
+  ([the runbook](docs/deployment/production-demo.md)), but no provider account is attached to this
+  repository, so no URL is claimed here.
+- **A payment gateway.** Billing is internal and EGP-only; the gateway is a documented stub.
+- **An audit log**, except the minimal impersonation record; **a calendar view**; **a custom domain**
+  (the `/api` proxy keeps the session cookie first-party without one).
+- **Multi-organization membership per user.** The schema allows it; the service enforces one active
+  membership, and there is no organization switcher.
+- **A "try the sandbox" button.** The endpoint and the docs exist; the web screen does not.
+
+The plan and the full history are in [`docs/planning/Plan.md`](docs/planning/Plan.md) and
+[`docs/planning/project.md`](docs/planning/project.md).
 
 ---
 
 ## Stack
 
-**Frontend** React 19 · Vite · TypeScript · React Router · Tailwind v4 · Radix + shadcn-style primitives ·
-TanStack Query · TanStack Table · Zustand · React Hook Form + Zod · i18next
+**Frontend** React 19 · Vite · TypeScript · React Router · Tailwind v4 · Radix + shadcn-style
+primitives · TanStack Query · TanStack Table · Zustand · React Hook Form + Zod · i18next
 
 **Backend** Node 22 (ESM) · Express 5 · TypeScript · Zod · Drizzle ORM + `pg` · PostgreSQL 17 ·
-Redis (sessions, rate limits, queues) · BullMQ · nodemailer/Resend · Argon2 · Pino · zod-to-openapi +
-Swagger UI
+Redis (sessions, rate limits, queues) · BullMQ · Socket.IO · nodemailer/Resend · Argon2 · Pino ·
+zod-to-openapi + Swagger UI
 
-**Quality** Vitest · Supertest · Testcontainers · Testing Library · ESLint · Prettier · husky +
-lint-staged + commitlint · GitHub Actions
+**Quality** Vitest · Supertest · Testcontainers · Testing Library · Playwright · ESLint · Prettier ·
+husky + lint-staged + commitlint · GitHub Actions
 
 ---
 
@@ -65,51 +94,38 @@ fixflow/
 │   └── worker/       BullMQ queues + the SLA breach scan
 ├── packages/
 │   ├── contracts/    Zod schemas shared by the API and the client
-│   ├── db/           Drizzle schema, migrations, withTenant(), test factories
+│   ├── db/           Drizzle schema, migrations, withTenant(), seeds, test factories
 │   ├── shared/       error catalogue, UUIDv7, permission catalog, pure domain logic
 │   └── config/       shared TypeScript and ESLint presets
-├── infrastructure/compose/   PostgreSQL, Redis, Mailpit
-├── docs/planning/   the specification, edge-case rulings, plan, and project log
-├── e2e/              Playwright (P12)
+├── infrastructure/   compose profiles (development, production) and the Dockerfiles
+├── docs/             architecture · api · database · deployment · decisions · ar · planning
+├── e2e/              Playwright journeys
 └── .github/workflows/
 ```
 
 ---
 
-## Running it locally
+## Running it locally — five steps
 
 Requires Node 22, pnpm 10, and Docker.
 
 ```bash
-# 1. Infrastructure: PostgreSQL on 5433, Redis on 6379, Mailpit SMTP on 1025 (UI on 8025)
-docker compose -f infrastructure/compose/docker-compose.yml up -d
-
-# 2. Environment
-cp .env.example .env          # then read it; the defaults are for local development only
-
-# 3. Dependencies
+docker compose -f infrastructure/compose/docker-compose.yml up -d   # Postgres 5433, Redis 6379, Mailpit 8025
+cp .env.example .env && openssl rand -base64 32                     # put the output in SESSION_SECRET
 pnpm install
-
-# 4. Schema, roles and grants: needs APP_ROLE_PASSWORD in .env (generate one)
-pnpm -C packages/db migrate
-
-# 5. Database roles the app connects as (owner for DDL, app for runtime)
-#    created by packages/db/src/database-roles.ts during the migrate step, with
-#    the password from APP_ROLE_PASSWORD — there is no default, on purpose.
-
-# 6. Run
-pnpm -C apps/api build && node apps/api/dist/server.js         # API on :4000
-pnpm -C apps/worker build && node apps/worker/dist/main.js     # queues + SLA scan
-pnpm -C apps/web dev                                           # web on :5173
+pnpm db:migrate && pnpm db:seed                                     # schema, roles, grants, demo data
+pnpm dev                                                            # API :4000, worker, web :5173
 ```
 
-Open <http://localhost:5173>. The web dev server proxies `/api` to the API, which is what keeps the
-session cookie first-party without a custom domain.
+Open <http://127.0.0.1:5173> and sign in with `admin@nile.demo` / `FixFlow!Demo2026`. The rest of the
+demo accounts — including the second organization that proves isolation — are in
+[`docs/demo.md`](docs/demo.md). The Arabic walk-through of the same steps is
+[`docs/ar/quick-start.md`](docs/ar/quick-start.md).
 
-Emails (verification, password reset, invitations) are **queued** by the API and rendered and
-delivered by the **worker**, so the worker must be running for a message to reach **Mailpit** at
-<http://127.0.0.1:8025> — no external service is needed to complete registration. Both processes
-read the same root `.env` in development.
+The web dev server proxies `/api` to the API, which keeps the session cookie first-party without a
+custom domain. Emails are **queued** by the API and rendered and delivered by the **worker**, so the
+worker must be running for a message to reach **Mailpit** at <http://127.0.0.1:8025> — no external
+service is needed to complete registration. Both processes read the same root `.env` in development.
 
 API documentation: <http://127.0.0.1:4000/api/v1/docs> (document JSON at `/api/v1/openapi.json`).
 
@@ -133,22 +149,22 @@ The five required checks, their job names, local equivalents, and the E2E setup 
 [`docs/ci.md`](docs/ci.md).
 
 Errors, request ids, the PII scrub, and the two alerts are documented in
-[`docs/observability.md`](docs/observability.md). Demo credentials, both demo
-organizations, and the expiring sandbox are in [`docs/demo.md`](docs/demo.md).
+[`docs/observability.md`](docs/observability.md). Demo credentials, both demo organizations, and the
+expiring sandbox are in [`docs/demo.md`](docs/demo.md).
 
 The database suites start a disposable PostgreSQL container (Testcontainers) and apply the **product's
 own** migrations and bootstrap SQL, so a suite cannot pass against a schema nothing deploys.
 
 ---
 
-## How tenancy works (the part worth reading)
+## How tenancy works (the short version)
 
 1. The session is an opaque id in an `HttpOnly` cookie; the server resolves the caller and their
    **membership row** on every request. The tenant is never accepted from a body, query string, or
-   header.
+   header — a request that names one is refused with `400 TENANT_IN_BODY`.
 2. Service queries run inside `withTenant(tenantId, tx => …)`, which sets `app.current_tenant`
-   **transaction-locally** (`set_config(..., true)`). A session-scoped setting would survive on a
-   pooled connection and leak the previous tenant into the next request.
+   **transaction-locally**. A session-scoped setting would survive on a pooled connection and leak the
+   previous tenant into the next request.
 3. Every tenant table has row-level security `ENABLE`d **and** `FORCE`d, with one identical policy, so
    a query that forgets its `WHERE` still returns only the current tenant's rows.
 4. Critical relationships use **composite foreign keys** on `(tenant_id, id)`, so a child row cannot
@@ -157,7 +173,23 @@ own** migrations and bootstrap SQL, so a suite cannot pass against a schema noth
 
 Tenant isolation is not asserted once, it is attacked: cross-tenant reads, writes, deletes, inserts,
 composite-FK references, missing context, invalid context, and pooled-connection reuse each have their
-own test.
+own test. The full explainer, including the two narrow escapes the worker needs, is
+[`docs/architecture/tenancy.md`](docs/architecture/tenancy.md).
+
+---
+
+## Decisions
+
+The six architectural decisions are recorded as ADRs:
+
+| ADR                                                  | Decision                                    |
+| ---------------------------------------------------- | ------------------------------------------- |
+| [0001](docs/decisions/0001-modular-monolith.md)      | A modular monolith, not microservices       |
+| [0002](docs/decisions/0002-postgres-and-drizzle.md)  | PostgreSQL + Drizzle, one driver            |
+| [0003](docs/decisions/0003-shared-schema-tenancy.md) | Multi-tenancy on a shared schema            |
+| [0004](docs/decisions/0004-rls-as-enforcement.md)    | Row-level security as the enforcement point |
+| [0005](docs/decisions/0005-sessions-over-jwt.md)     | Server sessions in Redis, not JWT           |
+| [0006](docs/decisions/0006-rest-and-openapi.md)      | REST + OpenAPI, not tRPC                    |
 
 ---
 
