@@ -19,7 +19,9 @@
     "members": "Members",
     "vendors": "Vendors",
     "preventive": "Preventive",
-    "invoices": "Invoices"
+    "invoices": "Invoices",
+    "menu": "Navigation menu",
+    "quickNav": "Quick navigation"
   },
   "members": {
     "title": "Members",
@@ -286,6 +288,18 @@
     "orgSlug": "Handle (slug)",
     "orgSlugHint": "Lowercase letters, digits and single hyphens, e.g. al-nile-tower.",
     "createOrganization": "Create organization",
+    "brandTagline": "Maintenance operations",
+    "showPassword": "Show characters",
+    "hidePassword": "Hide characters",
+    "secureNote": "Secure connection — your session ends when you sign out.",
+    "panel": {
+      "eyebrow": "Maintenance operations platform",
+      "title": "Every request, from the report to the sign-off.",
+      "body": "Reports, work orders, service levels, and invoices in one path — no spreadsheets, no lost phone calls.",
+      "point1": "A numbered request with photos and its full history.",
+      "point2": "Service-level clocks that warn before the deadline, not after.",
+      "point3": "Dispatch, checklists, and invoices for the whole team."
+    },
     "errors": {
       "generic": "The request could not be completed. Try again.",
       "network": "Could not reach the server. Check your connection.",

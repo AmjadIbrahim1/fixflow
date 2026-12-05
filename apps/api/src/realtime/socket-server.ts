@@ -44,7 +44,7 @@ export interface RealtimePrincipal {
 }
 
 /** The part of the ticket store the handshake needs. Narrowed for tests. */
-export type RealtimeTicketGate = Pick<RealtimeTicketStore, 'consume'>;
+type RealtimeTicketGate = Pick<RealtimeTicketStore, 'consume'>;
 
 export interface RealtimeSocketServerOptions {
   /** The same `http.Server` Express is listening on; Socket.IO upgrades it. */

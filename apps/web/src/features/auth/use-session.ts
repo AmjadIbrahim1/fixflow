@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+﻿import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { authApi, type Me, type MyMembership } from './auth-api';
 
@@ -76,8 +76,27 @@ export function useLogout() {
   return useMutation({
     mutationFn: authApi.logout,
     onSuccess: () => {
-      // `clear`, not `invalidate`: nothing cached belongs to an anonymous user.
+      /**
+       * A **full navigation**, not a router call.
+       *
+       * Signing out ends the session, and two things make an in-app navigation the
+       * wrong tool here:
+       *
+       *  - The session provider sits above the router. Clearing the cache detached
+       *    the `me` query from it and left the signed-in name in the public header
+       *    indefinitely (found 2026-12-05).
+       *  - Updating `me` to `null` first made the shell's guard render
+       *    `<Navigate to="/login">` in an effect that landed *after* the router
+       *    call — so "sign out" ended on the sign-in form, the screen the person
+       *    just asked to leave.
+       *
+       * A reload settles both: no cached tenant answer, no mounted guard, and the
+       * landing page asks the server once (it answers anonymously). The same
+       * reasoning the 401 handler in `lib/http.ts` already uses for a session that
+       * ends under a screen.
+       */
       queryClient.clear();
+      window.location.assign('/');
     },
   });
 }

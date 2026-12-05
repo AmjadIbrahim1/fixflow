@@ -51,6 +51,17 @@ function buildApp(nodeEnv: 'development' | 'production' = 'development') {
     throw 'not an error object';
   });
 
+  app.get('/deadlock', () => {
+    // Drizzle wraps the driver error, so the code is on the cause chain.
+    const driver = Object.assign(new Error('deadlock detected'), { code: '40P01' });
+    throw Object.assign(new Error('query failed'), { cause: driver });
+  });
+
+  app.get('/serialization', () => {
+    const driver = Object.assign(new Error('could not serialize access'), { code: '40001' });
+    throw Object.assign(new Error('query failed'), { cause: driver });
+  });
+
   app.use(notFoundHandler);
   app.use(errorHandler({ nodeEnv }));
   return app;
@@ -132,6 +143,17 @@ describe('errorHandler', () => {
 
     expect(response.status).toBe(500);
     expect(response.body.error.code).toBe('INTERNAL_ERROR');
+  });
+
+  it('maps a deadlock or serialization abort to a retryable 409, not a 500', async () => {
+    for (const path of ['/deadlock', '/serialization']) {
+      const response = await request(buildApp()).get(path);
+
+      expect(response.status, path).toBe(409);
+      expect(response.body.error.code, path).toBe('CONFLICT');
+      expect(response.body.error.message, path).toMatch(/retry/i);
+      expect(response.headers['retry-after'], path).toBe('1');
+    }
   });
 
   it('keeps a transport 4xx status instead of reporting a server fault', async () => {

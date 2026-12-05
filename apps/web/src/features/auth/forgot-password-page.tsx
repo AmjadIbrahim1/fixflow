@@ -1,12 +1,14 @@
 import { useMutation } from '@tanstack/react-query';
+import { Mail } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { authApi } from './auth-api';
-import { AuthLayout, BackToSite, FormError } from './auth-layout';
+import { AuthInput, SubmitButton } from './auth-fields';
+import { AuthLayout, AuthNotice, BackToSite, FormError } from './auth-layout';
 
 import { Button } from '@/components/ui/button';
-import { Field, Input } from '@/components/ui/primitives';
+import { Field } from '@/components/ui/primitives';
 import { errorMessageKey } from '@/lib/api-errors';
 
 /**
@@ -34,17 +36,15 @@ export default function ForgotPasswordPage() {
       footer={<BackToSite />}
     >
       {sent ? (
-        <div className="flex flex-col gap-3">
-          <p role="status" className="text-sm text-[var(--color-ink)]">
-            {t('auth.forgotSent')}
-          </p>
+        <div className="flex flex-col gap-4">
+          <AuthNotice tone="success">{t('auth.forgotSent')}</AuthNotice>
           <Button asChild variant="secondary">
             <a href="/login">{t('auth.signIn')}</a>
           </Button>
         </div>
       ) : (
         <form
-          className="flex flex-col gap-4"
+          className="flex flex-col gap-5"
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
@@ -55,8 +55,9 @@ export default function ForgotPasswordPage() {
 
           <Field label={t('auth.email')}>
             {(control) => (
-              <Input
+              <AuthInput
                 {...control}
+                icon={Mail}
                 type="email"
                 autoComplete="email"
                 value={email}
@@ -65,9 +66,9 @@ export default function ForgotPasswordPage() {
             )}
           </Field>
 
-          <Button type="submit" disabled={forgot.isPending}>
+          <SubmitButton pending={forgot.isPending} className="mt-1">
             {forgot.isPending ? t('auth.submitting') : t('auth.sendResetLink')}
-          </Button>
+          </SubmitButton>
         </form>
       )}
     </AuthLayout>

@@ -1,6 +1,8 @@
 import { AppError, type ErrorCode, type ErrorDetail } from '@fixflow/shared';
 import { ZodError } from 'zod';
 
+import { isRetryableTransactionError } from '../lib/pg-errors.js';
+
 import type { ErrorRequestHandler } from 'express';
 
 export interface ErrorHandlerOptions {
@@ -124,6 +126,26 @@ export function errorHandler(options: ErrorHandlerOptions): ErrorRequestHandler 
     if (transport) {
       req.log?.info({ err: error }, 'request rejected by transport layer');
       res.status(transport.status).json(transport.toJSON(requestId));
+      return;
+    }
+
+    // A serialization failure or deadlock is PostgreSQL ordering two writers, not
+    // a server fault: the transaction rolled back and the caller may retry. The
+    // stable 409 keeps a client from treating a normal race as a crash (Q102).
+    if (isRetryableTransactionError(error)) {
+      req.log?.warn({ err: error }, 'transaction aborted by a concurrent writer');
+      const conflict = AppError.fromCode(
+        'CONFLICT',
+        'The request conflicted with another change. Retry it.',
+        undefined,
+        { 'Retry-After': '1' },
+      );
+      if (conflict.headers !== undefined) {
+        for (const [name, value] of Object.entries(conflict.headers)) {
+          res.setHeader(name, value);
+        }
+      }
+      res.status(conflict.status).json(conflict.toJSON(requestId));
       return;
     }
 

@@ -1,14 +1,16 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { Mail } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useSearchParams } from 'react-router';
+import { Navigate, useNavigate, useSearchParams } from 'react-router';
 import { z } from 'zod';
 
+import { AuthInput, PasswordInput, SubmitButton } from './auth-fields';
 import { AuthLayout, BackToSite, FormError } from './auth-layout';
+import { useSessionState } from './session-context';
 import { useLogin } from './use-session';
 
-import { Button } from '@/components/ui/button';
-import { Field, Input } from '@/components/ui/primitives';
+import { Field } from '@/components/ui/primitives';
 import { errorMessageKey } from '@/lib/api-errors';
 
 /**
@@ -38,6 +40,7 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const login = useLogin();
+  const session = useSessionState();
 
   const {
     register,
@@ -58,6 +61,16 @@ export default function LoginPage() {
     }
   });
 
+  /**
+   * A signed-in person who reaches `/login` is sent to the place the guard would
+   * have taken them, rather than being offered a second sign-in. Rendering the form
+   * here was the other half of the "still signed in, still asked to sign in"
+   * defect: the link on the landing page led to a working login screen.
+   */
+  if (session.status === 'authenticated') {
+    return <Navigate to={safeNextPath(params.get('next'))} replace />;
+  }
+
   return (
     <AuthLayout
       title={t('auth.loginTitle')}
@@ -65,7 +78,7 @@ export default function LoginPage() {
       footer={<BackToSite />}
     >
       <form
-        className="flex flex-col gap-4"
+        className="flex flex-col gap-5"
         onSubmit={(event) => {
           void onSubmit(event);
         }}
@@ -78,40 +91,47 @@ export default function LoginPage() {
           error={errors.email?.message ? t(errors.email.message) : undefined}
         >
           {(control) => (
-            <Input {...control} type="email" autoComplete="email" {...register('email')} />
+            <AuthInput
+              {...control}
+              icon={Mail}
+              type="email"
+              autoComplete="email"
+              {...register('email')}
+            />
           )}
         </Field>
 
         <Field
           label={t('auth.password')}
+          labelAction={
+            <a
+              href="/forgot-password"
+              className="rounded-sm text-xs font-medium text-[var(--color-primary)] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
+            >
+              {t('auth.forgotPassword')}
+            </a>
+          }
           error={errors.password?.message ? t(errors.password.message) : undefined}
         >
           {(control) => (
-            <Input
-              {...control}
-              type="password"
-              autoComplete="current-password"
-              {...register('password')}
-            />
+            <PasswordInput {...control} autoComplete="current-password" {...register('password')} />
           )}
         </Field>
 
-        <Button type="submit" disabled={isSubmitting || login.isPending}>
+        <SubmitButton pending={isSubmitting || login.isPending} className="mt-1">
           {login.isPending ? t('auth.submitting') : t('auth.signIn')}
-        </Button>
+        </SubmitButton>
       </form>
 
-      <div className="flex flex-col items-center gap-1 text-xs text-[var(--color-ink-muted)]">
-        <a className="underline" href="/forgot-password">
-          {t('auth.forgotPassword')}
+      <p className="text-center text-xs text-[var(--color-ink-muted)]">
+        {t('auth.noAccount')}{' '}
+        <a
+          className="rounded-sm font-medium text-[var(--color-primary)] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
+          href="/register"
+        >
+          {t('auth.signUp')}
         </a>
-        <p>
-          {t('auth.noAccount')}{' '}
-          <a className="font-medium underline" href="/register">
-            {t('auth.signUp')}
-          </a>
-        </p>
-      </div>
+      </p>
     </AuthLayout>
   );
 }

@@ -15,6 +15,7 @@ import {
   expectPgError,
 } from '../../test/factories.js';
 import { startTestDatabase, type TestDatabase } from '../../test/helpers/database.js';
+import { findOrphanInvoiceCandidates } from '../cleanup.js';
 import { nextInvoiceNumber } from '../invoice-code.js';
 import { withTenant } from '../tenant.js';
 
@@ -547,5 +548,32 @@ describe('invoice schema', () => {
 
     expect(line.amount).toBe('10.56');
     expect(await tdb.db.select().from(invoices).where(eq(invoices.id, invoice.id))).toHaveLength(1);
+  });
+
+  it('lists only draft invoices with no snapshot as orphan-PDF candidates', async () => {
+    const { org, order, member } = await seed();
+    const secondOrder = await createWorkOrder(tdb.db, {
+      tenantId: org.id,
+      requestId: order.requestId,
+    });
+    const draft = await createInvoice(tdb.db, {
+      tenantId: org.id,
+      workOrderId: order.id,
+      createdByMemberId: member.id,
+    });
+    const issued = await createInvoice(tdb.db, {
+      tenantId: org.id,
+      workOrderId: secondOrder.id,
+      createdByMemberId: member.id,
+      status: 'issued',
+      issuedAt: new Date(),
+    });
+
+    const candidates = await withTenant(tdb.db, org.id, (tx) =>
+      findOrphanInvoiceCandidates(tx, org.id),
+    );
+
+    expect(candidates.map((row) => row.id)).toEqual([draft.id]);
+    expect(candidates.map((row) => row.id)).not.toContain(issued.id);
   });
 });

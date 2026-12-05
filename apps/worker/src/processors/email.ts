@@ -33,7 +33,7 @@ export interface EmailRecipients {
   markInvalid(email: string): Promise<boolean>;
 }
 
-export type EmailRecipientStore = (tx: Transaction) => EmailRecipients;
+type EmailRecipientStore = (tx: Transaction) => EmailRecipients;
 
 export interface EmailProcessorOptions {
   mailer: MailDriver;

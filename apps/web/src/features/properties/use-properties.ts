@@ -10,7 +10,7 @@ import { propertiesApi, type PropertyListQuery } from './properties-api';
  * served to another after a sign-in — the client-side twin of the cross-tenant
  * leak the server's RLS policies exist to prevent.
  */
-export const propertyKeys = {
+const propertyKeys = {
   all: ['properties'] as const,
   list: (organizationId: string, query: PropertyListQuery) =>
     ['properties', organizationId, 'list', query] as const,

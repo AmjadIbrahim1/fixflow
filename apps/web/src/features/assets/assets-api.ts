@@ -32,7 +32,7 @@ export interface AssetListResponse {
   nextCursor: string | null;
 }
 
-export interface AssetHistoryEntry {
+interface AssetHistoryEntry {
   requestId: string;
   title: string;
   /** Stored verbatim: an old row keeps parsing after the lifecycle gains a status. */

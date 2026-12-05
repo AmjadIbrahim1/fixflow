@@ -1,18 +1,18 @@
-import {
+﻿import {
   organizationDirectory,
   requestAttachments,
   withTenant,
   type Database,
   type Transaction,
 } from '@fixflow/db';
-import { AppError, uuidv7 } from '@fixflow/shared';
+import { AppError, uuidv7, type StorageDriver } from '@fixflow/shared';
 import { and, eq, isNull, lt } from 'drizzle-orm';
 
 import { detectImageType, MAX_IMAGE_BYTES, mimeOf } from '../../lib/image-signature.js';
 import { notFound } from '../../lib/tenant-rows.js';
 import { recordEvent, requireVisibleRequest } from '../maintenance/activity.js';
 
-import type { LocalStorageDriver, StorageDriver } from '../../lib/storage.js';
+import type { LocalStorageDriver } from '../../lib/storage.js';
 import type { TenantScope } from '../../lib/tenant-scope.js';
 import type {
   AttachmentSummary,

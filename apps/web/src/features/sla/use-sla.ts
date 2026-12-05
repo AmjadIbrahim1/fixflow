@@ -9,7 +9,7 @@ import { slaApi } from './sla-api';
  * keys: a key without the tenant would serve one organization's cached policies
  * after switching to another.
  */
-export const slaKeys = {
+const slaKeys = {
   all: ['sla'] as const,
   policies: (organizationId: string) => ['sla', organizationId, 'policies'] as const,
   overdue: (organizationId: string) => ['sla', organizationId, 'overdue'] as const,

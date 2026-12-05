@@ -1,0 +1,11 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    "packages/db": {
+      "entry": ["src/index.ts", "src/schema/drizzle-schema.ts", "src/**/*.test.ts", "test/**/*.ts"]
+    }
+  },
+  "ignoreIssues": {
+    "packages/shared/src/reminders.ts": ["duplicates"]
+  }
+}

@@ -3,8 +3,8 @@ export type Language = 'ar' | 'en';
 
 export type Direction = 'rtl' | 'ltr';
 
-export const SUPPORTED_LANGUAGES: readonly Language[] = ['ar', 'en'];
-export const DEFAULT_LANGUAGE: Language = 'ar';
+const SUPPORTED_LANGUAGES: readonly Language[] = ['ar', 'en'];
+const DEFAULT_LANGUAGE: Language = 'ar';
 export const LANGUAGE_STORAGE_KEY = 'ff-lang';
 
 /** True for languages written right-to-left. */

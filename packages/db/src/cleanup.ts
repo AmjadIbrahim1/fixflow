@@ -1,5 +1,6 @@
-import { and, eq, isNotNull, lt, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 
+import { invoices } from './schema/billing.js';
 import { organizations } from './schema/organizations.js';
 import { requestAttachments } from './schema/requests.js';
 import { withTenant, type Database, type Transaction } from './tenant.js';
@@ -75,8 +76,35 @@ export async function purgeDeletedAttachments(
   return removed.length;
 }
 
-/** The live tenants a retention sweep must visit. */
-export async function listActiveTenantIds(ownerDb: Database): Promise<string[]> {
+/**
+ * Draft invoices that could own an orphan issue PDF for one tenant (P12-T2).
+ *
+ * A crash between the object-store `put` and the database commit leaves bytes at
+ * the deterministic key while the row is still a draft with no snapshot columns.
+ * Only drafts are candidates: an issued/paid/void invoice legitimately points at
+ * its snapshot, and a draft with a committed key is not a shape the issue path
+ * produces. The caller checks `storage.exists` for each key before deleting, so a
+ * draft that never reached the upload is not touched.
+ */
+export async function findOrphanInvoiceCandidates(
+  tx: Transaction,
+  tenantId: string,
+): Promise<{ id: string }[]> {
+  return tx
+    .select({ id: invoices.id })
+    .from(invoices)
+    .where(
+      and(
+        eq(invoices.tenantId, tenantId),
+        eq(invoices.status, 'draft'),
+        isNull(invoices.issuedPdfKey),
+      ),
+    );
+}
+
+/** The live tenants a retention sweep must visit. */ export async function listActiveTenantIds(
+  ownerDb: Database,
+): Promise<string[]> {
   const rows = await ownerDb
     .select({ id: organizations.id })
     .from(organizations)

@@ -37,7 +37,7 @@ import type { TenantScope } from '../../lib/tenant-scope.js';
  */
 
 /** One printable report is a screenful of context, not a data dump. */
-export const MAX_PDF_ROWS = 1_000;
+const MAX_PDF_ROWS = 1_000;
 
 export interface PdfExportServiceOptions {
   db: Database;

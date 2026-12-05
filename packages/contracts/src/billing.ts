@@ -1,7 +1,7 @@
 import { INVOICE_STATUSES, LOCALES, PAYMENT_METHODS } from '@fixflow/shared';
 import { z } from 'zod';
 
-import { moneyAmountSchema } from './vendors.js';
+import { moneyAmountSchema, positiveMoneyAmountSchema } from './vendors.js';
 
 /**
  * Invoices, their lines, and their payments over HTTP (P11-T2).
@@ -147,7 +147,8 @@ export const issueInvoiceRequestSchema = z
 
 export const recordPaymentRequestSchema = z
   .object({
-    amount: moneyAmountSchema,
+    /** Q103: zero is not a payment; the guard below would throw a `RangeError`. */
+    amount: positiveMoneyAmountSchema,
     method: paymentMethodSchema,
     reference: z.string().trim().min(1).max(100).optional(),
     receivedAt: z.string().datetime().optional(),

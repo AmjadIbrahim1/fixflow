@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    # `master` is this repository's branch; `main` is kept so a rename or a fork
+    # `main` is this repository's branch; `master` is kept so a rename or a fork
     # that uses it still builds. Without both, a push simply never runs CI.
     branches: [main, master]
   pull_request:
@@ -11,19 +11,24 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 env:
   NODE_VERSION: '22'
+  PNPM_VERSION: '10.34.9'
 
 jobs:
   quality:
-    name: Lint · Typecheck · Test · Build
+    name: Quality · format, lint, typecheck, unit
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
       - uses: pnpm/action-setup@v4
         with:
-          version: 10.34.9
+          version: ${{ env.PNPM_VERSION }}
 
       - uses: actions/setup-node@v4
         with:
@@ -34,6 +39,8 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build shared packages
+        # The apps import `@fixflow/*` through their compiled `dist`, so the
+        # typechecker cannot see them until the packages have been built.
         run: pnpm --filter "./packages/**" build
 
       - name: Format check
@@ -45,19 +52,29 @@ jobs:
       - name: Typecheck
         run: pnpm -r typecheck
 
-      - name: Unit tests
+      - name: Unit tests with coverage gate
         # Sequential on purpose: the db and api suites each boot PostgreSQL
         # containers, and running both at once starves the jsdom suites of CPU
-        # (two web tests timed out exactly this way). The root `test` script
-        # carries the same concurrency setting, so CI and a local run agree.
-        run: pnpm test
+        # (two web tests timed out exactly this way). The root `test:coverage`
+        # script carries the same concurrency setting, so CI and a local run
+        # agree. P12-T1: shared and the API enforce an 80% floor.
+        run: pnpm test:coverage
 
-      - name: Build applications
-        run: pnpm -r build
+      - name: Upload coverage reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: |
+            apps/*/coverage/**
+            packages/*/coverage/**
+          if-no-files-found: warn
+          retention-days: 7
 
   integration:
-    name: Integration tests (Postgres + Redis)
+    name: Integration · Postgres + Redis
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:17-alpine
@@ -80,8 +97,10 @@ jobs:
           --health-timeout 3s
           --health-retries 10
     env:
+      NODE_ENV: test
       DATABASE_URL: postgresql://fixflow_owner:fixflow_dev_password@127.0.0.1:5432/fixflow
       DATABASE_URL_APP: postgresql://fixflow_app:fixflow_dev_password@127.0.0.1:5432/fixflow
+      APP_ROLE_PASSWORD: fixflow_dev_password
       REDIS_URL: redis://127.0.0.1:6379
       SESSION_SECRET: ci-session-secret-ci-session-secret
     steps:
@@ -89,7 +108,7 @@ jobs:
 
       - uses: pnpm/action-setup@v4
         with:
-          version: 10.34.9
+          version: ${{ env.PNPM_VERSION }}
 
       - uses: actions/setup-node@v4
         with:
@@ -102,32 +121,26 @@ jobs:
       - name: Build shared packages
         run: pnpm --filter "./packages/**" build
 
-      - name: Create application role and migrate
-        run: |
-          PGPASSWORD=fixflow_dev_password psql -h 127.0.0.1 -U fixflow_owner -d fixflow \
-            -f packages/db/sql/000_roles.sql
-          pnpm db:migrate
+      - name: Migrate the service database
+        # `migrate` creates the runtime role from `APP_ROLE_PASSWORD`; the old
+        # hand-written `000_roles.sql` step was removed when roles moved into the
+        # migration runner (and that file no longer exists).
+        run: pnpm db:migrate
 
-      - name: API integration tests
-        # The quality job above runs the whole suite, Testcontainers included. This
-        # job runs the same integration specs against a *service* database, because
-        # it proves something the container path cannot: that `pnpm db:migrate`
-        # against a bare PostgreSQL — with only the bootstrap SQL applied — leaves
-        # a schema the application can actually serve from.
-        run: pnpm -C apps/api test:integration
+      - name: Integration tests with a per-module count
+        run: pnpm -C apps/api test:integration:report
 
-  e2e:
-    name: End-to-end (Playwright)
+  build:
+    name: Build · all packages and apps
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     needs: [quality]
-    # Enabled once the Playwright config lands in P12.
-    if: ${{ vars.E2E_ENABLED == 'true' }}
     steps:
       - uses: actions/checkout@v4
 
       - uses: pnpm/action-setup@v4
         with:
-          version: 10.34.9
+          version: ${{ env.PNPM_VERSION }}
 
       - uses: actions/setup-node@v4
         with:
@@ -137,11 +150,151 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Install Playwright browsers
+      - name: Build every workspace package and app
+        run: pnpm -r build
+
+  knip:
+    name: Knip · unused files, exports, dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared packages
+        run: pnpm --filter "./packages/**" build
+
+      - name: Check for unused files, exports, and dependencies
+        run: pnpm knip --no-progress
+
+  e2e:
+    name: E2E · seeded Chromium smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [build, integration]
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: fixflow_owner
+          POSTGRES_PASSWORD: fixflow_dev_password
+          POSTGRES_DB: fixflow
+          POSTGRES_INITDB_ARGS: '--locale=C.UTF-8 --encoding=UTF8'
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U fixflow_owner -d fixflow"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      mailpit:
+        image: axllent/mailpit:latest
+        ports: ['1025:1025', '8025:8025']
+    env:
+      NODE_ENV: test
+      LOG_LEVEL: warn
+      DATABASE_URL: postgresql://fixflow_owner:fixflow_dev_password@127.0.0.1:5432/fixflow
+      DATABASE_URL_APP: postgresql://fixflow_app:fixflow_dev_password@127.0.0.1:5432/fixflow
+      APP_ROLE_PASSWORD: fixflow_dev_password
+      REDIS_URL: redis://127.0.0.1:6379
+      SESSION_SECRET: ci-session-secret-ci-session-secret
+      CORS_ORIGINS: http://127.0.0.1:5173,http://localhost:5173
+      API_PUBLIC_URL: http://127.0.0.1:4000
+      WEB_PUBLIC_URL: http://127.0.0.1:5173
+      MAIL_DRIVER: smtp
+      SMTP_HOST: 127.0.0.1
+      SMTP_PORT: '1025'
+      STORAGE_LOCAL_DIR: ./uploads
+      DEMO_MODE: 'false'
+      TRUST_PROXY_HOPS: '0'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared packages
+        run: pnpm --filter "./packages/**" build
+
+      - name: Install Playwright Chromium
         run: pnpm exec playwright install --with-deps chromium
 
-      - name: Start infrastructure
-        run: docker compose -f infrastructure/compose/docker-compose.yml up -d
+      - name: Migrate and seed the demo tenant
+        run: |
+          mkdir -p uploads/exports uploads/invoices uploads/tenants
+          pnpm db:migrate
+          pnpm db:seed
 
-      - name: Run E2E
+      - name: Start API, worker, and web
+        run: |
+          nohup pnpm -C apps/api dev > "$RUNNER_TEMP/api.log" 2>&1 &
+          nohup pnpm -C apps/worker dev > "$RUNNER_TEMP/worker.log" 2>&1 &
+          nohup pnpm -C apps/web dev > "$RUNNER_TEMP/web.log" 2>&1 &
+          echo "started api, worker, and web"
+
+      - name: Wait for the stack
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:4000/health/ready >/dev/null \
+              && curl -fsS http://127.0.0.1:5173 >/dev/null; then
+              echo "stack ready after ${attempt} attempt(s)"
+              exit 0
+            fi
+            sleep 2
+          done
+
+          echo "stack did not become ready in 120s"
+          for log in api worker web; do
+            echo "--- $log.log ---"
+            tail -n 100 "$RUNNER_TEMP/$log.log" || true
+          done
+          exit 1
+
+      - name: Run Playwright
         run: pnpm e2e
+
+      - name: Upload Playwright traces on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-artifacts
+          path: |
+            test-results/**
+            playwright-report/**
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Print server logs on failure
+        if: failure()
+        run: |
+          for log in api worker web; do
+            echo "--- $log.log ---"
+            tail -n 200 "$RUNNER_TEMP/$log.log" || true
+          done

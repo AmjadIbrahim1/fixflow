@@ -43,7 +43,7 @@ import type { RealtimeEventName, RealtimeSignal } from '@fixflow/shared';
  * `@fixflow/shared`, and a field added there should become available here without
  * a second edit that can disagree.
  */
-export type RealtimePayloads = {
+type RealtimePayloads = {
   [S in RealtimeSignal as S['type']]: Omit<S, 'type'>;
 } & {
   /** Sent just before the server closes the socket of a removed member. */
@@ -60,7 +60,7 @@ export type RealtimePayloads = {
 export type RealtimeStatus = 'connecting' | 'connected' | 'disconnected' | 'error';
 
 /** The server's answer to `request.subscribe` / `request.unsubscribe`. */
-export type SubscribeAck =
+type SubscribeAck =
   | { ok: true; requestId: string }
   | { ok: false; code: 'INVALID_REQUEST' | 'NOT_FOUND' | 'INTERNAL_ERROR' | 'TIMEOUT' };
 
@@ -91,7 +91,7 @@ export interface RealtimeSocketOptions {
   auth: (callback: (data: { ticket?: string }) => void) => void;
 }
 
-export type RealtimeSocketFactory = (options: RealtimeSocketOptions) => RealtimeSocket;
+type RealtimeSocketFactory = (options: RealtimeSocketOptions) => RealtimeSocket;
 
 /** How long a subscribe waits for the server's ack before giving up. */
 const SUBSCRIBE_TIMEOUT_MS = 8_000;
@@ -102,7 +102,7 @@ const SUBSCRIBE_TIMEOUT_MS = 8_000;
  * Exported separately because it is also the whole of what a reconnect does, and
  * asserting on it directly is clearer than asserting on a captured callback.
  */
-export async function fetchRealtimeTicket(): Promise<string> {
+async function fetchRealtimeTicket(): Promise<string> {
   const response = await api.post<RealtimeTicketResponse>('/realtime/ticket');
   return response.ticket;
 }

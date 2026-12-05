@@ -1,14 +1,16 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { Mail, User } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router';
+import { Navigate, useNavigate } from 'react-router';
 import { z } from 'zod';
 
+import { AuthInput, PasswordInput, SubmitButton } from './auth-fields';
 import { AuthLayout, BackToSite, FormError } from './auth-layout';
+import { useSessionState } from './session-context';
 import { useRegister } from './use-session';
 
-import { Button } from '@/components/ui/button';
-import { Field, Input } from '@/components/ui/primitives';
+import { Field } from '@/components/ui/primitives';
 import { errorMessageKey } from '@/lib/api-errors';
 import { useLanguageStore } from '@/stores/language-store';
 
@@ -36,6 +38,7 @@ export default function RegisterPage() {
   const navigate = useNavigate();
   const language = useLanguageStore((state) => state.language);
   const registerUser = useRegister();
+  const session = useSessionState();
 
   const {
     register,
@@ -58,6 +61,12 @@ export default function RegisterPage() {
     }
   });
 
+  // Same rule as the sign-in screen: a session already exists, so "create an
+  // account" is not what this person needs.
+  if (session.status === 'authenticated') {
+    return <Navigate to="/app" replace />;
+  }
+
   return (
     <AuthLayout
       title={t('auth.registerTitle')}
@@ -65,7 +74,7 @@ export default function RegisterPage() {
       footer={<BackToSite />}
     >
       <form
-        className="flex flex-col gap-4"
+        className="flex flex-col gap-5"
         onSubmit={(event) => {
           void onSubmit(event);
         }}
@@ -77,7 +86,9 @@ export default function RegisterPage() {
           label={t('auth.name')}
           error={errors.name?.message ? t(errors.name.message) : undefined}
         >
-          {(control) => <Input {...control} autoComplete="name" {...register('name')} />}
+          {(control) => (
+            <AuthInput {...control} icon={User} autoComplete="name" {...register('name')} />
+          )}
         </Field>
 
         <Field
@@ -86,7 +97,13 @@ export default function RegisterPage() {
           error={errors.email?.message ? t(errors.email.message) : undefined}
         >
           {(control) => (
-            <Input {...control} type="email" autoComplete="email" {...register('email')} />
+            <AuthInput
+              {...control}
+              icon={Mail}
+              type="email"
+              autoComplete="email"
+              {...register('email')}
+            />
           )}
         </Field>
 
@@ -96,23 +113,21 @@ export default function RegisterPage() {
           error={errors.password?.message ? t(errors.password.message) : undefined}
         >
           {(control) => (
-            <Input
-              {...control}
-              type="password"
-              autoComplete="new-password"
-              {...register('password')}
-            />
+            <PasswordInput {...control} autoComplete="new-password" {...register('password')} />
           )}
         </Field>
 
-        <Button type="submit" disabled={registerUser.isPending}>
+        <SubmitButton pending={registerUser.isPending} className="mt-1">
           {registerUser.isPending ? t('auth.submitting') : t('auth.signUp')}
-        </Button>
+        </SubmitButton>
       </form>
 
       <p className="text-center text-xs text-[var(--color-ink-muted)]">
         {t('auth.haveAccount')}{' '}
-        <a className="font-medium underline" href="/login">
+        <a
+          className="rounded-sm font-medium text-[var(--color-primary)] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
+          href="/login"
+        >
           {t('auth.signIn')}
         </a>
       </p>

@@ -15,7 +15,7 @@ import { api } from '@/lib/http';
 export type InvoiceStatus = 'draft' | 'issued' | 'partially_paid' | 'paid' | 'void';
 export type PaymentMethod = 'cash' | 'bank_transfer' | 'cheque';
 
-export interface InvoiceLineRow {
+interface InvoiceLineRow {
   id: string;
   description: string;
   amount: string;
@@ -33,7 +33,7 @@ export interface PaymentRow {
   createdAt: string;
 }
 
-export interface InvoiceRow {
+interface InvoiceRow {
   id: string;
   invoiceNumber: string;
   workOrderId: string;
@@ -81,7 +81,7 @@ export interface InvoiceListQuery {
   limit?: number;
 }
 
-export interface InvoiceLineInput {
+interface InvoiceLineInput {
   description: string;
   amount: string;
 }

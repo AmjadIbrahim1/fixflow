@@ -104,14 +104,26 @@ const envSchema = z.object({
   /** Stamped on Sentry events so a regression is attributable to a release. */
   RELEASE_VERSION: optionalString,
 
-  /** Email transport. SMTP is Mailpit in development; Resend in production. */
+  /**
+   * Email transport. SMTP is Mailpit in development; Resend in production.
+   *
+   * `MAIL_DRIVER=resend` outside production is supported **and redirected**:
+   * every message goes to `DEV_TEST_EMAIL` with a `[DEV] ` subject prefix, so a
+   * real provider key can be exercised without mailing a real person.
+   */
   MAIL_DRIVER: z.enum(['smtp', 'resend']).default('smtp'),
-  MAIL_FROM: z.string().default('FixFlow <no-reply@fixflow.local>'),
+  MAIL_FROM: z.string().default('FixFlow Dev <onboarding@resend.dev>'),
   SMTP_HOST: z.string().default('127.0.0.1'),
   SMTP_PORT: z.coerce.number().int().positive().default(1025),
   SMTP_USER: optionalString,
   SMTP_PASSWORD: optionalString,
   RESEND_API_KEY: optionalString,
+  /**
+   * The single inbox every development message is delivered to (see
+   * `mail/redirect.ts`). Absent means "no redirect" — the driver then sends to
+   * the real recipient, which is only ever correct outside a shared environment.
+   */
+  DEV_TEST_EMAIL: optionalString,
 
   /**
    * The public web origin, for the links inside an outgoing email.
@@ -234,6 +246,12 @@ async function main(): Promise<void> {
     : createMailDriver({
         driver: env.MAIL_DRIVER,
         from: env.MAIL_FROM,
+        // Outside production, every message is redirected to one inbox. The
+        // factory treats a missing value as production, so both are passed.
+        environment: env.NODE_ENV,
+        ...(env.DEV_TEST_EMAIL === undefined || env.DEV_TEST_EMAIL === ''
+          ? {}
+          : { devTestEmail: env.DEV_TEST_EMAIL }),
         smtp: {
           host: env.SMTP_HOST,
           port: env.SMTP_PORT,
@@ -248,6 +266,39 @@ async function main(): Promise<void> {
       });
 
   /**
+   * Says out loud where development mail goes.
+   *
+   * A redirect that only exists in code is the kind of thing an operator
+   * discovers by not receiving mail. One startup line answers "which transport,
+   * and will my users be mailed?" before the first job runs.
+   */
+  if (env.NODE_ENV !== 'production' && (env.DEV_TEST_EMAIL ?? '') !== '') {
+    log('development email redirect active', {
+      driver: env.MAIL_DRIVER,
+      to: env.DEV_TEST_EMAIL,
+      note: 'every message is delivered here with a [DEV] subject prefix',
+    });
+  }
+
+  /**
+   * One storage driver for the process (P9-T3, P10-T3).
+   *
+   * Stored exports need it to write the file, the tenant purge needs it to delete
+   * a departing organization's attachments, and the cleanup sweep needs it to
+   * reclaim an invoice PDF left by a crash before the issue commit. One instance
+   * means one storage root and one signing secret: a second
+   * `new LocalStorageDriver(...)` with a different `STORAGE_LOCAL_DIR` would write
+   * exports the API cannot serve.
+   */
+  const storage = new LocalStorageDriver({
+    // Anchored to the workspace root: `./uploads` must mean the same directory
+    // to the API, which serves the link, and to the worker, which writes it.
+    root: resolveStorageRoot(env.STORAGE_LOCAL_DIR, import.meta.url),
+    secret: env.SESSION_SECRET,
+    baseUrl: env.API_PUBLIC_URL,
+  });
+
+  /**
    * Handlers registered so far.
    *
    * The queue *contracts* for all seven queues exist in `queues.ts` and the API can
@@ -256,7 +307,10 @@ async function main(): Promise<void> {
    * a worker with a stub handler would dead-letter every job the moment a producer
    * was wired up, which is not.
    */
-  const processors = [createCleanupProcessor({ log }), createEmailProcessor({ mailer, log })];
+  const processors = [
+    createCleanupProcessor({ log, storage }),
+    createEmailProcessor({ mailer, log }),
+  ];
 
   /**
    * The digest producer, inside the worker.
@@ -342,22 +396,6 @@ async function main(): Promise<void> {
   const notificationsQueue = new Queue('notifications', {
     connection,
     defaultJobOptions: jobOptions.notifications,
-  });
-
-  /**
-   * One storage driver for the process (P9-T3, P10-T3).
-   *
-   * Stored exports need it to write the file, and the tenant purge needs it to
-   * delete a departing organization's attachments. One instance means one storage
-   * root and one signing secret: a second `new LocalStorageDriver(...)` with a
-   * different `STORAGE_LOCAL_DIR` would write exports the API cannot serve.
-   */
-  const storage = new LocalStorageDriver({
-    // Anchored to the workspace root: `./uploads` must mean the same directory
-    // to the API, which serves the link, and to the worker, which writes it.
-    root: resolveStorageRoot(env.STORAGE_LOCAL_DIR, import.meta.url),
-    secret: env.SESSION_SECRET,
-    baseUrl: env.API_PUBLIC_URL,
   });
 
   /**

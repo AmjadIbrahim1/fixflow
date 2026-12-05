@@ -12,8 +12,8 @@ import { api } from '@/lib/http';
  * enforces — the duplication is a type-only cost, not a second source of truth.
  */
 
-export type UnitStatus = 'vacant' | 'occupied';
-export type UnitMemberRelation = 'owner' | 'tenant' | 'occupant';
+type UnitStatus = 'vacant' | 'occupied';
+type UnitMemberRelation = 'owner' | 'tenant' | 'occupant';
 
 export interface PropertySummary {
   id: string;
@@ -54,7 +54,7 @@ export interface UnitMemberSummary {
   isPrimary: boolean;
 }
 
-export interface UnitAssetSummary {
+interface UnitAssetSummary {
   id: string;
   category: string;
   name: string;

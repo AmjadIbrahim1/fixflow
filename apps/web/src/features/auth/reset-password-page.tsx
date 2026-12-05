@@ -4,10 +4,11 @@ import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
 import { authApi } from './auth-api';
-import { AuthLayout, BackToSite, FormError } from './auth-layout';
+import { PasswordInput, SubmitButton } from './auth-fields';
+import { AuthAlert, AuthLayout, AuthNotice, BackToSite, FormError } from './auth-layout';
 
 import { Button } from '@/components/ui/button';
-import { Field, Input } from '@/components/ui/primitives';
+import { Field } from '@/components/ui/primitives';
 import { errorMessageKey } from '@/lib/api-errors';
 
 /**
@@ -34,12 +35,12 @@ export default function ResetPasswordPage() {
   if (token === null) {
     return (
       <AuthLayout title={t('auth.resetTitle')} footer={<BackToSite />}>
-        <p role="alert" className="text-sm text-[var(--color-danger)]">
-          {t('auth.errors.tokenInvalid')}
-        </p>
-        <Button asChild variant="secondary">
-          <a href="/forgot-password">{t('auth.forgotTitle')}</a>
-        </Button>
+        <div className="flex flex-col gap-4">
+          <AuthAlert tone="error">{t('auth.errors.tokenInvalid')}</AuthAlert>
+          <Button asChild variant="secondary">
+            <a href="/forgot-password">{t('auth.forgotTitle')}</a>
+          </Button>
+        </div>
       </AuthLayout>
     );
   }
@@ -51,17 +52,15 @@ export default function ResetPasswordPage() {
       footer={<BackToSite />}
     >
       {done ? (
-        <div className="flex flex-col gap-3">
-          <p role="status" className="text-sm text-[var(--color-ink)]">
-            {t('auth.resetDone')}
-          </p>
+        <div className="flex flex-col gap-4">
+          <AuthNotice tone="success">{t('auth.resetDone')}</AuthNotice>
           <Button asChild>
             <a href="/login">{t('auth.signIn')}</a>
           </Button>
         </div>
       ) : (
         <form
-          className="flex flex-col gap-4"
+          className="flex flex-col gap-5"
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
@@ -72,9 +71,8 @@ export default function ResetPasswordPage() {
 
           <Field label={t('auth.newPassword')} hint={t('auth.passwordHint')}>
             {(control) => (
-              <Input
+              <PasswordInput
                 {...control}
-                type="password"
                 autoComplete="new-password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
@@ -82,9 +80,9 @@ export default function ResetPasswordPage() {
             )}
           </Field>
 
-          <Button type="submit" disabled={reset.isPending}>
+          <SubmitButton pending={reset.isPending} className="mt-1">
             {reset.isPending ? t('auth.submitting') : t('auth.resetAction')}
-          </Button>
+          </SubmitButton>
         </form>
       )}
     </AuthLayout>

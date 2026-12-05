@@ -4,6 +4,19 @@
 > **Date:** November 26, 2026
 > **Purpose:** A single reference that captures my understanding of the project and your decisions, and flags the points that must be settled before implementation starts.
 
+> **Reading the numbers (updated 2026-12-05):**
+> This file's 100 answers are **U-1 … U-100**; every table below labels its first column `U #`.
+> The 100 edge-case rulings live in `edgeCases.md` and are **E-1 … E-100**. A bare `Qn`
+> means *this file's* answer (`U-n`): the same number in `edgeCases.md` is that file's own
+> ruling, which is why Q18 can mean two different things without either document being
+> wrong. Cross-document references must carry the `U-` / `E-` prefix.
+>
+> **Status:** the twelve open points in Section 2 were settled as the build started.
+> `Plan.md` §0.1 (D1, D2, D4, D5) and §0.2 (R1–R26) are the binding record, and the
+> parameters in `edgeCases.md` §15 were adopted in `Plan.md` §0.3. This file is the
+> historical record of the answers, not the current decision log.
+
+
 **Status markers used in the tables:**
 
 | Marker | Meaning |
@@ -68,6 +81,19 @@
 ---
 
 ## 2. Points Requiring a Decision
+
+> **Settled (2026-12-05).** All five "must be settled" points were decided before Phase 1.
+> The sections below are kept as the record of *why* each was open; this table is what a
+> reader should trust.
+>
+> | Decision | Resolution | Binding record |
+> |---|---|---|
+> | D1 API style | REST + OpenAPI under `/api/v1`; no tRPC | `Plan.md` §0.1 |
+> | D2 Auth & hosting | Server-side Redis sessions behind an opaque `HttpOnly` cookie, first-party `/api` proxy, one-time socket tickets | `Plan.md` §0.1, §0.2 R13/R14 |
+> | D3 One organization | Schema supports multi-membership; the MVP enforces one active membership in the service; open registration → search → join request → manager approval | `Plan.md` §0.2 R1/R2 |
+> | D4 Billing | Last phase; EGP-only internal invoices, no payment gateway | `Plan.md` §0.1 |
+> | D5 State & forms | TanStack Query + Zustand + React Hook Form/Zod (no Redux, no TanStack Form) | `Plan.md` §0.1 |
+
 
 ### 🔴 Must be settled before Phases 1–4
 
@@ -177,7 +203,7 @@
 
 ### 3.1 Vision and goal
 
-| # | Question | Your answer | Status |
+| U # | Question | Your answer | Status |
 |---|---|---|---|
 | 1 | Primary goal | Portfolio for job applications | ✅ |
 | 2 | Target segment | All (property management + compounds + offices) | ✅ |
@@ -192,7 +218,7 @@
 
 ### 3.2 Users and roles
 
-| # | Question | Your answer | Status |
+| U # | Question | Your answer | Status |
 |---|---|---|---|
 | 11 | User types | Residents + employees/managers/technicians | ✅ |
 | 12 | Permission system | Multi-role + custom permissions | ✅ |
@@ -207,7 +233,7 @@
 
 ### 3.3 Maintenance lifecycle and workflow
 
-| # | Question | Your answer | Status |
+| U # | Question | Your answer | Status |
 |---|---|---|---|
 | 21 | Request vs. work order relationship | A request has multiple work orders | ✅ |
 | 22 | Statuses | As in the floor plan | ✅ |
@@ -222,7 +248,7 @@
 
 ### 3.4 Scope and features
 
-| # | Question | Your answer | Status |
+| U # | Question | Your answer | Status |
 |---|---|---|---|
 | 31 | SLA system | Response + Resolution | ✅ |
 | 32 | SLA working hours | 24/7 | ✅ |
@@ -235,7 +261,7 @@
 
 ### 3.5 Frontend and UX
 
-| # | Question | Your answer | Status |
+| U # | Question | Your answer | Status |
 |---|---|---|---|
 | 39 | Languages | Arabic + English | ✅ |
 | 40 | Default language | Arabic | ✅ |
@@ -258,7 +284,7 @@
 
 ### 3.6 Backend and architecture
 
-| # | Question | Your answer | Status |
+| U # | Question | Your answer | Status |
 |---|---|---|---|
 | 57 | Framework | Express 5 | ✅ |
 | 58 | Module layers | Controller / Service / Repository | ✅ |
@@ -274,7 +300,7 @@
 
 ### 3.7 Database and multi-tenancy
 
-| # | Question | Your answer | Status |
+| U # | Question | Your answer | Status |
 |---|---|---|---|
 | 68 | Database hosting | Neon | ✅ (N1) |
 | 69 | Tenancy model | Shared schema + tenant_id + RLS | ✅ |
@@ -291,7 +317,7 @@
 
 ### 3.8 Authentication and security
 
-| # | Question | Your answer | Status |
+| U # | Question | Your answer | Status |
 |---|---|---|---|
 | 80 | Access token | Session cookie | ⚠️ (D2) |
 | 81 | Token storage | Other (unspecified) | ❓ (D2) |
@@ -303,7 +329,7 @@
 
 ### 3.9 Extra infrastructure and integrations
 
-| # | Question | Your answer | Status |
+| U # | Question | Your answer | Status |
 |---|---|---|---|
 | 87 | Redis | In the MVP | ✅ |
 | 88 | Realtime | Socket.IO | ✅ |
@@ -314,7 +340,7 @@
 
 ### 3.10 Testing, DevOps, and documentation
 
-| # | Question | Your answer | Status |
+| U # | Question | Your answer | Status |
 |---|---|---|---|
 | 93 | Testing priority | Unit tests | ⚠️ (D10) |
 | 94 | Coverage target | 80% | ✅ |
@@ -350,6 +376,11 @@
 - **Will not be built:** PWA, push and WhatsApp/SMS, video attachments, multi-currency, Google OAuth / 2FA / magic link.
 
 ### Per decision D4
+
+**Settled:** billing is the **last phase**, EGP-only internal invoices with no gateway
+(`Plan.md` §0.1). The paragraph below is the original answer, kept as the record.
+
+
 - Billing and Stripe: currently "core" per your answer; my recommendation is to move it to the last phase.
 
 ---

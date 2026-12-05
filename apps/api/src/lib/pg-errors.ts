@@ -10,9 +10,16 @@ export function isUniqueViolation(error: unknown): boolean {
   return hasPgCode(error, '23505');
 }
 
-/** `23503` — a foreign key target does not exist (or is in another tenant). */
-export function isForeignKeyViolation(error: unknown): boolean {
-  return hasPgCode(error, '23503');
+/**
+ * `40001` (serialization failure) or `40P01` (deadlock detected).
+ *
+ * PostgreSQL aborts one of two transactions that cannot be ordered; the write
+ * did not happen and the caller can safely try again. Reporting these as a 500
+ * invites a retry loop against a server that is behaving exactly as documented,
+ * so they map to `409 CONFLICT` with `Retry-After` instead (edgeCases Q102).
+ */
+export function isRetryableTransactionError(error: unknown): boolean {
+  return hasPgCode(error, '40001') || hasPgCode(error, '40P01');
 }
 
 function hasPgCode(error: unknown, code: string): boolean {

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { LocalStorageDriver, resolveStorageRoot } from './storage.js';
+import { InMemoryStorageDriver, LocalStorageDriver, resolveStorageRoot } from './storage.js';
 
 /**
  * The local storage driver (P5-T4).
@@ -133,5 +133,37 @@ describe('LocalStorageDriver', () => {
 
     // Nothing was written anywhere outside the root.
     await expect(storage.get('../escape')).rejects.toThrow(/escapes the storage root/);
+  });
+});
+
+/**
+ * The in-memory driver is what the API and worker test suites use, so its
+ * behaviour has to match the disk driver closely enough that a passing test is
+ * evidence about a real object store: an object exists exactly while it is
+ * stored, a delete is idempotent, and a link names the route that serves the key.
+ */
+describe('InMemoryStorageDriver', () => {
+  it('stores, replaces, and deletes objects', async () => {
+    const storage = new InMemoryStorageDriver();
+
+    expect(await storage.exists('invoices/t/i.pdf')).toBe(false);
+    await storage.put('invoices/t/i.pdf', new Uint8Array([1, 2]));
+    await storage.put('invoices/t/i.pdf', new Uint8Array([3]));
+    expect(Array.from((await storage.get('invoices/t/i.pdf')) ?? [])).toEqual([3]);
+
+    await storage.delete('invoices/t/i.pdf');
+    await storage.delete('invoices/t/i.pdf');
+    expect(await storage.get('invoices/t/i.pdf')).toBeNull();
+    expect(storage.keys()).toEqual([]);
+  });
+
+  it('names the namespace route in a signed link', () => {
+    const storage = new InMemoryStorageDriver();
+
+    const link = storage.signedUrl('tenants/t/photo.jpg', 300);
+    const exportLink = storage.signedUrl('exports/t/requests.csv', 300);
+
+    expect(link.url).toContain('/api/v1/uploads/raw/');
+    expect(exportLink.url).toContain('/api/v1/exports/raw/');
   });
 });

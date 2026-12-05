@@ -1,13 +1,15 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Mail } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
 import { authApi } from './auth-api';
-import { AuthLayout, BackToSite, FormError } from './auth-layout';
+import { AuthInput, SubmitButton } from './auth-fields';
+import { AuthLayout, AuthNotice, BackToSite, FormError } from './auth-layout';
 
 import { Button } from '@/components/ui/button';
-import { Field, Input } from '@/components/ui/primitives';
+import { Field } from '@/components/ui/primitives';
 import { errorMessageKey } from '@/lib/api-errors';
 
 /**
@@ -70,64 +72,59 @@ export default function VerifyEmailPage() {
       subtitle={outcome === 'verified' ? undefined : t('auth.verifySubtitle')}
       footer={<BackToSite />}
     >
-      {outcome === 'verifying' ? (
-        <p role="status" className="text-sm text-[var(--color-ink-muted)]">
-          {t('auth.verifying')}
-        </p>
-      ) : null}
+      <div className="flex flex-col gap-4">
+        {outcome === 'verifying' ? <AuthNotice>{t('auth.verifying')}</AuthNotice> : null}
 
-      {outcome === 'verified' ? (
-        <div className="flex flex-col gap-3">
-          <p role="status" className="text-sm text-[var(--color-ink)]">
-            {t('auth.verified')}
-          </p>
-          <Button asChild>
-            <a href="/login">{t('auth.signIn')}</a>
-          </Button>
-        </div>
-      ) : null}
+        {outcome === 'verified' ? (
+          <div className="flex flex-col gap-4">
+            <AuthNotice tone="success">{t('auth.verified')}</AuthNotice>
+            <Button asChild>
+              <a href="/login">{t('auth.signIn')}</a>
+            </Button>
+          </div>
+        ) : null}
 
-      {outcome === 'failed' ? <FormError messageKey={failureKey} /> : null}
+        {outcome === 'failed' ? <FormError messageKey={failureKey} /> : null}
 
-      {outcome === 'idle' ? (
-        <div className="flex flex-col gap-3">
-          <p role="status" className="text-sm text-[var(--color-ink)]">
+        {outcome === 'idle' ? (
+          <AuthNotice>
             {email ? t('auth.registerSentBody', { email }) : t('auth.verifySubtitle')}
-          </p>
-        </div>
-      ) : null}
+          </AuthNotice>
+        ) : null}
 
-      {outcome !== 'verified' ? (
-        <form
-          className="flex flex-col gap-3 border-t border-[var(--color-border)] pt-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (address.trim() !== '') resend.mutate(address.trim());
-          }}
-        >
-          <Field label={t('auth.email')}>
-            {(control) => (
-              <Input
-                {...control}
-                type="email"
-                autoComplete="email"
-                value={address}
-                onChange={(event) => setAddress(event.target.value)}
-              />
-            )}
-          </Field>
+        {outcome !== 'verified' ? (
+          <form
+            className="flex flex-col gap-4 border-t border-[var(--color-border)] pt-5"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (address.trim() !== '') resend.mutate(address.trim());
+            }}
+          >
+            <Field label={t('auth.email')}>
+              {(control) => (
+                <AuthInput
+                  {...control}
+                  icon={Mail}
+                  type="email"
+                  autoComplete="email"
+                  value={address}
+                  onChange={(event) => setAddress(event.target.value)}
+                />
+              )}
+            </Field>
 
-          <Button type="submit" variant="secondary" disabled={resend.isPending}>
-            {t('auth.resend')}
-          </Button>
+            <SubmitButton variant="secondary" pending={resend.isPending}>
+              {t('auth.resend')}
+            </SubmitButton>
 
-          {resendNote !== null ? (
-            <p role="status" className="text-xs text-[var(--color-ink-muted)]">
-              {t(resendNote)}
-            </p>
-          ) : null}
-        </form>
-      ) : null}
+            {resendNote !== null ? (
+              <p role="status" className="text-xs text-[var(--color-ink-muted)]">
+                {t(resendNote)}
+              </p>
+            ) : null}
+          </form>
+        ) : null}
+      </div>
     </AuthLayout>
   );
 }

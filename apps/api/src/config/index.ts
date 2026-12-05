@@ -26,4 +26,3 @@ export function bootstrapEnv(): Env {
 }
 
 export type { Env };
-export { loadEnv };

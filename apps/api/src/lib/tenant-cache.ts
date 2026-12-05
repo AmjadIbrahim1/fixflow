@@ -25,10 +25,10 @@
  * call site must cost at most one window of staleness, not "until the process
  * restarts".
  */
-export const DEFAULT_TENANT_CACHE_TTL_SECONDS = 60;
+const DEFAULT_TENANT_CACHE_TTL_SECONDS = 60;
 
 /** A generation counter that outlives every report; 30 days is plenty. */
-export const DEFAULT_GENERATION_TTL_SECONDS = 30 * 86_400;
+const DEFAULT_GENERATION_TTL_SECONDS = 30 * 86_400;
 
 /** The slice of Redis this cache uses. `FakeRedis` implements the same shape. */
 export interface CacheRedisClient {
@@ -56,7 +56,7 @@ export function tenantCacheKey(tenantId: string, resource: string, generation: s
 }
 
 /** The per-tenant generation counter that invalidates every resource at once. */
-export function tenantGenerationKey(tenantId: string): string {
+function tenantGenerationKey(tenantId: string): string {
   return `cache:${tenantId}:generation`;
 }
 

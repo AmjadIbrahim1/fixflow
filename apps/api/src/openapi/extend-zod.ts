@@ -12,5 +12,3 @@ import { z } from 'zod';
  * Imported for its side effect — the exported `z` is the same instance.
  */
 extendZodWithOpenApi(z);
-
-export { z };

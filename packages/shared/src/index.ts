@@ -74,6 +74,7 @@ export {
   canTransitionInvoice,
   computeInvoiceTotals,
   invoiceBalanceMinor,
+  invoicePdfObjectKey,
   invoiceStatusForPayments,
   minorUnitsToMoney,
   moneyToMinorUnits,
@@ -177,11 +178,11 @@ export type {
   SystemRoleKey,
 } from './permissions.js';
 /**
- * The storage drivers are **not** re-exported here.
+ * The storage **interface** is re-exported here; the drivers are not.
  *
- * They touch `node:fs` and `node:path`, and this barrel is imported by the browser
- * bundle — a re-export pulls a Node built-in into a page and the production build
- * fails on an unresolvable `mkdir`. Node-only callers import
- * `@fixflow/shared/storage`; the subpath in `package.json` is the one place that
- * decision is written down.
+ * A type-only export is erased before bundling, so it cannot pull `node:fs` into
+ * the browser bundle. The implementations still live on the
+ * `@fixflow/shared/storage` subpath, which is the one place a Node caller chooses
+ * the filesystem driver.
  */
+export type { StorageDriver } from './storage.js';

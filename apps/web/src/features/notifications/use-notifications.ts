@@ -13,7 +13,7 @@ import type { UpdateNotificationPreferencesRequest } from '@fixflow/contracts';
  * a preference belongs to the person, not the membership (edge Q73), so switching
  * tenants must not refetch or invalidate it.
  */
-export const notificationKeys = {
+const notificationKeys = {
   all: ['notifications'] as const,
   list: (organizationId: string, params: NotificationListParams) =>
     ['notifications', organizationId, 'list', params] as const,

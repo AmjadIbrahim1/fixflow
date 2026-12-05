@@ -13,6 +13,4 @@ export {
   InMemoryStorageDriver,
   LocalStorageDriver,
   resolveStorageRoot,
-  type SignedUrl,
-  type StorageDriver,
 } from '@fixflow/shared/storage';

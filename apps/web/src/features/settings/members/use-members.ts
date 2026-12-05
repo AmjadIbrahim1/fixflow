@@ -9,7 +9,7 @@ import { membersApi } from './members-api';
  * SLA keys: a key without the tenant would serve one organization's people after
  * switching to another.
  */
-export const membersKeys = {
+const membersKeys = {
   all: ['members'] as const,
   roster: (organizationId: string) => ['members', organizationId, 'roster'] as const,
   roleOptions: (organizationId: string) => ['members', organizationId, 'role-options'] as const,

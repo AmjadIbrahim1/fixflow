@@ -65,7 +65,7 @@ export interface RequestSummary {
   sla?: SlaBadge | null;
 }
 
-export interface RequestDetail extends RequestSummary {
+interface RequestDetail extends RequestSummary {
   description: string;
 }
 

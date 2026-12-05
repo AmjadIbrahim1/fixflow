@@ -1,3 +1,4 @@
+import { Clock, LogOut } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Navigate } from 'react-router';
 
@@ -32,26 +33,33 @@ export default function PendingPage() {
       title={t('auth.pendingTitle')}
       subtitle={membership.status === 'pending' ? t('auth.pendingBody') : t('auth.rejectedBody')}
     >
-      <dl className="flex flex-col gap-1 text-sm">
-        <div className="flex items-baseline justify-between gap-3">
-          <dt className="text-[var(--color-ink-muted)]">{t('auth.organization')}</dt>
-          <dd className="font-medium text-[var(--color-ink)]">{membership.organization.name}</dd>
+      <dl className="flex flex-col overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-raised)]/50">
+        <div className="flex items-baseline justify-between gap-4 px-4 py-3">
+          <dt className="text-xs text-[var(--color-ink-muted)]">{t('auth.organization')}</dt>
+          <dd className="min-w-0 truncate text-sm font-medium text-[var(--color-ink)]">
+            {membership.organization.name}
+          </dd>
         </div>
-        <div className="flex items-baseline justify-between gap-3">
-          <dt className="text-[var(--color-ink-muted)]">{t('auth.status')}</dt>
-          <dd className="font-medium text-[var(--color-ink)]">
-            {t(`auth.statuses.${membership.status}`)}
+        <div className="flex items-baseline justify-between gap-4 border-t border-[var(--color-border)] px-4 py-3">
+          <dt className="text-xs text-[var(--color-ink-muted)]">{t('auth.status')}</dt>
+          <dd>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--color-status-pending-soft)] px-2.5 py-1 text-xs font-medium text-[var(--color-ink)]">
+              <Clock aria-hidden="true" className="size-3.5 text-[var(--color-ink-muted)]" />
+              <span>{t(`auth.statuses.${membership.status}`)}</span>
+            </span>
           </dd>
         </div>
       </dl>
 
       <Button
         variant="secondary"
+        className="gap-2"
         disabled={logout.isPending}
         onClick={() => {
           logout.mutate();
         }}
       >
+        <LogOut aria-hidden="true" className="size-4" />
         {t('auth.signOut')}
       </Button>
     </AuthLayout>

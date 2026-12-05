@@ -1,4 +1,4 @@
-﻿import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18next from 'i18next';
@@ -269,7 +269,13 @@ describe('vendor screen', () => {
     mockServer(server);
     renderPage();
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Approve' }));
+    // Wait for the queue itself before reaching for a button inside it. Clicking
+    // `findByRole` alone raced the list query: the button can only exist once
+    // the quote has rendered, so the assertion is about the refusal, not about
+    // how quickly an unrelated query settled.
+    expect(await screen.findByText(/ACME Maintenance — 1500.00 EGP/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
     expect(await screen.findByText(/permission/i)).toBeInTheDocument();
   });
 });

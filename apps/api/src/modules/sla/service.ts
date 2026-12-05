@@ -45,9 +45,6 @@ import type { SlaInstance, SlaPolicy as SlaPolicyRow, Database, Transaction } fr
  *     would attribute a promise to an organization that never made it.
  */
 
-/** What happens when no policy is configured for a request. */
-export const NO_POLICY = null;
-
 interface PolicyRowForTiming {
   id: string;
   version: number;
@@ -717,7 +714,7 @@ export class SlaService {
   }
 }
 
-export interface RequestSlaRow {
+interface RequestSlaRow {
   requestId: string;
   requestCode: string;
   requestTitle: string;

@@ -4,11 +4,12 @@ import { useTranslation } from 'react-i18next';
 import { Navigate, useNavigate } from 'react-router';
 
 import { authApi, type OrganizationSummary } from './auth-api';
+import { AuthInput } from './auth-fields';
 import { AuthLayout, BackToSite, FormError } from './auth-layout';
 import { useLogout, useMe, useMembership } from './use-session';
 
 import { Button } from '@/components/ui/button';
-import { Field, Input } from '@/components/ui/primitives';
+import { Field } from '@/components/ui/primitives';
 import { errorMessageKey } from '@/lib/api-errors';
 import { clearDraft, readDraft, saveDraft } from '@/lib/form-draft';
 
@@ -115,7 +116,7 @@ export default function JoinPage() {
 
           <Field label={t('auth.joinSearchLabel')}>
             {(control) => (
-              <Input
+              <AuthInput
                 {...control}
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
@@ -163,7 +164,7 @@ export default function JoinPage() {
 
         <Field label={t('auth.orgName')}>
           {(control) => (
-            <Input
+            <AuthInput
               {...control}
               value={orgName}
               onChange={(event) => setOrgName(event.target.value)}
@@ -173,7 +174,7 @@ export default function JoinPage() {
 
         <Field label={t('auth.orgSlug')} hint={t('auth.orgSlugHint')}>
           {(control) => (
-            <Input
+            <AuthInput
               {...control}
               dir="ltr"
               value={orgSlug}

@@ -1,11 +1,25 @@
 import '@testing-library/jest-dom/vitest';
 
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
 
 import type { RealtimeClient } from '@/lib/socket';
 
 import { setRealtimeClientFactory } from '@/hooks/use-socket';
+
+/**
+ * Five seconds, not the one-second default.
+ *
+ * `findBy*` and `waitFor` poll for one second before they give up, and that is
+ * independent of the ten-second `testTimeout` in `vite.config.ts`. Forty files
+ * render in parallel, so a screen that needs 300 ms alone can need 1.5 s while
+ * coverage instrumentation is running — and the failure it produces says "the
+ * button is missing", which is not the truth. This was a real intermittent red:
+ * `vendors.test.tsx` failed in the coverage gate (1.19 s) and passed in the
+ * plain run, with no code change between them. Raising the *wait* keeps every
+ * assertion strict; only the patience changes.
+ */
+configure({ asyncUtilTimeout: 5_000 });
 
 /**
  * jsdom does not implement `matchMedia`, which the theme resolver calls. A stub

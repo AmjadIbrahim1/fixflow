@@ -84,7 +84,7 @@ export async function workOrderAssigneeMemberIds(
  * function is only ever called with a membership id the caller already proved
  * belongs to the tenant in the job payload.
  */
-export interface MemberRecipient {
+interface MemberRecipient {
   email: string;
   locale: 'ar' | 'en';
 }

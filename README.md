@@ -120,12 +120,17 @@ API documentation: <http://127.0.0.1:4000/api/v1/docs> (document JSON at `/api/v
 Every one of these runs in CI and passes on `main`:
 
 ```bash
-pnpm -r typecheck      # seven packages
+pnpm format:check      # prettier
 pnpm -r lint           # eslint, zero warnings allowed
-pnpm -r test           # 902 tests: 92 shared · 161 db · 42 worker · 414 api · 188 web · 5 contracts
+pnpm -r typecheck      # seven packages
+pnpm test:coverage     # the whole suite plus the 80% domain floor
 pnpm -r build          # contracts, db, shared, api, worker, vite build
-pnpm format:check
+pnpm knip              # dead files, exports, and dependencies
+pnpm e2e               # Playwright against the seeded stack
 ```
+
+The five required checks, their job names, local equivalents, and the E2E setup are documented in
+[`docs/ci.md`](docs/ci.md).
 
 The database suites start a disposable PostgreSQL container (Testcontainers) and apply the **product's
 own** migrations and bootstrap SQL, so a suite cannot pass against a schema nothing deploys.

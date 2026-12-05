@@ -24,13 +24,13 @@ export interface OrganizationSummary {
   slug: string;
 }
 
-export interface RoleSummary {
+interface RoleSummary {
   id: string;
   name: string;
   systemKey: string | null;
 }
 
-export type MembershipStatus = 'pending' | 'active' | 'suspended';
+type MembershipStatus = 'pending' | 'active' | 'suspended';
 
 export interface MyMembership {
   membershipId: string;

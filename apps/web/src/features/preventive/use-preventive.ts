@@ -11,7 +11,7 @@ import { requestsApi, type CategoryNode } from '@/features/requests/requests-api
  * vendor and role keys: a key without the tenant would serve one organization's
  * schedules after switching to another.
  */
-export const preventiveKeys = {
+const preventiveKeys = {
   all: ['preventive'] as const,
   list: (organizationId: string) => ['preventive', organizationId, 'list'] as const,
   detail: (organizationId: string, scheduleId: string) =>

@@ -11,6 +11,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:integration": "vitest run integration",
+    "test:integration:report": "tsx scripts/integration-report.ts",
     "test:coverage": "vitest run --coverage",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
@@ -48,6 +49,7 @@
     "@types/pg": "^8.23.1",
     "@types/supertest": "^6.0.2",
     "@types/swagger-ui-express": "^4.1.8",
+    "@vitest/coverage-v8": "2.1.9",
     "drizzle-orm": "^0.38.4",
     "eslint": "^9.18.0",
     "openapi3-ts": "^4.6.2",
@@ -55,7 +57,6 @@
     "pg": "^8.23.1",
     "socket.io-client": "^4.8.4",
     "supertest": "^7.0.0",
-    "testcontainers": "^10.28.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.3",
     "vitest": "^2.1.8"

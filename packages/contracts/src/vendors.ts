@@ -26,6 +26,21 @@ export const moneyAmountSchema = z
   .string()
   .regex(/^\d{1,10}(\.\d{1,2})?$/, 'amount must be a decimal string with at most two places');
 
+/**
+ * A money amount that must actually move money (edgeCases Q103).
+ *
+ * `moneyAmountSchema` describes the *format*; a line can legitimately be zero
+ * because a free item is still a line on the bill. A payment cannot: zero is not
+ * a receipt, and the shared balance guard throws a `RangeError` for it. Refusing
+ * it here means the caller gets the ordinary `400 VALIDATION_ERROR` with a field
+ * path instead of a 500 from a domain invariant that never expected a malformed
+ * input to reach it.
+ */
+export const positiveMoneyAmountSchema = moneyAmountSchema.refine(
+  (value) => !/^0+(?:\.0{1,2})?$/.test(value),
+  { message: 'amount must be greater than zero' },
+);
+
 export const quoteStatusSchema = z.enum(QUOTE_STATUSES);
 
 /** A firm the tenant hires, with the numbers the list screen shows. */

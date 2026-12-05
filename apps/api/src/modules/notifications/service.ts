@@ -6,12 +6,7 @@ import {
   notifications,
   type Notification,
 } from '@fixflow/db';
-import {
-  NOTIFICATION_CHANNELS,
-  NOTIFICATION_TYPES,
-  type NotificationChannel,
-  type NotificationType,
-} from '@fixflow/shared';
+import { NOTIFICATION_CHANNELS, NOTIFICATION_TYPES, type NotificationType } from '@fixflow/shared';
 import { and, desc, eq, isNull, lt, notInArray, or, sql, type SQL } from 'drizzle-orm';
 
 import { decodeCursor, DEFAULT_PAGE_SIZE, paginate } from '../../lib/cursor.js';
@@ -289,6 +284,3 @@ function mapNotification(row: Notification) {
     createdAt: row.createdAt.toISOString(),
   };
 }
-
-/** Exported for the producers, so a `channel` typo is a compile error. */
-export type { NotificationChannel };

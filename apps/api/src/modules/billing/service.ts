@@ -25,10 +25,12 @@ import {
   assertInvoiceTransition,
   assertPaymentWithinBalance,
   computeInvoiceTotals,
+  invoicePdfObjectKey,
   invoiceStatusForPayments,
   minorUnitsToMoney,
   moneyToMinorUnits,
   type Locale,
+  type StorageDriver,
 } from '@fixflow/shared';
 import { and, asc, desc, eq, ilike, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 
@@ -39,7 +41,6 @@ import { recordEvent } from '../maintenance/activity.js';
 import { renderInvoiceDocument } from './invoice-pdf.js';
 
 import type { PdfRenderer } from '../../lib/pdf-browser.js';
-import type { StorageDriver } from '../../lib/storage.js';
 import type { TenantScope } from '../../lib/tenant-scope.js';
 import type {
   CreateInvoiceRequest,
@@ -400,12 +401,26 @@ export class BillingService {
         .where(eq(organizations.id, scope.tenantId));
 
       const locale: Locale = input.lang ?? DEFAULT_LOCALE;
+      /**
+       * The document is rendered from the state the invoice is **about to have**,
+       * not the draft row it still is. Rendering `detail` directly printed the
+       * Draft badge and "Not issued yet" on the invoice that was being issued
+       * (edgeCases Q109): the bytes were immutable but contradicted the number
+       * they carried. The snapshot is explicit so a future status change cannot
+       * leak into it either.
+       */
+      const issueSnapshot: InvoiceDetail = {
+        ...detail,
+        status: 'issued',
+        issuedAt: now.toISOString(),
+        dueAt: dueAt === null ? null : dueAt.toISOString(),
+      };
       const document = renderInvoiceDocument({
         organizationName: tenant?.name ?? '',
         timeZone: tenant?.timeZone ?? 'Africa/Cairo',
         locale,
         generatedAt: now,
-        invoice: detail,
+        invoice: issueSnapshot,
       });
       const body = await this.renderer.render(document.html, {
         format: 'A4',
@@ -413,7 +428,7 @@ export class BillingService {
         footerTemplate: document.footerTemplate,
       });
 
-      const key = this.snapshotKey(scope.tenantId, invoiceId);
+      const key = invoicePdfObjectKey(scope.tenantId, invoiceId);
       const hash = createHash('sha256').update(body).digest('hex');
       await this.storage.put(key, body);
 
@@ -930,10 +945,6 @@ export class BillingService {
       .where(and(eq(invoiceLines.tenantId, tenantId), inArray(invoiceLines.invoiceId, ids)))
       .groupBy(invoiceLines.invoiceId);
     return new Map(rows.map((row) => [row.invoiceId, row.count]));
-  }
-
-  private snapshotKey(tenantId: string, invoiceId: string): string {
-    return `invoices/${tenantId}/${invoiceId}.pdf`;
   }
 }
 

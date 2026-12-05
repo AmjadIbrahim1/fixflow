@@ -7,7 +7,6 @@ import {
   maintenanceRequests,
   slaEscalations,
   slaInstances,
-  slaPolicies,
 } from './schema/index.js';
 import { withTenant, type Database, type Transaction } from './tenant.js';
 
@@ -35,7 +34,7 @@ import { withTenant, type Database, type Transaction } from './tenant.js';
  */
 
 /** A clock that is due, with the policy it started under and the request it belongs to. */
-export interface DueInstance {
+interface DueInstance {
   id: string;
   tenantId: string;
   requestId: string;
@@ -338,7 +337,7 @@ async function escalateRequest(
  * After that the breach flag and the overdue queue carry the signal, both of which
  * are visible without sending anything.
  */
-export const MAX_ESCALATION_LEVEL = 3;
+const MAX_ESCALATION_LEVEL = 3;
 
 /**
  * How long after a breach the "still not fixed" reminder may fire.
@@ -349,7 +348,7 @@ export const MAX_ESCALATION_LEVEL = 3;
  * before the manager has forgotten the request exists. It is measured from
  * `breached_at`, the only timestamp the row has that means "we already told you".
  */
-export const REPEAT_COOLDOWN_MS = 4 * 3_600_000;
+const REPEAT_COOLDOWN_MS = 4 * 3_600_000;
 
 /**
  * The next promise to announce, or `null` when there is nothing left to say.
@@ -422,15 +421,6 @@ function nextTarget(row: DueInstance, now: Date): Date {
   return new Date(now.getTime() + 60_000);
 }
 
-/** One tenant's pass plus the transaction, which is what the worker and the API call. */
-export async function scanTenantWithDb(
-  db: Database,
-  tenantId: string,
-  now: Date,
-): Promise<TenantScanResult> {
-  return withTenant(db, tenantId, (tx) => scanTenant(tx, tenantId, now));
-}
-
 /**
  * Every tenant that has a due clock, read without tenant context.
  *
@@ -452,22 +442,6 @@ export async function tenantsWithDueClocks(ownerDb: Database, now: Date): Promis
   // driver has changed this shape before, so both are accepted rather than guessed.
   const list = Array.isArray(rows) ? rows : (rows as { rows?: Array<{ tenant_id: string }> }).rows;
   return (list ?? []).map((row) => row.tenant_id);
-}
-
-/** Reads one policy's timing for a clock, or `undefined` when it is gone. */
-export async function policyOf(
-  tx: Transaction,
-  tenantId: string,
-  policyId: string,
-): Promise<{ responseMinutes: number; resolutionMinutes: number } | undefined> {
-  const [row] = await tx
-    .select({
-      responseMinutes: slaPolicies.responseMinutes,
-      resolutionMinutes: slaPolicies.resolutionMinutes,
-    })
-    .from(slaPolicies)
-    .where(and(eq(slaPolicies.tenantId, tenantId), eq(slaPolicies.id, policyId)));
-  return row;
 }
 
 /** What a full pass over every tenant did, for the worker's log line. */

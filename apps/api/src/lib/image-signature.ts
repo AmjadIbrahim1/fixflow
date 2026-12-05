@@ -17,7 +17,7 @@
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 /** The MIME types this build can serve as-is. */
-export const ALLOWED_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
+const ALLOWED_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
 
 export type AllowedImageType = (typeof ALLOWED_IMAGE_TYPES)[number];
 export type DetectedImageType = 'png' | 'jpeg' | 'webp';

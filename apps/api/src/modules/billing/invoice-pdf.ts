@@ -46,8 +46,8 @@ export function renderInvoiceDocument(input: InvoicePdfInput): InvoicePdfDocumen
   const direction = locale === 'ar' ? 'rtl' : 'ltr';
   const copy = COPY[locale];
   const status = STATUS_COPY[input.invoice.status][locale];
-  const issued = formatDate(input.invoice.issuedAt, input.timeZone, locale);
-  const due = formatDate(input.invoice.dueAt, input.timeZone, locale);
+  const issued = formatDate(input.invoice.issuedAt, input.timeZone, locale, copy.notIssued);
+  const due = formatDate(input.invoice.dueAt, input.timeZone, locale, copy.noDue);
 
   const lines = input.invoice.lines
     .map(
@@ -191,6 +191,7 @@ const COPY = {
     generated: 'أُنشئت في',
     footer: (page: string, total: string) => `صفحة ${page} من ${total}`,
     notIssued: 'لم تُصدر بعد',
+    noDue: 'غير محدد',
   },
   en: {
     kind: 'Invoice',
@@ -211,11 +212,17 @@ const COPY = {
     generated: 'Generated',
     footer: (page: string, total: string) => `Page ${page} of ${total}`,
     notIssued: 'Not issued yet',
+    noDue: 'Not set',
   },
 } as const;
 
-function formatDate(value: string | Date | null, timeZone: string, locale: Locale): string {
-  if (value === null) return COPY[locale].notIssued;
+function formatDate(
+  value: string | Date | null,
+  timeZone: string,
+  locale: Locale,
+  emptyLabel: string = COPY[locale].notIssued,
+): string {
+  if (value === null) return emptyLabel;
   return new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', {
     dateStyle: 'medium',
     timeZone,

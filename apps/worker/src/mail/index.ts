@@ -1,4 +1,5 @@
-import { createResendMailDriver } from './resend.js';
+import { redirectMailToDevInbox } from './redirect.js';
+import { createResendMailDriver, type ResendEmailsClient } from './resend.js';
 import { createSmtpMailDriver } from './smtp.js';
 
 import type { MailDriver } from '@fixflow/shared';
@@ -22,20 +23,33 @@ export interface MailConfig {
     allowInsecureTls?: boolean;
   };
   resendApiKey?: string;
-  /** Tests inject this; production uses the global `fetch`. */
-  fetchImpl?: typeof fetch;
+  /**
+   * The value of `NODE_ENV` (default `production` where it matters: a caller
+   * that forgets it must never redirect mail).
+   */
+  environment?: string;
+  /**
+   * Where every development message is delivered instead of its real recipient
+   * (see `redirect.ts`). Ignored in production.
+   */
+  devTestEmail?: string;
+  /**
+   * Tests inject the Resend SDK client; production builds it from the key. This
+   * is what keeps `pnpm test` from ever reaching the network.
+   */
+  resendClient?: ResendEmailsClient;
 }
 
-export function createMailDriver(config: MailConfig): MailDriver {
+function buildDriver(config: MailConfig): MailDriver {
   if (config.driver === 'resend') {
-    if (config.resendApiKey === undefined || config.resendApiKey === '') {
+    if (config.resendClient === undefined && (config.resendApiKey ?? '') === '') {
       throw new Error('RESEND_API_KEY is required when MAIL_DRIVER=resend');
     }
 
     return createResendMailDriver({
-      apiKey: config.resendApiKey,
+      ...(config.resendApiKey === undefined ? {} : { apiKey: config.resendApiKey }),
       from: config.from,
-      ...(config.fetchImpl === undefined ? {} : { fetchImpl: config.fetchImpl }),
+      ...(config.resendClient === undefined ? {} : { client: config.resendClient }),
     });
   }
 
@@ -51,5 +65,13 @@ export function createMailDriver(config: MailConfig): MailDriver {
   });
 }
 
-export { createResendMailDriver } from './resend.js';
-export { createSmtpMailDriver } from './smtp.js';
+export function createMailDriver(config: MailConfig): MailDriver {
+  const driver = buildDriver(config);
+
+  return redirectMailToDevInbox(driver, {
+    // A caller that does not say where it runs is treated as production: the
+    // safe direction for a redirect is "do not".
+    environment: config.environment ?? 'production',
+    ...(config.devTestEmail === undefined ? {} : { devTestEmail: config.devTestEmail }),
+  });
+}

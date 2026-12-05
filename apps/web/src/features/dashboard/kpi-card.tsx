@@ -7,7 +7,7 @@ import { Card } from '@/components/ui/primitives';
 import { cn } from '@/lib/cn';
 
 /** How a KPI compares with the same number over the previous window. */
-export type TrendDirection = 'up' | 'down' | 'flat';
+type TrendDirection = 'up' | 'down' | 'flat';
 
 export interface KpiCardProps {
   /** Stable id for the test that pins each card to its own number. */

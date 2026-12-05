@@ -78,7 +78,7 @@ export function setRealtimeClientFactory(next: ClientFactory | undefined): () =>
 }
 
 /** Takes a reference, building (and connecting) the client on the first one. */
-export function acquireRealtimeClient(): RealtimeClient {
+function acquireRealtimeClient(): RealtimeClient {
   if (client === null) {
     hasConnectedOnce = false;
     client = factory();
@@ -101,7 +101,7 @@ export function acquireRealtimeClient(): RealtimeClient {
 }
 
 /** Drops a reference; the last one disconnects and forgets the client. */
-export function releaseRealtimeClient(): void {
+function releaseRealtimeClient(): void {
   references = Math.max(0, references - 1);
   if (references > 0 || client === null) return;
 

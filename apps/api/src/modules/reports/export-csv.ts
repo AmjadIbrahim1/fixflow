@@ -1,4 +1,4 @@
-import {
+﻿import {
   buildExportFilters,
   countRequestExport,
   countWorkOrderExport,
@@ -12,9 +12,14 @@ import {
   type ExportScope,
   type ResolvedExportFilters,
 } from '@fixflow/db';
-import { MAX_EXPORT_ROWS, AppError, exportHeader, exportLine } from '@fixflow/shared';
+import {
+  MAX_EXPORT_ROWS,
+  AppError,
+  exportHeader,
+  exportLine,
+  type StorageDriver,
+} from '@fixflow/shared';
 
-import type { StorageDriver } from '../../lib/storage.js';
 import type { TenantScope } from '../../lib/tenant-scope.js';
 
 /**
@@ -45,7 +50,7 @@ import type { TenantScope } from '../../lib/tenant-scope.js';
  */
 
 /** How long a mailed export link stays valid (edge Q95: "short-lived"). */
-export const EXPORT_LINK_TTL_SECONDS = 15 * 60;
+const EXPORT_LINK_TTL_SECONDS = 15 * 60;
 
 export interface CsvExportServiceOptions {
   db: Database;
@@ -79,7 +84,7 @@ export interface InlineExport {
 }
 
 /** What the route hands back for the stored path. */
-export interface StoredExport {
+interface StoredExport {
   kind: 'stored';
   filename: string;
   storageKey: string;
@@ -96,7 +101,7 @@ export interface StoredExport {
  * key: `kind: 'queued'` is the honest answer to "where is my file" — in the queue,
  * and a mail will carry a link when it exists.
  */
-export interface QueuedExport {
+interface QueuedExport {
   kind: 'queued';
   jobId: string;
   rowCount: number;

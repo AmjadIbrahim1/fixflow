@@ -8,7 +8,6 @@ import {
   memberRoles,
   payments,
   workOrderAssignments,
-  workOrderTasks,
   workLogs,
   workOrders,
   organizationMembers,
@@ -21,7 +20,6 @@ import {
   unitMembers,
   units,
   users,
-  preventiveRuns,
   preventiveSchedules,
   vendorQuotes,
   vendors,
@@ -36,7 +34,6 @@ import {
   type WorkLog,
   type WorkOrder,
   type WorkOrderAssignment,
-  type WorkOrderTask,
   type MemberRole,
   type Organization,
   type OrganizationMember,
@@ -51,7 +48,6 @@ import {
   type Vendor,
   type VendorQuote,
   type WorkOrderVendorAssignment,
-  type PreventiveRun,
   type PreventiveSchedule,
 } from '../src/schema/index.js';
 
@@ -264,19 +260,6 @@ export async function createWorkOrderAssignment(
   return row;
 }
 
-export async function createWorkOrderTask(
-  db: Database,
-  values: Pick<WorkOrderTask, 'tenantId' | 'workOrderId' | 'position'> & Partial<WorkOrderTask>,
-): Promise<WorkOrderTask> {
-  const n = nextSequence();
-  const [row] = await db
-    .insert(workOrderTasks)
-    .values({ label: `Task ${n}`, ...values })
-    .returning();
-  if (!row) throw new Error('createWorkOrderTask: insert returned no row');
-  return row;
-}
-
 export async function createWorkLog(
   db: Database,
   values: Pick<WorkLog, 'tenantId' | 'workOrderId' | 'authorMemberId' | 'minutes'>,
@@ -338,19 +321,6 @@ export async function createPreventiveSchedule(
     })
     .returning();
   if (!row) throw new Error('createPreventiveSchedule: insert returned no row');
-  return row;
-}
-
-export async function createPreventiveRun(
-  db: Database,
-  values: Pick<PreventiveRun, 'tenantId' | 'scheduleId' | 'requestId' | 'workOrderId'> &
-    Partial<PreventiveRun>,
-): Promise<PreventiveRun> {
-  const [row] = await db
-    .insert(preventiveRuns)
-    .values({ cycleDueAt: new Date(), ...values })
-    .returning();
-  if (!row) throw new Error('createPreventiveRun: insert returned no row');
   return row;
 }
 

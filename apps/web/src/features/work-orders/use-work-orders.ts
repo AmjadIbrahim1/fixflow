@@ -12,7 +12,7 @@ import { requestsApi } from '@/features/requests/requests-api';
  * Every key carries the organization id — the same rule as requests and
  * properties — so a cached queue cannot survive into the next session.
  */
-export const workOrderKeys = {
+const workOrderKeys = {
   all: ['work-orders'] as const,
   list: (organizationId: string, query: WorkOrderListQuery) =>
     ['work-orders', organizationId, 'list', query] as const,

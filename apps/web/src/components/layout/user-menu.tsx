@@ -17,7 +17,23 @@ export function UserMenu() {
   const { data: me } = useMe();
   const logout = useLogout();
 
-  if (me === null || me === undefined) {
+  /**
+   * `undefined` is "still asking", not "anonymous".
+   *
+   * The shell is behind the membership guard, so this is normally a cache hit and
+   * never paints — but if it does, showing the sign-in link to a signed-in person
+   * for a frame is the same defect the public header had.
+   */
+  if (me === undefined) {
+    return (
+      <span
+        aria-hidden="true"
+        className="inline-block h-8 w-24 rounded-md bg-[var(--color-surface-raised)]"
+      />
+    );
+  }
+
+  if (me === null) {
     return (
       <Button variant="ghost" size="sm" asChild>
         {/* The visible label is hidden below `sm`, so an explicit aria-label keeps

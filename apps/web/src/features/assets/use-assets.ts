@@ -9,7 +9,7 @@ import { assetsApi, type AssetListQuery } from './assets-api';
  * property keys: a key without the tenant would let one organization's cached
  * assets be served after switching to another.
  */
-export const assetKeys = {
+const assetKeys = {
   all: ['assets'] as const,
   list: (organizationId: string, query: AssetListQuery) =>
     ['assets', organizationId, 'list', query] as const,

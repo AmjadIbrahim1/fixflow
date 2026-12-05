@@ -59,7 +59,7 @@ export interface RealtimeTicketStoreOptions {
 const TICKET_PREFIX = 'rt:ticket:';
 export const REALTIME_TICKET_TTL_SECONDS = 60;
 
-export function createRealtimeTicketId(): string {
+function createRealtimeTicketId(): string {
   return randomBytes(32).toString('base64url');
 }
 

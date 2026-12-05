@@ -12,7 +12,7 @@ import { useOverdueQueue } from '@/features/sla/use-sla';
  * another. `dashboard` is its own root because the realtime invalidation map names
  * `['dashboard']` to refetch it after a request or work-order event.
  */
-export const dashboardKeys = {
+const dashboardKeys = {
   all: ['dashboard'] as const,
   metrics: (organizationId: string) => ['dashboard', organizationId, 'metrics'] as const,
 };

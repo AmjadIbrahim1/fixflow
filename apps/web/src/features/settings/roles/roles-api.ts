@@ -12,7 +12,7 @@ import { api } from '@/lib/http';
  * roles would make the first grant of any capability impossible.
  */
 
-export type PermissionEffect = 'allow' | 'deny';
+type PermissionEffect = 'allow' | 'deny';
 
 /** What a row of the matrix is set to. `inherit` is "say nothing", not a column. */
 export type PermissionPosition = PermissionEffect | 'inherit';

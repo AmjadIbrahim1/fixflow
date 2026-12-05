@@ -22,6 +22,18 @@ export default defineConfig({
     },
   },
   server: {
+    /**
+     * Listen on both address families, not just `localhost`.
+     *
+     * The default is `localhost`, which Node resolves to `::1` on this machine —
+     * so the dev server answered only on IPv6 and a link to `http://127.0.0.1:5173`
+     * (which is what `WEB_PUBLIC_URL` puts in every verification and password-reset
+     * email) was refused with a bare "This site can't be reached". Emails cannot be
+     * edited after they are sent, so the server is what has to accept both: `::`
+     * is the IPv6 wildcard and, with Node's default dual-stack sockets on Windows
+     * and Linux, it accepts IPv4 connections as well.
+     */
+    host: '::',
     port: 5173,
     strictPort: true,
     proxy: {
@@ -64,14 +76,18 @@ export default defineConfig({
     css: false,
     restoreMocks: true,
     /**
-     * Ten seconds, not the five-second default.
+     * Twenty seconds, not the five-second default and not the ten it replaced.
      *
      * These are component tests driven by `userEvent`, which types character by
-     * character with a real event each time. The suite now spins up 34 files in
-     * parallel on a laptop, and a dialog that takes 2.5 s alone can take 6 s while
-     * thirty other files are rendering — a flaky timeout says nothing about the
-     * product and everything about the machine.
+     * character with a real event each time. The suite spins up 40+ files in
+     * parallel on a laptop, and when `pnpm test` runs the API's 63 database
+     * integration files on the same cores a dialog that takes 2.5 s alone can take
+     * 12 s. That produced a real red on 2026-12-04 — `preventive.test.tsx >
+     * creates a schedule through the dialog` timed out at exactly 10 s while the
+     * same file passed in 3 s when the web package ran alone. A flaky timeout
+     * says nothing about the product and everything about the machine, so the
+     * budget is doubled; every assertion inside the test is unchanged.
      */
-    testTimeout: 10_000,
+    testTimeout: 20_000,
   },
 });

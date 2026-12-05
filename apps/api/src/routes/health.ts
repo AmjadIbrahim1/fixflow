@@ -1,7 +1,7 @@
 import { Router } from 'express';
 
 /** A named dependency probe. Resolves when healthy, rejects when not. */
-export type ReadinessCheck = () => Promise<unknown>;
+type ReadinessCheck = () => Promise<unknown>;
 
 export type ReadinessChecks = Record<string, ReadinessCheck>;
 

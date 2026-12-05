@@ -34,6 +34,7 @@ export {
   type ResolutionOutcome,
 } from './reminders.js';
 export {
+  findOrphanInvoiceCandidates,
   listActiveTenantIds,
   listExpiredOrganizationIds,
   purgeDeletedAttachments,

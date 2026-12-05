@@ -47,7 +47,7 @@ const ICONS: Record<NotificationType, LucideIcon> = {
  * renders; it simply is not a link. Returning `null` rather than guessing is what
  * keeps a broken link out of the inbox.
  */
-export function notificationHref(notification: NotificationSummary): string | null {
+function notificationHref(notification: NotificationSummary): string | null {
   const requestId = notification.payload['requestId'];
   if (typeof requestId === 'string') return `/app/requests/${requestId}`;
 

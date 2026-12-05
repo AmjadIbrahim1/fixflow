@@ -1,4 +1,4 @@
-import { runSlaScan, type ScanReport, type SlaScanOptions } from '@fixflow/db';
+import { runSlaScan } from '@fixflow/db';
 
 /**
  * The SLA scan, as the API exposes it (P7-T4).
@@ -11,4 +11,3 @@ import { runSlaScan, type ScanReport, type SlaScanOptions } from '@fixflow/db';
  * package that happens to be a dependency.
  */
 export { runSlaScan };
-export type { ScanReport, SlaScanOptions };

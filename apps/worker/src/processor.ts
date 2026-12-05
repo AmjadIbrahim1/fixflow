@@ -49,7 +49,7 @@ export interface JobEnvelope {
 export type JobOutcome = 'done' | 'duplicate' | 'dead-letter';
 
 /** A payload that failed validation: a producer bug, never a transient fault. */
-export class InvalidJobPayloadError extends Error {
+class InvalidJobPayloadError extends Error {
   readonly code = 'invalid_job_payload';
 
   constructor(
@@ -85,7 +85,7 @@ function describeIssues(error: z.ZodError): string {
 }
 
 /** A job with no id cannot be claimed, so it could never be made idempotent. */
-export class UnclaimableJobError extends Error {
+class UnclaimableJobError extends Error {
   readonly code = 'unclaimable_job';
 
   constructor(readonly queue: QueueName) {
@@ -107,7 +107,7 @@ export interface ProcessorDeps {
   claim?: (tx: Transaction, input: ClaimInput) => Promise<boolean>;
 }
 
-export interface ClaimInput {
+interface ClaimInput {
   /** `null` only for global work (auth email): the claim is then tenantless. */
   tenantId: string | null;
   queue: string;

@@ -1,6 +1,8 @@
 import { lazy, Suspense } from 'react';
 import { createBrowserRouter, Navigate, type RouteObject } from 'react-router';
 
+import { RootLayout } from './root-layout';
+
 import { AppShell } from '@/components/layout/app-shell';
 import { LoadingScreen } from '@/components/layout/loading-screen';
 import { RouteError } from '@/components/layout/route-error';
@@ -59,106 +61,115 @@ function withSuspense(node: React.ReactNode) {
  * `/app` holds everything behind the shell. Authentication and the guard land in
  * P3; until then the shell is reachable directly, which keeps the layout
  * reviewable without pretending an auth boundary exists.
+ *
+ * Every route sits inside `RootLayout`, which mounts the signed-in quick-navigation
+ * menu once. The menu is portal-rendered, so it adds no markup to any page.
  */
 export const routes: RouteObject[] = [
   {
-    path: '/',
-    element: withSuspense(<LandingPage />),
-    errorElement: <RouteError />,
-  },
-  {
-    path: '/login',
-    element: withSuspense(<LoginPage />),
-    errorElement: <RouteError />,
-  },
-  {
-    path: '/register',
-    element: withSuspense(<RegisterPage />),
-    errorElement: <RouteError />,
-  },
-  {
-    path: '/verify-email',
-    element: withSuspense(<VerifyEmailPage />),
-    errorElement: <RouteError />,
-  },
-  {
-    path: '/forgot-password',
-    element: withSuspense(<ForgotPasswordPage />),
-    errorElement: <RouteError />,
-  },
-  {
-    path: '/reset-password',
-    element: withSuspense(<ResetPasswordPage />),
-    errorElement: <RouteError />,
-  },
-  {
-    // Both of these need a session but not an active membership, which is exactly
-    // why they sit outside `/app`: the guard there would bounce them back here.
-    path: '/pending',
-    element: withSuspense(<PendingPage />),
-    errorElement: <RouteError />,
-  },
-  {
-    path: '/join',
-    element: withSuspense(<JoinPage />),
-    errorElement: <RouteError />,
-  },
-  {
-    // Public on purpose: the person accepting an invitation usually has no
-    // account yet, and the token in the link is the credential (P10-T2).
-    path: '/accept-invitation',
-    element: withSuspense(<AcceptInvitationPage />),
-    errorElement: <RouteError />,
-  },
-  {
-    path: '/app',
-    element: (
-      <RequireActiveMembership>
-        <AppShell />
-      </RequireActiveMembership>
-    ),
+    element: <RootLayout />,
     errorElement: <RouteError />,
     children: [
-      // `/app` is not its own screen: it redirects so the sidebar can highlight
-      // "Dashboard" on one URL. Rendering the page at both paths would leave the
-      // nav with no active item whenever the user landed on the bare `/app`.
-      { index: true, element: <Navigate to="/app/dashboard" replace /> },
-      { path: 'dashboard', element: withSuspense(<DashboardPage />) },
-      { path: 'requests', element: withSuspense(<RequestsPage />) },
-      { path: 'requests/:requestId', element: withSuspense(<RequestDetailPage />) },
-      { path: 'work-orders', element: withSuspense(<WorkOrdersPage />) },
       {
-        path: 'work-orders/:workOrderId',
-        element: withSuspense(<WorkOrderDetailPage />),
+        path: '/',
+        element: withSuspense(<LandingPage />),
+        errorElement: <RouteError />,
       },
-      { path: 'properties', element: withSuspense(<PropertiesPage />) },
-      { path: 'properties/:propertyId', element: withSuspense(<PropertyDetailPage />) },
-      { path: 'units/:unitId', element: withSuspense(<UnitDetailPage />) },
-      { path: 'assets', element: withSuspense(<AssetsPage />) },
-      { path: 'vendors', element: withSuspense(<VendorsPage />) },
-      { path: 'preventive', element: withSuspense(<PreventivePage />) },
-      { path: 'invoices', element: withSuspense(<BillingPage />) },
-      { path: 'invoices/:invoiceId', element: withSuspense(<InvoiceDetailPage />) },
-      { path: 'sla', element: withSuspense(<SlaOverduePage />) },
-      { path: 'sla/policies', element: withSuspense(<SlaPoliciesPage />) },
-      // The bell's panel shows the last few rows; this is the full inbox. Both
-      // live behind the same guard as the rest of `/app`.
-      { path: 'notifications', element: withSuspense(<NotificationsPage />) },
-      { path: 'settings', element: withSuspense(<SettingsPage />) },
-      { path: 'settings/organization', element: withSuspense(<OrganizationSettingsPage />) },
-      // The role editor lives under settings so the sidebar keeps one entry per
-      // area; P10-T3 gives `/app/settings` its own hub that links here.
-      { path: 'settings/roles', element: withSuspense(<RolesPage />) },
-      { path: 'settings/members', element: withSuspense(<MembersPage />) },
       {
-        path: 'settings/notifications',
-        element: withSuspense(<NotificationPreferencesPage />),
+        path: '/login',
+        element: withSuspense(<LoginPage />),
+        errorElement: <RouteError />,
+      },
+      {
+        path: '/register',
+        element: withSuspense(<RegisterPage />),
+        errorElement: <RouteError />,
+      },
+      {
+        path: '/verify-email',
+        element: withSuspense(<VerifyEmailPage />),
+        errorElement: <RouteError />,
+      },
+      {
+        path: '/forgot-password',
+        element: withSuspense(<ForgotPasswordPage />),
+        errorElement: <RouteError />,
+      },
+      {
+        path: '/reset-password',
+        element: withSuspense(<ResetPasswordPage />),
+        errorElement: <RouteError />,
+      },
+      {
+        // Both of these need a session but not an active membership, which is exactly
+        // why they sit outside `/app`: the guard there would bounce them back here.
+        path: '/pending',
+        element: withSuspense(<PendingPage />),
+        errorElement: <RouteError />,
+      },
+      {
+        path: '/join',
+        element: withSuspense(<JoinPage />),
+        errorElement: <RouteError />,
+      },
+      {
+        // Public on purpose: the person accepting an invitation usually has no
+        // account yet, and the token in the link is the credential (P10-T2).
+        path: '/accept-invitation',
+        element: withSuspense(<AcceptInvitationPage />),
+        errorElement: <RouteError />,
+      },
+      {
+        path: '/app',
+        element: (
+          <RequireActiveMembership>
+            <AppShell />
+          </RequireActiveMembership>
+        ),
+        errorElement: <RouteError />,
+        children: [
+          // `/app` is not its own screen: it redirects so the sidebar can highlight
+          // "Dashboard" on one URL. Rendering the page at both paths would leave the
+          // nav with no active item whenever the user landed on the bare `/app`.
+          { index: true, element: <Navigate to="/app/dashboard" replace /> },
+          { path: 'dashboard', element: withSuspense(<DashboardPage />) },
+          { path: 'requests', element: withSuspense(<RequestsPage />) },
+          { path: 'requests/:requestId', element: withSuspense(<RequestDetailPage />) },
+          { path: 'work-orders', element: withSuspense(<WorkOrdersPage />) },
+          {
+            path: 'work-orders/:workOrderId',
+            element: withSuspense(<WorkOrderDetailPage />),
+          },
+          { path: 'properties', element: withSuspense(<PropertiesPage />) },
+          { path: 'properties/:propertyId', element: withSuspense(<PropertyDetailPage />) },
+          { path: 'units/:unitId', element: withSuspense(<UnitDetailPage />) },
+          { path: 'assets', element: withSuspense(<AssetsPage />) },
+          { path: 'vendors', element: withSuspense(<VendorsPage />) },
+          { path: 'preventive', element: withSuspense(<PreventivePage />) },
+          { path: 'invoices', element: withSuspense(<BillingPage />) },
+          { path: 'invoices/:invoiceId', element: withSuspense(<InvoiceDetailPage />) },
+          { path: 'sla', element: withSuspense(<SlaOverduePage />) },
+          { path: 'sla/policies', element: withSuspense(<SlaPoliciesPage />) },
+          // The bell's panel shows the last few rows; this is the full inbox. Both
+          // live behind the same guard as the rest of `/app`.
+          { path: 'notifications', element: withSuspense(<NotificationsPage />) },
+          { path: 'settings', element: withSuspense(<SettingsPage />) },
+          { path: 'settings/organization', element: withSuspense(<OrganizationSettingsPage />) },
+          // The role editor lives under settings so the sidebar keeps one entry per
+          // area; P10-T3 gives `/app/settings` its own hub that links here.
+          { path: 'settings/roles', element: withSuspense(<RolesPage />) },
+          { path: 'settings/members', element: withSuspense(<MembersPage />) },
+          {
+            path: 'settings/notifications',
+            element: withSuspense(<NotificationPreferencesPage />),
+          },
+        ],
+      },
+      {
+        path: '*',
+        element: <NotFoundPage />,
       },
     ],
-  },
-  {
-    path: '*',
-    element: <NotFoundPage />,
   },
 ];
 

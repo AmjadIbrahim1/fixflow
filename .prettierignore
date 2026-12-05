@@ -11,3 +11,6 @@ packages/db/drizzle
 
 # Planning documents are historical records; keep their original formatting.
 docs/planning/
+
+# Playwright session cookies (local, git-ignored)
+e2e/.auth

@@ -61,3 +61,6 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 *.swp
+
+# playwright session cookies (local demo tenant only)
+e2e/.auth/

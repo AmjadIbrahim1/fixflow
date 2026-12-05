@@ -125,7 +125,7 @@ export function queryKeysForEvent(
  * surface as stale — which is what the app would have been doing by hand if the
  * socket had silently stopped working.
  */
-export function reconnectQueryKeys(organizationId: string): readonly (readonly unknown[])[] {
+function reconnectQueryKeys(organizationId: string): readonly (readonly unknown[])[] {
   return [
     ['notifications', organizationId],
     ['requests', organizationId],

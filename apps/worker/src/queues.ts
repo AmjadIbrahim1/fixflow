@@ -10,9 +10,8 @@
 export {
   DEAD_LETTER_QUEUE,
   QUEUE_NAMES,
-  isQueueName,
   jobOptions,
   jobPayloads,
   parseJobPayload,
 } from '@fixflow/contracts';
-export type { JobPayload, QueueJobOptions, QueueName } from '@fixflow/contracts';
+export type { JobPayload, QueueName } from '@fixflow/contracts';

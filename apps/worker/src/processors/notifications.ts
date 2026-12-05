@@ -33,7 +33,7 @@ export interface DigestStore {
   markMailed(tenantId: string, ids: readonly string[]): Promise<void>;
 }
 
-export interface DigestMessage {
+interface DigestMessage {
   tenantId: string;
   to: string;
   locale: Locale;

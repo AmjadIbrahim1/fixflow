@@ -34,7 +34,7 @@ export function CardContent({ className, ...props }: HTMLAttributes<HTMLDivEleme
   return <div className={cn('p-5 pt-0', className)} {...props} />;
 }
 
-export const Label = forwardRef<HTMLLabelElement, LabelHTMLAttributes<HTMLLabelElement>>(
+const Label = forwardRef<HTMLLabelElement, LabelHTMLAttributes<HTMLLabelElement>>(
   ({ className, ...props }, ref) => (
     <label
       ref={ref}
@@ -76,6 +76,15 @@ export interface FieldProps extends Omit<HTMLAttributes<HTMLDivElement>, 'childr
   hint?: ReactNode;
   /** Rendered under the control with `role="alert"` when present. */
   error?: ReactNode;
+  /**
+   * A short action opposite the label — "forgot your password" on a sign-in form.
+   *
+   * It is a sibling of the `<label>`, never a child of it: text inside the label
+   * becomes part of the control's accessible name, and the field would then be
+   * announced as "Password Forgot your password?". Rendered only when supplied,
+   * so a form that does not use it keeps exactly the markup it had.
+   */
+  labelAction?: ReactNode;
   required?: boolean;
   /**
    * Rendered with the wiring already computed.
@@ -99,23 +108,43 @@ export interface FieldProps extends Omit<HTMLAttributes<HTMLDivElement>, 'childr
  * means a new form cannot forget the association, and a screen reader gets the
  * same experience everywhere.
  */
-export function Field({ label, hint, error, required, className, children, ...props }: FieldProps) {
+export function Field({
+  label,
+  hint,
+  error,
+  labelAction,
+  required,
+  className,
+  children,
+  ...props
+}: FieldProps) {
   const generatedId = useId();
   const id = `field-${generatedId}`;
   const hintId = hint ? `${id}-hint` : undefined;
   const errorId = error ? `${id}-error` : undefined;
   const describedBy = [hintId, errorId].filter(Boolean).join(' ') || undefined;
 
+  const labelNode = (
+    <Label htmlFor={id}>
+      {label}
+      {required ? (
+        <span className="ms-1 text-[var(--color-danger)]" aria-hidden="true">
+          *
+        </span>
+      ) : null}
+    </Label>
+  );
+
   return (
     <div className={cn('flex flex-col gap-1.5', className)} {...props}>
-      <Label htmlFor={id}>
-        {label}
-        {required ? (
-          <span className="ms-1 text-[var(--color-danger)]" aria-hidden="true">
-            *
-          </span>
-        ) : null}
-      </Label>
+      {labelAction ? (
+        <div className="flex items-baseline justify-between gap-3">
+          {labelNode}
+          <span className="shrink-0">{labelAction}</span>
+        </div>
+      ) : (
+        labelNode
+      )}
 
       {children({ id, 'aria-describedby': describedBy, invalid: Boolean(error) })}
 

@@ -9,7 +9,7 @@ import { rolesApi } from './roles-api';
  * asset keys: a key without the tenant would serve one organization's roles after
  * switching to another.
  */
-export const rolesKeys = {
+const rolesKeys = {
   all: ['roles'] as const,
   list: (organizationId: string) => ['roles', organizationId, 'list'] as const,
 };

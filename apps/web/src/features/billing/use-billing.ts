@@ -10,7 +10,7 @@ import type { InvoiceListQuery, UpdateInvoiceInput } from './billing-api';
  * The organization id is part of every key, like the vendor and preventive
  * screens: a cached invoice from one tenant must not survive a tenant switch.
  */
-export const billingKeys = {
+const billingKeys = {
   all: ['billing'] as const,
   list: (organizationId: string, query: InvoiceListQuery) =>
     ['billing', organizationId, 'list', query] as const,

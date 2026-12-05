@@ -6,7 +6,7 @@ import { Link, useParams } from 'react-router';
 import { requestsApi } from './requests-api';
 import { useActivity, useComments, useRequest, useRequestMutations } from './use-requests';
 
-import type { ActivityEvent, RequestComment } from './requests-api';
+import type { ActivityEvent } from './requests-api';
 import type { Language } from '@/lib/direction';
 
 import { PriorityLabel, StatusBadge } from '@/components/domain/status-badge';
@@ -306,6 +306,3 @@ function reasonOf(event: ActivityEvent, t: (key: string) => string): string | nu
   const translated = t(key);
   return translated === key ? reason : translated;
 }
-
-/** Kept for the type import used above; comments render through `RequestComment`. */
-export type { RequestComment };

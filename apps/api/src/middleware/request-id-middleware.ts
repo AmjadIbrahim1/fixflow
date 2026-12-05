@@ -29,7 +29,7 @@ export interface RequestContextOptions {
  * so a request that crashes still returns a usable id to the client and the
  * id appears in the failure log.
  */
-export function requestContext(options: RequestContextOptions = {}): RequestHandler {
+function requestContext(options: RequestContextOptions = {}): RequestHandler {
   const baseLogger = createLogger({
     ...(options.level ? { level: options.level } : {}),
     ...(options.silent ? { silent: options.silent } : {}),

@@ -3,8 +3,7 @@ import { EXPORT_RESOURCES } from '@fixflow/db';
 import { defineProcessor, type WorkerProcessor } from '../processor.js';
 
 import type { LogFn } from '../logger.js';
-import type { Locale } from '@fixflow/shared';
-import type { StorageDriver } from '@fixflow/shared/storage';
+import type { Locale, StorageDriver } from '@fixflow/shared';
 
 /**
  * The stored CSV export (P9-T3, edge Q95).
@@ -34,10 +33,10 @@ import type { StorageDriver } from '@fixflow/shared/storage';
  */
 
 /** One export row, as the caller's `line` turns it into CSV. */
-export type ExportRow = Record<string, unknown>;
+type ExportRow = Record<string, unknown>;
 
 /** The resources with a column layout; mirrors `EXPORT_RESOURCES`. */
-export type ExportResourceName = (typeof EXPORT_RESOURCES)[number];
+type ExportResourceName = (typeof EXPORT_RESOURCES)[number];
 
 /** What the processor needs from storage and the database, named so a test can fake them. */
 export interface ExportStore {
@@ -53,7 +52,7 @@ export interface ExportStore {
 }
 
 /** The read a job asks for: the tenant, the caller's visibility, and their filters. */
-export interface ExportReadRequest {
+interface ExportReadRequest {
   tenantId: string;
   resource: ExportResourceName;
   /** The membership the export is limited to, or `null` for the whole tenant. */
@@ -62,7 +61,7 @@ export interface ExportReadRequest {
 }
 
 /** The filter fields a job may carry; mirrors the API's export query. */
-export interface ExportJobFilters {
+interface ExportJobFilters {
   status?: string | undefined;
   priority?: string | undefined;
   categoryId?: string | undefined;
@@ -74,12 +73,12 @@ export interface ExportJobFilters {
   to?: string | undefined;
 }
 
-export interface ExportRecipient {
+interface ExportRecipient {
   email: string;
   locale: Locale;
 }
 
-export interface ExportEmail {
+interface ExportEmail {
   to: string;
   locale: Locale;
   data: Record<string, string>;

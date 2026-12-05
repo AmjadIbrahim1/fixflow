@@ -19,9 +19,9 @@ export type WorkOrderStatus =
 /** The statuses a person may move an order to; `assigned` is where it starts. */
 export type WorkOrderStatusAction = 'in_progress' | 'waiting_parts' | 'completed' | 'cancelled';
 
-export type WorkOrderPriority = 'low' | 'medium' | 'high' | 'critical';
+type WorkOrderPriority = 'low' | 'medium' | 'high' | 'critical';
 
-export interface WorkOrderAssignment {
+interface WorkOrderAssignment {
   id: string;
   memberId: string;
   memberName: string;
@@ -31,7 +31,7 @@ export interface WorkOrderAssignment {
   unassignedAt: string | null;
 }
 
-export interface WorkOrderTask {
+interface WorkOrderTask {
   id: string;
   position: number;
   label: string;
@@ -40,7 +40,7 @@ export interface WorkOrderTask {
   doneAt: string | null;
 }
 
-export interface WorkLog {
+interface WorkLog {
   id: string;
   authorMemberId: string;
   authorName: string;
@@ -76,14 +76,14 @@ export interface WorkOrderSummary {
   updatedAt: string;
 }
 
-export interface WorkOrderDetail extends WorkOrderSummary {
+interface WorkOrderDetail extends WorkOrderSummary {
   assignments: WorkOrderAssignment[];
   tasks: WorkOrderTask[];
   logs: WorkLog[];
 }
 
 /** The report behind the job, so a technician does not have to open the queue. */
-export interface WorkOrderRequestContext {
+interface WorkOrderRequestContext {
   id: string;
   code: string;
   title: string;

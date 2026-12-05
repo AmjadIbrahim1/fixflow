@@ -1,13 +1,14 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { User } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 
+import { AuthInput, PasswordInput, SubmitButton } from './auth-fields';
 import { AuthLayout, FormError } from './auth-layout';
 import { invitationApi } from './invitation-api';
 
-import { Button } from '@/components/ui/button';
-import { Field, Input } from '@/components/ui/primitives';
+import { Field } from '@/components/ui/primitives';
 import { isApiError } from '@/lib/api';
 import { errorMessageKey } from '@/lib/api-errors';
 
@@ -120,13 +121,19 @@ export default function AcceptInvitationPage() {
         ) : (
           <>
             <Field label={t('auth.invitation.name')}>
-              {(control) => <Input {...control} autoComplete="name" {...form.register('name')} />}
+              {(control) => (
+                <AuthInput
+                  {...control}
+                  icon={User}
+                  autoComplete="name"
+                  {...form.register('name')}
+                />
+              )}
             </Field>
             <Field label={t('auth.invitation.password')}>
               {(control) => (
-                <Input
+                <PasswordInput
                   {...control}
-                  type="password"
                   autoComplete="new-password"
                   {...form.register('password')}
                 />
@@ -135,9 +142,7 @@ export default function AcceptInvitationPage() {
           </>
         )}
 
-        <Button type="submit" disabled={accept.isPending}>
-          {t('auth.invitation.accept')}
-        </Button>
+        <SubmitButton pending={accept.isPending}>{t('auth.invitation.accept')}</SubmitButton>
 
         {isApiError(accept.error) && accept.error.code === 'SINGLE_MEMBERSHIP' ? (
           <p className="text-sm text-[var(--color-ink-muted)]">{t('auth.invitation.otherOrg')}</p>

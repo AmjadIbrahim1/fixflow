@@ -856,6 +856,17 @@ Use rooms scoped to the organization and/or authorized user. Do not broadcast te
 - If billing is implemented, model invoices/payment states carefully and verify webhook signatures.
 - Treat payment provider events as asynchronous and potentially repeated.
 
+### Billing integrity principles (P11 and later)
+
+- **Money is integer minor units.** `numeric(12,2)` is the storage type and decimal strings cross the wire; balances, tax, and totals are calculated in integer piasters, never floating point.
+- **Issued invoices are immutable.** After issue, the number, work-order reference, lines, prices, tax, totals, currency, and issue document cannot be edited in place. A draft is editable; a correction is a void with a reason plus a replacement or a credit note.
+- **Payments are auditable.** Every receipt records its amount, currency, method, provider reference, related invoice, recording actor from the session, and server creation time. Receipts are append-only; failed attempts and refunds never rewrite or delete a captured payment.
+- **Overpayment and concurrency protection are mandatory.** The outstanding balance is derived from committed payments inside a transaction; the invoice row is locked, and a database trigger repeats the rule. Frontend validation is never the safeguard.
+- **Issued PDFs are immutable snapshots.** The issue render is stored privately with its object key, SHA-256 hash, size, and creation time. Downloads verify and serve those bytes; an issued invoice is never silently re-rendered because a template or its data changed.
+- **Issuance is recoverable, not falsely atomic.** An invoice is marked issued only after rendering and storage succeed. Object-storage writes are outside the database transaction, so retries use a deterministic key and orphaned objects are reconciled.
+- **Provider events are idempotent.** A future payment integration verifies webhook signatures, stores each provider event once, resolves the tenant and invoice from trusted server-side data, and applies duplicate or out-of-order events safely.
+- **Billing stays a later stage.** Manual payment recording may arrive first; Stripe or another gateway is optional and must not delay core maintenance workflows. No provider dependency is added until a phase explicitly scopes it.
+
 ### Monitoring and logging
 
 - Sentry for error monitoring.

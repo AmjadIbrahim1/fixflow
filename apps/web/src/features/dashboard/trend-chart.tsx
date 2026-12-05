@@ -24,7 +24,7 @@ export interface TrendChartProps {
 }
 
 /** The tail of the 30-day series, which is what the chart draws. */
-export function lastSevenDays(points: DashboardTrendPoint[]): DashboardTrendPoint[] {
+function lastSevenDays(points: DashboardTrendPoint[]): DashboardTrendPoint[] {
   return points.slice(-7);
 }
 

@@ -1,4 +1,4 @@
-import { jobOptions, jobPayloads, parseJobPayload } from '@fixflow/contracts';
+import { jobOptions, parseJobPayload } from '@fixflow/contracts';
 import { Queue } from 'bullmq';
 
 import type { JobPayload, QueueName } from '@fixflow/contracts';
@@ -17,7 +17,7 @@ import type { ConnectionOptions } from 'bullmq';
  * (a membership id, a request id) should pass it, and one that does not should let
  * BullMQ generate one.
  */
-export interface EnqueueOptions {
+interface EnqueueOptions {
   /**
    * Stable id for the effect. Re-enqueueing the same id is a no-op after the first
    * run, and is *not* deduplicated before then — two `add` calls in flight can
@@ -84,4 +84,3 @@ export function createJobQueue(connection: ConnectionOptions): JobQueue {
 }
 
 /** The payload schemas, re-exported so callers can build a payload with types. */
-export { jobPayloads };

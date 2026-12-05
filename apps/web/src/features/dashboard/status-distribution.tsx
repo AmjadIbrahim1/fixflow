@@ -22,7 +22,7 @@ const STATUS_BAR: Record<DashboardOpenStatus, string> = {
 };
 
 /** Whole-percent share of the open total, or 0 when there is nothing open. */
-export function shareOf(count: number, total: number): number {
+function shareOf(count: number, total: number): number {
   if (total <= 0) return 0;
   return Math.round((count / total) * 100);
 }

@@ -38,8 +38,13 @@ const APP_ORIGIN = 'https://app.fixflow.test';
 class RecordingRenderer {
   readonly documents: string[] = [];
   bytes = new TextEncoder().encode('%PDF-1.4\nfake invoice');
+  failNext = false;
 
   async render(html: string): Promise<Uint8Array> {
+    if (this.failNext) {
+      this.failNext = false;
+      throw new Error('the browser refused to render');
+    }
     this.documents.push(html);
     return this.bytes;
   }
@@ -218,6 +223,11 @@ describe('billing', () => {
     expect(renderer.documents).toHaveLength(1);
     expect(renderer.documents[0]).toContain('INV-000001');
     expect(renderer.documents[0]).toContain('171.06 EGP');
+    // Q109: the document must describe the invoice it is, not the draft row it
+    // was rendered from. A snapshot that says Draft is immutable and wrong.
+    expect(renderer.documents[0]).toContain('صادرة');
+    expect(renderer.documents[0]).not.toContain('مسودة');
+    expect(renderer.documents[0]).not.toContain('لم تُصدر بعد');
 
     const again = await f.admin
       .post(`/api/v1/organizations/${f.organizationId}/invoices/${created.body.invoice.id}/issue`)
@@ -252,6 +262,111 @@ describe('billing', () => {
     expect(afterVoid.status).toBe(200);
     expect(Buffer.from(afterVoid.body).equals(Buffer.from(renderer.bytes))).toBe(true);
     expect(renderer.documents).toHaveLength(1);
+  });
+
+  it('leaves a draft retryable when rendering the PDF fails', async () => {
+    const f = await tenantWithCompletedJob('billing-render-fail');
+    const created = await createInvoice(f);
+    const invoiceId = created.body.invoice.id as string;
+
+    renderer.failNext = true;
+    const failed = await f.admin
+      .post(`/api/v1/organizations/${f.organizationId}/invoices/${invoiceId}/issue`)
+      .send({ version: 1 });
+    expect(failed.status).toBe(500);
+
+    const [row] = await tdb.db
+      .select({ status: invoices.status, key: invoices.issuedPdfKey })
+      .from(invoices)
+      .where(eq(invoices.id, invoiceId));
+    expect(row?.status).toBe('draft');
+    expect(row?.key).toBeNull();
+    expect(storage.keys()).toEqual([]);
+
+    // The same draft is safe to retry; the deterministic key is only written on
+    // the successful attempt.
+    const retried = await f.admin
+      .post(`/api/v1/organizations/${f.organizationId}/invoices/${invoiceId}/issue`)
+      .send({ version: 1 });
+    expect(retried.status).toBe(200);
+    expect(retried.body.invoice.status).toBe('issued');
+    expect(storage.keys()).toHaveLength(1);
+  });
+
+  it('leaves a draft retryable when the object store refuses the upload', async () => {
+    const f = await tenantWithCompletedJob('billing-upload-fail');
+    const created = await createInvoice(f);
+    const invoiceId = created.body.invoice.id as string;
+
+    const put = storage.put.bind(storage);
+    let failUpload = true;
+    storage.put = async (key, bytes) => {
+      if (failUpload) {
+        failUpload = false;
+        throw new Error('object storage unavailable');
+      }
+      await put(key, bytes);
+    };
+
+    const failed = await f.admin
+      .post(`/api/v1/organizations/${f.organizationId}/invoices/${invoiceId}/issue`)
+      .send({ version: 1 });
+    expect(failed.status).toBe(500);
+
+    const [row] = await tdb.db
+      .select({ status: invoices.status, key: invoices.issuedPdfKey })
+      .from(invoices)
+      .where(eq(invoices.id, invoiceId));
+    expect(row?.status).toBe('draft');
+    expect(row?.key).toBeNull();
+    expect(storage.keys()).toEqual([]);
+
+    const retried = await f.admin
+      .post(`/api/v1/organizations/${f.organizationId}/invoices/${invoiceId}/issue`)
+      .send({ version: 1 });
+    expect(retried.status).toBe(200);
+    expect(storage.keys()).toHaveLength(1);
+  });
+
+  it('rolls back the issue status and removes the stored PDF when the update fails', async () => {
+    const f = await tenantWithCompletedJob('billing-db-fail');
+    const created = await createInvoice(f);
+    const invoiceId = created.body.invoice.id as string;
+
+    await tdb.pool.query(`
+      create or replace function fail_issue_update() returns trigger language plpgsql as $$
+      begin
+        raise exception 'forced invoice update failure';
+      end
+      $$;
+      create trigger fail_issue_update before update on invoices
+        for each row when (new.status = 'issued') execute function fail_issue_update();
+    `);
+
+    try {
+      const failed = await f.admin
+        .post(`/api/v1/organizations/${f.organizationId}/invoices/${invoiceId}/issue`)
+        .send({ version: 1 });
+      expect(failed.status).toBe(500);
+
+      const [row] = await tdb.db
+        .select({ status: invoices.status, key: invoices.issuedPdfKey })
+        .from(invoices)
+        .where(eq(invoices.id, invoiceId));
+      expect(row?.status).toBe('draft');
+      expect(row?.key).toBeNull();
+      expect(storage.keys()).toEqual([]);
+    } finally {
+      await tdb.pool.query(
+        'drop trigger if exists fail_issue_update on invoices; drop function if exists fail_issue_update();',
+      );
+    }
+
+    const retried = await f.admin
+      .post(`/api/v1/organizations/${f.organizationId}/invoices/${invoiceId}/issue`)
+      .send({ version: 1 });
+    expect(retried.status).toBe(200);
+    expect(retried.body.invoice.status).toBe('issued');
   });
 
   it('records who took each payment, refuses an overpayment, and derives paid', async () => {
@@ -304,6 +419,118 @@ describe('billing', () => {
       )
       .send({ amount: '1.00', method: 'cash' });
     expect(afterPaid.status).toBe(409);
+  });
+
+  it('refuses zero and negative payments with a validation error, never a 500', async () => {
+    const f = await tenantWithCompletedJob();
+    const created = await createInvoice(f, {
+      taxRateBasisPoints: 0,
+      lines: [{ description: 'Repair', amount: '100.00' }],
+    });
+    const invoiceId = created.body.invoice.id as string;
+    await f.admin
+      .post(`/api/v1/organizations/${f.organizationId}/invoices/${invoiceId}/issue`)
+      .send({ version: 1 });
+
+    for (const amount of ['0', '0.00', '00.00', '-1.00']) {
+      const refused = await f.admin
+        .post(`/api/v1/organizations/${f.organizationId}/invoices/${invoiceId}/payments`)
+        .send({ amount, method: 'cash' });
+
+      expect(refused.status, amount).toBe(400);
+      expect(refused.body.error.code, amount).toBe('VALIDATION_ERROR');
+    }
+
+    // Nothing was written and the invoice is still payable in full.
+    const detail = await f.admin.get(
+      `/api/v1/organizations/${f.organizationId}/invoices/${invoiceId}`,
+    );
+    expect(detail.body.invoice.payments).toHaveLength(0);
+    expect(detail.body.invoice.balance).toBe('100.00');
+
+    const paid = await f.admin
+      .post(`/api/v1/organizations/${f.organizationId}/invoices/${invoiceId}/payments`)
+      .send({ amount: '100.00', method: 'cash' });
+    expect(paid.status).toBe(201);
+    expect(paid.body.invoice.status).toBe('paid');
+  });
+
+  it('serializes two concurrent payments so only the one that fits is accepted', async () => {
+    const f = await tenantWithCompletedJob('billing-race');
+    const created = await createInvoice(f, {
+      taxRateBasisPoints: 0,
+      lines: [{ description: 'Repair', amount: '100.00' }],
+    });
+    const invoiceId = created.body.invoice.id as string;
+    await f.admin
+      .post(`/api/v1/organizations/${f.organizationId}/invoices/${invoiceId}/issue`)
+      .send({ version: 1 });
+
+    const pay = (amount: string) =>
+      f.admin
+        .post(`/api/v1/organizations/${f.organizationId}/invoices/${invoiceId}/payments`)
+        .send({ amount, method: 'cash' });
+
+    const results = await Promise.all([pay('60.00'), pay('60.00')]);
+    const statuses = results.map((result) => result.status).sort();
+    expect(statuses).toEqual([201, 400]);
+
+    const refused = results.find((result) => result.status === 400);
+    expect(refused?.body.error.code).toBe('PAYMENT_EXCEEDS_BALANCE');
+
+    const detail = await f.admin.get(
+      `/api/v1/organizations/${f.organizationId}/invoices/${invoiceId}`,
+    );
+    expect(detail.body.invoice.payments).toHaveLength(1);
+    expect(detail.body.invoice.status).toBe('partially_paid');
+    expect(detail.body.invoice.balance).toBe('40.00');
+  });
+
+  it('accepts two concurrent split payments that together settle the invoice', async () => {
+    const f = await tenantWithCompletedJob('billing-split');
+    const created = await createInvoice(f, {
+      taxRateBasisPoints: 0,
+      lines: [{ description: 'Repair', amount: '100.00' }],
+    });
+    const invoiceId = created.body.invoice.id as string;
+    await f.admin
+      .post(`/api/v1/organizations/${f.organizationId}/invoices/${invoiceId}/issue`)
+      .send({ version: 1 });
+
+    const results = await Promise.all([
+      f.admin
+        .post(`/api/v1/organizations/${f.organizationId}/invoices/${invoiceId}/payments`)
+        .send({ amount: '50.00', method: 'cash' }),
+      f.admin
+        .post(`/api/v1/organizations/${f.organizationId}/invoices/${invoiceId}/payments`)
+        .send({ amount: '50.00', method: 'bank_transfer' }),
+    ]);
+
+    expect(results.map((result) => result.status)).toEqual([201, 201]);
+
+    const detail = await f.admin.get(
+      `/api/v1/organizations/${f.organizationId}/invoices/${invoiceId}`,
+    );
+    expect(detail.body.invoice.payments).toHaveLength(2);
+    expect(detail.body.invoice.status).toBe('paid');
+    expect(detail.body.invoice.balance).toBe('0.00');
+  });
+
+  it('lets one of two concurrent issue attempts win and refuses the other', async () => {
+    const f = await tenantWithCompletedJob('billing-issue-race');
+    const created = await createInvoice(f);
+    const invoiceId = created.body.invoice.id as string;
+    const issue = () =>
+      f.admin
+        .post(`/api/v1/organizations/${f.organizationId}/invoices/${invoiceId}/issue`)
+        .send({ version: 1 });
+
+    const results = await Promise.all([issue(), issue()]);
+    expect(results.map((result) => result.status).sort()).toEqual([200, 409]);
+    expect(results.find((result) => result.status === 409)?.body.error.code).toMatch(
+      /INVOICE_ALREADY_ISSUED|STALE_VERSION/,
+    );
+    expect(renderer.documents).toHaveLength(1);
   });
 
   it('refuses edits and void after issue, and records the void reason', async () => {

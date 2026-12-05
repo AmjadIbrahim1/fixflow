@@ -42,7 +42,7 @@ import type {
 
 /** The row shapes the export queries already produce; the report reads the same ones. */
 export type RequestReportRow = RequestExportRow;
-export type WorkOrderReportRow = WorkOrderExportRow;
+type WorkOrderReportRow = WorkOrderExportRow;
 
 /** A report is one resource rendered for one reader. */
 export interface ReportDocumentInput<TRow> {
@@ -284,7 +284,7 @@ export function escapeHtml(value: string): string {
  * zone is the organization's rather than the server's — a sheet printed in Cairo
  * must not show a deadline in the timezone of a container in Frankfurt.
  */
-export function formatStamp(value: Date, timeZone: string): string {
+function formatStamp(value: Date, timeZone: string): string {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone,
     year: 'numeric',

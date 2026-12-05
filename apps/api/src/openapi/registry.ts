@@ -54,12 +54,12 @@ export const ErrorEnvelope = registry.register(
     .openapi('ErrorEnvelope'),
 );
 
-export const HealthLiveResponse = registry.register(
+const HealthLiveResponse = registry.register(
   'HealthLiveResponse',
   z.object({ status: z.literal('ok') }).openapi('HealthLiveResponse'),
 );
 
-export const HealthReadyResponse = registry.register(
+const HealthReadyResponse = registry.register(
   'HealthReadyResponse',
   z
     .object({
@@ -69,8 +69,8 @@ export const HealthReadyResponse = registry.register(
     .openapi('HealthReadyResponse'),
 );
 
-export const EchoRequest = z.object({}).passthrough();
-export const EchoResponse = registry.register(
+const EchoRequest = z.object({}).passthrough();
+const EchoResponse = registry.register(
   'EchoResponse',
   z.object({ received: z.unknown() }).openapi('EchoResponse'),
 );

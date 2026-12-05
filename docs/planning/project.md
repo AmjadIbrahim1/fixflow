@@ -1,8 +1,8 @@
-﻿# FixFlow — Project Log & Status
+# FixFlow — Project Log & Status
 
 > **Living document.** Every completed task gets a status row ticked and a log line appended. Read this first when resuming a session; read `Plan.md` for the full task detail.
 >
-> **Last updated:** 2026-12-03 (**P11-T2 — invoice API, screen, and the four billing safeguards**, §28: billing is now usable. A draft is created from a completed work order, priced, issued into a **stored PDF snapshot**, paid against a locked balance, and corrected only by `void` with a reason. **No overpayment survives the database trigger; every receipt names the member who recorded it; an issued invoice has no edit path; and the PDF served later is byte-identical to the issue copy.** **Phase 11 is complete**; P12 (testing and quality gates) is next.
+> **Last updated:** 2026-12-05 (**P12-T5 — the CI quality gates are implemented and locally verified**, §40: five jobs — quality, integration, build, knip, and a seeded Chromium E2E — plus the coverage artifact and the required-check document. The review found and fixed a stale `000_roles.sql` step that referenced a file deleted when roles moved into the migration runner, removed 13 install-only dependency entries, and cleared 77 unused-export/type findings (plus two duplicate exports). Every local equivalent is green, including `pnpm e2e` at 9/9; the one remaining artifact is a hosted run URL, which needs the first push/PR. **P13-T1** (production Dockerfiles) is next.
 
 ---
 
@@ -10,17 +10,17 @@
 
 | Item                   | Value                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Current phase | **Phase 11 complete — P11-T1 and P11-T2 done.** Billing is usable end to end: create a draft from a completed work order, price it, issue it into a stored PDF snapshot, record audited payments against a locked balance, and correct it only by voiding with a reason. The four instruction-file safeguards are enforced in the service and in PostgreSQL. |
-| Next task | **P12-T1 — domain unit coverage to 80%** (`packages/shared/src/**/*.test.ts`, coverage config): add the coverage thresholds and make `pnpm test:coverage` fail below them. `P11-T2` left the repo at **1228 tests / 152 files**. |
-| App root | `fixflow/` (git repo; P11-T2 committed, working tree clean) |
+| Current phase | **Phase 12 complete locally — P12-T1 through P12-T5 done.** The domain coverage gate, the integration/authorization matrix, the frontend a11y baseline, the browser end-to-end suite, and the CI workflow are in place. Billing (Phase 11) is complete; Phase 13 is next. |
+| Next task | **P13-T1 — production Dockerfiles** (`infrastructure/docker/{api,worker,web}.Dockerfile`; multi-stage, pnpm-deploy pruned, non-root, tini, API healthcheck, no secrets). P12-T5's code is complete; the only uncollected artifact is a hosted CI run URL, which requires the first push/PR. |
+| App root | `fixflow/` (git repo; last commit `9614fb4`, and the P12-T1–T5 deltas **plus the authentication/landing UI work, the E2E suite, and the CI/knip cleanup are uncommitted** — see the Working tree row) |
 | Demoable milestone     | **the vertical slice is usable end to end through the API and the browser, with a live service level, an administrable tenant, and a bill at the end**: raise a request with photos → triage → split into work orders with checklists → assign → technician starts, pauses, completes → request status follows with the timeline; the same request carries an SLA badge in the list, on the board card, and on its detail page, appears in the dispatcher's overdue queue once late, and is escalated once per level by the worker's scan; the organization is administrable — members, invitations, roles, its own identity and policies, and a deletion whose old links and stale sessions both stop working; and a completed job becomes an invoice that is issued into a fixed PDF, paid without overpayment, and corrected only by a reasoned void                |
 | Blockers               | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Infrastructure         | postgres 17.12 (**host port 5433**), redis 7, mailpit — all healthy                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| Test totals | **1228 tests / 152 files, all passing** — 160 shared · 6 contracts · 196 db · 543 api · 250 web · 73 worker (+18 during P11-T2: 7 API billing tests, 2 web screens, 7 database guards, 1 shared overpayment rule, and 1 OpenAPI path guard; the permission-list assertion was updated, not added) |
-| Last repo-wide gate | **2026-12-03, after P11-T2** — `pnpm test` exit 0 (**152 files**, 1228 tests); `pnpm -r typecheck` OK ×7 · `pnpm -r lint` OK ×7 · `pnpm -r build` OK ×7 · `pnpm format:check` OK · migrations **0038–0040** applied to the development database · `pnpm generate:api` re-run (**104 paths**) |
+| Test totals | **1319 tests / 165 files, all passing** — 174 shared · 6 contracts · 204 db · 569 api · 286 web · 80 worker. The browser suite adds **9 Playwright tests** (7 journeys) that are deliberately outside that total because they need a live stack. |
+| Last repo-wide gate | **2026-12-05, after P12-T5** — `pnpm test:coverage` exit 0 (**165 files, 1319 tests**: shared 174, contracts 6, db 204, api 569, web 286, worker 80; shared 91.57% lines / 95.56% branches, API 90.70% lines / 80.91% branches); a second final `pnpm test` exit 0 after the type-only cleanup; `pnpm -r typecheck` ✓ ×7; `pnpm -r lint` ✓ ×7; `pnpm -r build` ✓ ×7 (the web build needs `TEMP`/`TMP` on `D:` — §22); `pnpm format:check` ✓; `pnpm knip` ✓; `pnpm e2e` → **9 passed / 16.4 s**; `pnpm install --frozen-lockfile` ✓. |
 | Frontend               | dev at `http://localhost:5173` (`pnpm -C apps/web dev`), proxies `/api` **and `/socket.io` (`ws: true`)** → `127.0.0.1:4000`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| Last live verification | **2026-12-03, P11-T2, over the real HTTP stack and a real PDF renderer** — an existing verified administrator signed in; a completed work order produced `INV-000002` (`171.06` EGP); issue stored a **70,791-byte PDF** with SHA-256 `d43e52c2…54a58`; a `50.00` bank transfer recorded its member and was followed by `partially_paid`; `121.07` was refused with `400 PAYMENT_EXCEEDS_BALANCE` against a `121.06` balance; `121.06` by cheque made it `paid` with balance `0.00`; PATCH after issue answered `409 INVOICE_ALREADY_ISSUED`; void after payment answered `409 ILLEGAL_TRANSITION`; and the PDF downloaded after payments was byte-identical. The database holds the same hash/size and two payments summing `171.06`. Full transcript in §28.5. |
-| Working tree | **clean** in `fixflow/` — P11-T2 is `9614fb4` (`feat(api,web,db,shared,contracts): invoice API and immutable PDF (P11-T2)`), on top of P11-T1's `1763161`. The specification repository (`Plan.md`, `project.md`) is committed separately, and `fixflow/docs/planning/` carries refreshed mirrors of both. |
+| Last live verification | **2026-12-05, P12-T5, real stack with Postgres + Redis + Mailpit on the host** — `pnpm e2e` → **9 passed / 16.4 s** (the seven journeys: login valid/refused/sign-out, create request, dispatcher assigns, technician starts/logs/completes, requester timeline, cross-tenant API `404`, cross-tenant UI not-found). The first attempt failed before any test because the newly installed Playwright version had no Chromium binary; `pnpm exec playwright install chromium` fixed the environment, not the code. §40 has the evidence. |
+| Working tree | **not clean in `fixflow/`** — on top of `9614fb4`: the P12-T1–T5 deltas, the authentication redesign, the landing relaunch, the shared public header, the session-identity fix, the brand assets (`public/brand`, `favicon.png`, `apple-touch-icon.png`, `public/media`), the source artwork and its README under `docs/design/`, the root layout + context menu (with the scroll fix), the E2E suite, and the P12-T5 CI/knip cleanup. The specification repository (`Plan.md`, `project.md`, `edgeCases.md`, `understand project.en.md`, `floor plan.md`) is likewise modified and uncommitted. Every gate is green and nothing is lost; commit the tree before Phase 13. |
 
 **Audit note (2026-11-30).** Baseline before the review: **948 passing / 112 files** (102 shared · 161 db · 423 api · 209 web · 48 worker · 5 contracts). After it: **962 / 113**. The 14 added tests close gaps the existing suite left open: ticket TTL/expiry edges, the panel's 8-row and 99+ limits, Escape/outside close, the full inbox and unread filter, preference persistence across a reload, duplicate-event dedupe, and a post-commit queue outage. That last test found a real bug: when the email batcher could not reach Redis, the already-committed status change answered `500` and the notification's realtime hint was never published. The fix catches the scheduling failure at both producer call sites, reports it to the logger, and still publishes the realtime hint; the in-app row remains the durable half. Known producer gaps were unchanged and confirmed at the time: `request_created`, `request_comment`, and `sla_breached` had no in-app producer (realtime events existed), and a status derived from a technician completing a work order did not write a `request_status_changed` notification. They were backend work, not P8-T5 browser regressions — and **P8-T7 closed all four (§16)**.
 
@@ -63,6 +63,12 @@
 ---
 
 ## 3. Decisions Register
+
+> **Reference notation (2026-12-05):** `E-n` is a ruling in `edgeCases.md`; `U-n` is an
+> answer in `understand project.en.md`. The two documents number their 1–100 items
+> independently; a bare `Qn` in older text means the edge-case ruling (`E-n`) unless it
+> names the answers file.
+
 
 ### Confirmed by the owner (2026-11-26)
 
@@ -338,11 +344,11 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done & verified · ⛔ blocke
 
 | Task                         | Status | Verify command → result |
 | ---------------------------- | ------ | ----------------------- |
-| P12-T1 Domain coverage 80%   | ⬜     |                         |
-| P12-T2 Integration hardening | ⬜     |                         |
-| P12-T3 Frontend + a11y tests | ⬜     |                         |
-| P12-T4 Playwright E2E        | ⬜     |                         |
-| P12-T5 CI quality gates      | ⬜     |                         |
+| P12-T1 Domain coverage 80%   | ✅     | `pnpm test:coverage` → **exit 0** · 80% floor on statements/branches/functions/lines in `packages/shared` and `apps/api` · measured shared **91.70% lines / 95.56% branches**, API **90.63% lines / 80.76% branches** · CI's unit step runs `pnpm test:coverage` · new tests for `notifications.ts`, `export-layout.ts`, and the in-memory storage driver (details in §30) |
+| P12-T2 Integration hardening | ✅     | `pnpm -C apps/api test:integration:report` → **exit 0, 332 tests across 20 areas** · new route-authorization matrix (**18**: `401` without a session and `403 FORBIDDEN` for an active member with no roles on a representative guarded operation per module) · F's orphan-PDF reconciliation (**1** db + **2** worker tests) · RLS/composite-FK/pooled-context suites run on every CI run through `packages/db` (details in §31) |
+| P12-T3 Frontend + a11y tests | ✅     | `pnpm -C apps/web test` → **40 files, 269 passing** (was 35/250; **+5 files, +19 tests**): forms (focus-first-invalid, `aria-invalid`, `role="alert"` + `aria-describedby`, translated server refusal), dialog focus trap (both Tab directions, background inert, focus restored), theme toggle (cycle, paint, persist, Arabic), loading/error surfaces, and the `prefers-reduced-motion` stylesheet guard (details in §32) |
+| P12-T4 Playwright E2E        | ✅     | `pnpm e2e` → **9 passed / 16.2 s**, twice in a row, headless Chromium, trace retained on failure · the 7 journeys: login (valid + refused + sign-out) · create request · dispatcher assigns · technician starts/logs · resolve · requester timeline · cross-tenant refused (API `404` + UI not-found) · `playwright.config.ts` + `e2e/{auth,request-lifecycle,tenant-isolation}.spec.ts` + `e2e/support/{demo,sessions}.ts` + `e2e/global-setup.ts` · saved sessions per role keep the login limiter out of the suite’s budget (details in §36) |
+| P12-T5 CI quality gates      | ✅     | `pnpm knip` → **exit 0** (after clearing **1** unused file, **13** install-only dependency entries, **6** unlisted-script false positives, **47** unused exports, **30** unused exported types, and **2** duplicate exports) · `.github/workflows/ci.yml` now has five jobs: **quality** (format → lint → typecheck → `test:coverage` → coverage artifact), **integration** (Postgres+Redis, migrate, per-module report), **build** (`pnpm -r build`), **knip**, and **e2e** (seeded Chromium, `E2E_ENABLED` guard removed) · required checks documented in `docs/ci.md` · local equivalents all green: format/lint/typecheck/build ✓ ×7, **1319 tests / 165 files**, `pnpm e2e` **9/9** · YAML parsed (jobs: quality, integration, build, knip, e2e); a deliberate lint error exits **1** · **hosted run URL pending first push** (no GitHub push credentials in this workspace) — §40 |
 
 ### P13 — DevOps & Production Demo
 
@@ -353,7 +359,7 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done & verified · ⛔ blocke
 | P13-T3 CI image publish       | ⬜     |                         |
 | P13-T4 Deployment config      | ⬜     |                         |
 | P13-T5 Sentry + observability | ⬜     |                         |
-| P13-T6 Demo seed + sandbox    | ⬜     |                         |
+| P13-T6 Demo seed + sandbox    | 🟡     | `pnpm -C packages/db test seed` → **7 passed** · `pnpm db:seed` twice → same counts (`created: false`) · db suite **23 files / 204 tests** · the demo seed exists and runs; **sandbox mode is not implemented** (see §33) |
 | P13-T7 Documentation set      | ⬜     |                         |
 | P13-T8 Architecture map       | ⬜     |                         |
 
@@ -365,6 +371,13 @@ Newest first. One line per completed task.
 
 | Date       | Task                       | Summary                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Verification                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ---------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-05 | **P12-T5** | The quality gate, and the stale step it found. **Five jobs:** `quality` (format → lint → typecheck → `test:coverage` → coverage artifact), `integration` (Postgres+Redis services, `pnpm db:migrate`, per-module report), `build` (`pnpm -r build`), `knip`, and `e2e` (seeded Chromium on a real API/worker/web stack). The **`E2E_ENABLED` guard is gone**; the E2E job runs migrations and the idempotent demo seed, starts the three processes, waits for `/health/ready`, uploads traces on failure, and prints the server logs. **The review caught a CI job that could not have run:** the integration step executed `packages/db/sql/000_roles.sql`, a file deleted when roles moved into `database-roles.ts`; it now relies on `pnpm db:migrate` and `APP_ROLE_PASSWORD`. **Knip is a real gate, not a config:** added `knip@6.51.1` + `knip.json`, removed 13 unused dependency entries, 1 dead file entry (the drizzle aggregator is now an entry), 6 script-parsing false positives, 47 unused exports, 30 unused exported types, and 2 duplicate exports; the one remaining suppression is the documented reminders barrel re-export. Required checks and the local equivalents are in `docs/ci.md`, linked from the README. | `pnpm knip` → **exit 0** · `pnpm test:coverage` → **exit 0, 165 files / 1319 tests** (shared 174, contracts 6, db 204, api 569, web 286, worker 80; shared 91.57/95.56, API 90.70/80.91) · typecheck ✓ ×7 · lint ✓ ×7 · build ✓ ×7 · format ✓ · `pnpm e2e` **9/9 / 16.4 s** · `pnpm install --frozen-lockfile` ✓ · YAML parses with all five jobs · deliberate lint error exits 1 · **hosted run URLs not produced: no push credentials** |
+| 2026-12-05 | **Context-menu scroll fix (owner report)** | Right-click opened the quick-navigation menu, but scrolling it — scrollbar drag or middle-button autoscroll — closed it before the destinations below the fold could be reached; thirteen items need 563 px and a 720 px window gives the list 478. **Cause:** `document.addEventListener('scroll', dismiss, true)` saw the panel's own scroll events as page movement. **Fix:** the ambient scroll dismissal is removed; the menu closes only on a destination click (which navigates), a pointer-down outside it (left/right/middle), Escape/Tab, a route change, or a resize — and it gained `overscroll-contain` so its end does not chain into the page. Right-clicking elsewhere still moves it to the new pointer. | `pnpm -C apps/web test` → **44 files / 286 tests** (the menu file 4 → 7: scroll survives, outside press closes, item navigates) · full repo **165 / 1319**, exit 0 · typecheck ✓ ×7 · lint ✓ ×7 · build ✓ ×7 · format ✓ · `pnpm e2e` **9/9** · **mutation check:** re-adding the scroll listener fails exactly the new test · live Chromium: 563/478, wheel to `scrollTop 85` still open, hidden item clicked → `/app/settings`, outside left/middle close, right-click moves, page scroll keeps it |
+| 2026-12-05 | **Landing relaunch, brand assets, signed-in context menu (owner requests)** | **Landing:** `max-w-7xl` + `px-4/6/10` on every band (header, hero, workflow, values, footer), full-bleed at every width; the product artwork is the hero backdrop (`showcase.webp`, 31 KB) under three scrim layers (`#09090b/85`, a vertical gradient, one blue bloom) instead of a light box beside the text; measured 1280/80 alignment at 1440 and h1 contrast **11.74:1** over the lightest pixel behind it. **Brand:** `logo.png` became the real mark — `brand/fixflow-logo.png` (256), `favicon.png` (64), `apple-touch-icon.png` (180) — used in the public header, the auth panel and the shell sidebar, with `index.html` pointing at the PNGs; both source images moved to `docs/design/` with a README explaining the derivatives. **Context menu:** `AppContextMenu` mounted by a new `RootLayout`, signed-in only, on every route: name + organization, the role-filtered destinations, sign out; arrows/Home/End/Escape/Tab, focus returned on close, native menu kept in text fields and over selections. 4 new tests. | `pnpm -C apps/web test` → **44 files / 283 tests** · full repo **165 / 1316**, exit 0 · typecheck ✓ ×7 · lint ✓ ×7 · build ✓ ×7 · format ✓ · `pnpm e2e` **9/9** · live Chromium: band edges identical at 375/768/1440, no overflow, hero image + scrim, brand paths, menu with 13 items and first item focused, Escape/field/signed-out cases |
+| 2026-12-05 | **Specification hygiene (owner review)** | The two spec files numbered their items 1–100 independently, so “Q18” meant two things. Both now open with a **U-/E- notation** block and label their tables `U #` / `E #`; the one cross-document reference was corrected to `U-18`, and `Plan.md` §0.2 and `project.md` §3 carry the same notation. `understand project.en.md` §2 opens with a **Settled** table for D1–D5 (REST+OpenAPI · Redis sessions · one active membership + join flow · billing last/EGP-only · TanStack Query + Zustand + RHF) while keeping the original reasoning beneath it. `edgeCases.md` §15 became *all adopted* with one **adopted-values** table (the duplicate “suggested” copy removed) pointing at `Plan.md` §0.3, and §17 is declared historical (`E-101 … E-116`), since implementation status lives in this file. Mirrors refreshed. | `node .tmp/fix-docs.mjs` → 10 answer tables + 13 ruling tables relabelled, U-18 fixed, §15 adopted table in place, §17 heading renamed · mirror hashes identical · no application file touched |
+| 2026-12-05 | **Session identity fix (owner report)** | Signing in, then pressing the logo or opening the landing page, still showed «تسجيل الدخول» and the link opened a working sign-in form. **Three causes:** `PublicHeader` was session-blind and hard-coded the sign-in link; `/login` and `/register` rendered their forms with a session present; and `queryClient.clear()` on logout detached the `me` query from the session provider above the router, leaving the signed-in name in the header indefinitely (invalidating it instead let the shell guard redirect to `/login` before the landing route). **Fix:** `features/auth/session-context.tsx` resolves `useMe()` once in a `SessionProvider` above the router (`loading \| anonymous \| authenticated \| error`; anonymous default keeps isolated page renders network-free); the header shows the person’s name → `/app`, and a same-size placeholder while loading; the landing hero’s second CTA becomes «لوحة المتابعة» when signed in; `/login` (honouring `?next=`) and `/register` redirect an existing session; `UserMenu` stops treating “still asking” as anonymous; `useLogout` does a full navigation, because the guard’s redirect effect raced the router call. | `pnpm -C apps/web test` → **43 files / 279 tests** (7 new: 3 header states, 4 redirect cases) · full repo **164 / 1312**, exit 0 · typecheck ✓ ×7 · lint ✓ ×7 · build ✓ ×7 · format ✓ · `pnpm e2e` **9/9** · live Chromium: shell name, landing name → `/app`, `/login` + `/register` → `/app/dashboard` with no form, reload keeps the name, sign-out → `/` anonymous, 390 px no overflow |
+| 2026-12-05 | **P12-T4** | The seven journeys, in a browser against the real stack. `playwright.config.ts` (one worker, serial lifecycle, trace on failure, deliberately **no** `webServer` block), `e2e/global-setup.ts` (waits for `/health/ready`, proves the demo tenant, writes one session per role), `e2e/support/{demo,sessions}.ts`, and three specs: `auth` (valid login, refused password, sign-out to the landing page), `request-lifecycle` (resident files a request through the dialog → an administrator session creates a work order with a checklist and assigns the lead → the technician starts, ticks a step, logs 45 minutes and completes → the requester reads `تم الحل` and the timeline), `tenant-isolation` (another tenant id is `404` over the API and `الطلب غير موجود` in the browser). **Rulings:** the plan’s five files became three because the lifecycle is one request and cross-file state would need a side channel; saved sessions replace a login per test after the ten-per-quarter-hour limiter locked the first draft out; the negative login uses a stranger’s address; fields are located by `name` because three labels collide (search box, required asterisk, emergency copy). **Gap recorded:** no dispatch UI, so “manager assigns” drives the real endpoints while the technician and requester meet the result in the browser. `@playwright/test ^1.65.2`. | `pnpm e2e` → **9 passed / 16.2 s**, twice in a row · `pnpm test` → **1305 / 162**, exit 0 · typecheck ✓ ×7 · lint ✓ ×7 · build ✓ ×7 · format ✓ |
+| 2026-12-05 | **UI/UX pass (owner request, outside the phase plan)** | Three surfaces, no business logic touched. **Auth screens:** split-screen `AuthLayout` (form card + dark branded panel with the identity and three Arabic value points; single column below `lg`), the brand tile became a wrench mark, inputs gained leading icons and a clearer surface, password fields a reveal toggle (`type="button"`, `aria-label`, `aria-pressed`, `aria-controls`), “forgot password” moved inline opposite the label through an opt-in `Field` slot that renders nothing when unused, submit buttons show a spinner, alerts became tinted boxes with icons, and “رجوع” an arrow that flips with the text direction. **Landing page:** one `max-w-6xl` column for every section, a low-intensity blue bloom behind the hero, hover elevation on the four workflow cards with in-card rules, value rows as bordered surfaces with accent icons, and the language control as a bordered pill naming the target language. **Shared header:** used by the landing page and every auth screen, the wordmark links to `/`, and **signing out returns to the landing page**. Every change preserved field names/labels/routes and the 272 web tests; measured in Chromium (no horizontal overflow at 390/768/1024/1440, container edges identical, contrast ≥ 4.5:1 in both themes). | `pnpm -C apps/web test` → **272 / 41 files** after every step · typecheck · lint · prettier ✓ · live Chromium: split screen from 1024, single column at 390, toggle reveals `type=text`, spinner while pending, forgot link opposite the label in RTL, logout lands on `/` |
 | 2026-12-02 | **P8 + P9 re-verified**      | A phase-wide re-run on request, at `8bb593a`, with nothing changed but the evidence re-collected: **P8 → 159 tests / 24 files, 0 failed** (api `notifications` 5+6+21+6+4 = 42 across the inbox, the producer, the queued email sender, the realtime channel and its tickets; worker 59 across the queue processor, dead-letter, mail drivers, notification/reminder/cleanup processors, the sweep, the scan loop and shutdown; shared 31 across the email templates, the idempotency key, the digest window, realtime rooms and the reminder rules; web 27 across the bell/inbox/preferences screen and the socket client). **P9 → 86 tests / 11 files, 0 failed** (api `dashboard` 4 + `tenant-cache` 6 + `export-csv` 10 + `export-pdf` 7 + `pdf-layout` 8 + `pdf-browser` 8 + `search` 7 = 50; worker `exports` 6; shared `csv` 14 + `storage` 6; web `dashboard` 10), plus the **33** OpenAPI tests (`document` 5, `openapi` 28) that pin the export/report/search paths, re-run separately because they belong to every phase rather than to these two. No source file changed; both working trees stay clean. |
 | 2026-12-03 | **P11-T1**                  | The billing ledger, before there is a screen to read it. **Q90 is a column, not a promise:** `invoices.work_order_id` is `NOT NULL` and a composite FK ties it to a work order in the same tenant, so a bill that names no job cannot exist and cannot name another tenant's job. **Money never becomes a float:** `packages/shared/src/invoice-status.ts` parses the two-place decimal string into integer piasters, sums lines, and taxes once with `BigInt` half-up rounding; `numeric(12,2)` is the column, a decimal string is the wire, and the database re-checks `tax = round(subtotal × rate / 10000, 2)` plus `total = subtotal + tax`, so a service that assembles the parts itself cannot store a total that disagrees with them. **`void` is a state, not a deletion:** the transition table is `draft → issued → partially_paid → paid / void`, `paid → void` is refused, every other unsettled state can be voided **with a reason**, and the row keeps the reason and timestamp under a CHECK. **Currency is EGP only** (`currency` defaults to `'EGP'` and a CHECK refuses anything else), and `invoice_number` is unique per tenant, not globally. **Invoice lines and payments carry the same tenant through composite FKs**; payments are positive, restricted to `cash | bank_transfer | cheque`, and the invoice's paid state is derived from their sum by `invoiceStatusForPayments`. Migrations **0036–0037** create the three tables and put the standard `ENABLE`+`FORCE` isolation policy on each. No route, no OpenAPI change: P11-T2 owns the API, the UI, the invoice-number series, and whether `manager` receives `invoice.manage` (today only `org_admin` holds it). |
 | 2026-12-03 | **P11-T2**                  | The four rules from the changed instruction file, each enforced where it cannot be forgotten. **1. No overpayment.** The service locks the invoice, sums the receipts, and answers `400 PAYMENT_EXCEEDS_BALANCE` with the remaining balance; the `payments` trigger repeats the comparison under the same row lock, so two concurrent writers cannot both pass a stale read. A draft/void invoice cannot receive a payment at all. **2. A receipt is evidence.** `recorded_by_member_id` is `NOT NULL`, comes from the session and never the body, and sits beside `method`, `reference`, `received_at`, and `created_at`; the screen shows both times, and a direct payment delete is refused. **3. An issued bill is not editable.** `PATCH` is draft-only; the database freezes the number, job, creator, currency, money, tax rate, and PDF fields, and blocks line inserts/updates/deletes after issue. The only correction path is `void` with a reason (a non-empty CHECKed field) plus a new invoice for the now-free job; `paid → void` is refused. **4. The PDF is the issue document.** Issue renders once through the real `PdfBrowser`, stores the bytes, and pins `key`, SHA-256, size, and creation time. Download serves those bytes and verifies hash/size; it never re-renders, and a missing/altered snapshot is `409 INVOICE_PDF_MISSING`. **Supporting decisions:** a partial unique index allows one live invoice per work order (`void` frees it); `INV-000001` is allocated atomically per tenant at creation; invoice timeline events carry `visibility: internal` so the resident who cannot read invoices cannot read their amounts; `manager` receives `invoice.manage` (migration 0039 + `MANAGER_GRANTS`). **The UI** is `/app/invoices` and `/app/invoices/:id`: create from a completed job with priced lines or server prefill, filter the list, edit a draft, issue, pay, void, download, and read the recorder/method/time of each receipt. Migrations **0038** (snapshot/audit columns, counters, live-invoice index), **0039** (triggers, counter RLS, manager grant), and **0040** (cascade-aware delete guards, because 0039 initially broke tenant deletion). Live run: real 70,791-byte PDF whose bytes did not change after two payments, `121.07` refused against `121.06`, paid void refused, and the database holding the same hash and `171.06` in two receipts. |
@@ -2338,6 +2351,689 @@ The database agrees exactly: `INV-000002 | paid | 171.06 | 70791 | d43e52c2906b2
 - **Multi-currency and a gateway.** `currency` remains an EGP-only column with a CHECK; D4 keeps processors out of the MVP.
 
 
+---
+
+## 29. P11-T2 follow-up — the four safeguards, completed where the checklist named a defect (done 2026-12-04)
+
+The 2026-12-04 documentation pass added a binding A–H checklist and named three concrete gaps in the delivered P11-T2: zero payments answered 500, a database deadlock answered 500, and the issued PDF printed the **draft** status. This section is the follow-up delivery. It does not rewrite §28's historical evidence.
+
+### 29.1 What changed
+
+| Gap | Fix | Test that proves it |
+| --- | --- | --- |
+| Q103 zero/negative payment | `positiveMoneyAmountSchema` in `packages/contracts/src/vendors.ts` (format + "not all zero") is now the payment amount; `moneyAmountSchema` stays on lines, where zero is legitimate | `billing.integration.test.ts` — `refuses zero and negative payments with a validation error, never a 500` covers `0`, `0.00`, `00.00`, `-1.00`; asserts no receipt and the untouched balance |
+| Q102 deadlock/serialization → 500 | `isRetryableTransactionError` walks the Drizzle `cause` chain for `40001`/`40P01`; the error handler answers `409 CONFLICT` with `Retry-After: 1` | `error-handler.test.ts` — both codes on a wrapped cause chain, status/code/header |
+| Q102 no simultaneous-writer test | two integration tests drive real concurrent HTTP requests | one `201` + one `400` against a `100.00` invoice (one receipt, balance `40.00`); two `50.00` split payments both `201` and settle |
+| Q111 no concurrent-issue test | the same invoice is issued twice with `Promise.all` | one `200`, one `409`, exactly one rendered document |
+| Q109 issued PDF says Draft | `issue()` renders an explicit `issueSnapshot` (`status: 'issued'`, `issuedAt`, `dueAt`) inside the lock; a missing due date now prints "Not set", not "Not issued yet" | the issue test asserts `صادرة`, and neither `مسودة` nor `لم تُصدر بعد` |
+| Q110 no crash-injection tests | three failure paths are forced: renderer throws, storage `put` throws once, a temporary PostgreSQL trigger aborts the status update | each leaves `draft`, `issued_pdf_key` null, and no stored object; each retry succeeds (the DB-failure case drops the trigger in `finally`) |
+
+### 29.2 Evidence
+
+| Check | Result |
+| --- | --- |
+| `pnpm -C apps/api test billing` | **14 passed** (was 7) |
+| `pnpm -C apps/api test error-handler` | **13 passed** (was 12) |
+| `pnpm -C packages/shared test invoice-status` | **7 passed** — the shared zero `RangeError` is unchanged as the last domain guard |
+| `pnpm -r typecheck` | ✓ ×7 |
+| `pnpm -r lint` | ✓ ×7 |
+| `pnpm format:check` | ✓ |
+| `pnpm -r build` | ✓ (web `built in 17.68 s`) |
+
+### 29.3 Still open, and deliberately not claimed
+
+- **F — orphan reconciliation.** The deterministic key and retry are implemented and failure-tested, but a crash between `put` and commit can leave an object with no issued row. No reconciliation sweep exists yet.
+- **G — refunds and payment states.** D4 keeps the gateway out of the MVP; the manual capture path is the only implemented one.
+- **H — provider webhook idempotency.** No Stripe package, route, or dependency is present.
+
+These three are carried into P12-T2/P13 rather than marked done.
 
 
+---
 
+## 30. P12-T1 — domain coverage gate at 80% (done 2026-12-04)
+
+### 30.1 What was built
+
+- **The provider was absent.** Every package already had a `test:coverage` script, but no `@vitest/coverage-v8` dependency, so the command could not run. It is now installed in all six packages (2.1.9 where vitest is 2.1.9; 3.2.7 in the web app).
+- **Two packages carry an 80% floor** — `packages/shared` (where the domain rules live) and `apps/api` (the service layer). The thresholds cover statements, branches, functions, and lines; a regression now fails the command instead of printing a low number and exiting 0.
+- **CI runs the gate.** The quality job's unit step is `pnpm test:coverage`; the root script is `pnpm -r --workspace-concurrency=1 test:coverage`, matching the existing sequential test setting so the database containers do not starve the jsdom suite. `apps/worker` gained the same script, because a root coverage run would otherwise have silently skipped its 73 tests.
+- **New shared tests** cover three files that were unexercised: `notifications.ts` (type/channel vocabulary, dedupe-key slugging, 64-character bound, empty entity/version refusal), `export-layout.ts` (BOM, declared column order, English→Arabic category fallback, RFC 4180 quoting, null cells), and the in-memory storage driver (replace/delete/exists/keys, namespace route in the signed URL).
+
+### 30.2 Evidence
+
+| Check | Result |
+| --- | --- |
+| `pnpm test:coverage` | **exit 0** — all six packages, sequential; **1250 tests / 154 files** (shared 174/19, contracts 6/1, db 196/22, api 551/62, web 250/35, worker 73/15) |
+| `packages/shared` | **91.70% lines · 95.56% branches · 94.34% functions** (threshold 80) |
+| `apps/api` | **90.63% lines · 80.76% branches · 93.96% functions** (threshold 80) |
+| `pnpm -C packages/shared test:coverage` | exit 0 — **174 tests / 19 files** (was 160/17) |
+| `pnpm -r typecheck` | ✓ ×7 |
+| `pnpm -r lint` | ✓ ×7 |
+| `pnpm -r build` | ✓ ×7 |
+| `pnpm format:check` | ✓ |
+
+### 30.3 Deliberately not here
+
+- **P12-T2–T5.** Integration hardening, frontend/a11y, Playwright, and the full CI matrix are separate tasks. In particular, the F orphan-reconciliation sweep belongs with P12-T2's concurrency/crash hardening.
+- **Per-package thresholds outside shared/API.** The web, worker, db, and contracts suites now produce reports, but the plan only set a floor on shared and domain services; inventing four more floors without measuring them would be a gate that fails for the wrong reason.
+
+
+---
+
+## 31. P12-T2 — integration suite hardening, and the last billing gap (done 2026-12-04)
+
+### 31.1 The route-authorization sweep
+
+The functional suites proved a module works for the right caller; four modules had no proof that the wrong caller is refused. A missing guard is invisible in a happy-path test, so the new suite mounts **every** module and asks two questions of one representative guarded operation per module:
+
+1. no session → `401` before a body is parsed or a query runs;
+2. an active member whose roles were removed → `403 FORBIDDEN`, not an empty list, a 404, or a 500.
+
+| Area | Representative operation | Permission |
+| --- | --- | --- |
+| assets | `POST /assets` | `asset.manage` |
+| attachments | `POST /uploads/presign` | `request.create` |
+| billing | `POST /invoices` | `invoice.manage` |
+| categories | `POST /categories` | `category.manage` |
+| maintenance | `POST /maintenance-requests/:id/status` | `request.assign` |
+| memberships | `GET /members` | `member.manage` |
+| organization settings | `PATCH /settings` | `organization.manage` |
+| preventive | `POST /preventive-schedules` | `preventive.manage` |
+| properties | `POST /properties` | `property.manage` |
+| reports | `GET /dashboard` | `report.view` |
+| roles | `GET /roles` | `role.manage` |
+| sla | `POST /sla/policies` | `sla.manage` |
+| vendors | `POST /vendors` | `vendor.manage` |
+| work orders | `POST /maintenance-requests/:id/work-orders` | `request.assign` |
+
+Invitations get a dedicated case because the router parses its body first: list without a session is `401`, creation with a valid body and no `member.manage` is `403`. Auth and notifications are asserted as **self-service** (session required, no tenant permission) and the organization directory as public. The suite lives at `apps/api/test/integration/route-authorization.integration.test.ts` and uses a new `test/helpers/full-app.ts` that wires every module; a route with no guard would run its handler and fail loudly rather than pass as a 404.
+
+### 31.2 The per-module count
+
+`apps/api/scripts/integration-report.ts` runs the same `vitest run integration` with the JSON reporter and groups assertions by module directory. It is the reusable answer to "which module does this suite actually cover?":
+
+```text
+module         tests
+-------------  -----
+assets             8
+attachments        6
+auth              70
+billing           14
+categories         6
+invitations       15
+maintenance       32
+memberships       22
+middleware         6
+notifications     21
+organizations     10
+preventive         5
+properties        14
+realtime           5
+reports           21
+roles             11
+sla               33
+test              18   ← the route-authorization matrix
+vendors            6
+work-orders        9
+-------------  -----
+total            332
+```
+
+### 31.3 RLS, composite foreign keys, and pooled context
+
+These are already in the repository and run on **every** CI run through the quality job's `pnpm test:coverage` (the `packages/db` suite):
+
+- `tenant-rls.integration.test.ts` — **12 tests**, including "leaves no tenant-owned table without an isolating policy", "cannot bypass row level security", and "does not leak a tenant across two uses of the same pooled connection".
+- `tenant.integration.test.ts` — **9 tests**, including the runtime role's `NOBYPASSRLS`, cross-tenant insert/update/delete refusal, zero rows without context, and pooled-connection non-leak.
+- Composite FKs — proved in `invoices.integration.test.ts` ("requires a work order and refuses another tenant's work order"), `requests`/`work-orders` schema suites, and the catalogue-driven RLS coverage test.
+
+No CI change was needed for this bullet: adding a second RLS run to the integration job would execute the same Testcontainers suite twice in one workflow.
+
+### 31.4 F — orphan invoice PDF reconciliation
+
+The deterministic key moved to `invoicePdfObjectKey` in `@fixflow/shared` so the API and the worker cannot disagree about where an issue snapshot lives. `findOrphanInvoiceCandidates` (`packages/db/src/cleanup.ts`) reads a tenant's `draft` invoices with no `issued_pdf_key`; the worker's five-minute cleanup sweep computes each key and deletes the object **only if it exists**. A draft that never uploaded is not touched, and an issued/paid/void invoice is never a candidate because it points at a committed snapshot.
+
+### 31.5 Evidence
+
+| Check | Result |
+| --- | --- |
+| `pnpm -C apps/api test:integration:report` | **exit 0 — 332 tests**, counts above |
+| route-authorization matrix | **18 passing** |
+| `pnpm -C packages/db test invoices` | **15 passing** (was 14) — candidate query |
+| `pnpm -C apps/worker test cleanup` | **5 passing** (was 3) — deletes only an existing object; skips when storage is absent |
+| `pnpm test:coverage` | **exit 0 — 1271 tests / 155 files** (shared 174/19, contracts 6/1, db 197/22, api 569/63, web 250/35, worker 75/15) |
+| `pnpm -r typecheck` | ✓ ×7 |
+| `pnpm -r lint` | ✓ ×7 |
+| `pnpm -r build` | ✓ |
+| `pnpm format:check` | ✓ |
+
+### 31.6 Remaining
+
+- **P12-T3** frontend component/a11y baseline — **closed 2026-12-04 (§32)**.
+- **P12-T4** Playwright end-to-end.
+- **P12-T5** the full CI quality matrix and `knip`.
+- **G–H** refunds/webhooks remain out of scope by D4.
+
+---
+
+## 32. P12-T3 — the frontend and a11y baseline (done 2026-12-04)
+
+### 32.1 What the plan asked for, and where it is asserted
+
+| Deliverable | Where it is asserted | Tests |
+| --- | --- | --- |
+| forms: validation + error states | `apps/web/src/features/auth/form-a11y.test.tsx` (**new**) — the real registration form, not a synthetic harness | 3 |
+| keyboard focus on dialogs | `apps/web/src/components/ui/dialog-focus.test.tsx` (**new**) + `smoke.test.tsx` (named by its title, Escape, focus restored) | 5 + 3 |
+| theme behaviour | `apps/web/src/components/layout/theme-toggle.test.tsx` (**new**) + `lib/theme.test.ts` + `stores/theme-store.test.ts` | 3 + 10 + 6 |
+| loading / error states | `apps/web/src/components/layout/state-surfaces.test.tsx` (**new**) | 5 |
+| empty states | the seven feature suites that already assert them — properties, assets, vendors, preventive, notifications, dashboard, SLA | per feature |
+| RTL/LTR rendering | **already covered, deliberately not duplicated**: `app-shell.test.tsx` (logical utilities in both directions and every Arabic nav label), `dialog.test.tsx` (only logical positioning plus the `rtl:` translate), `i18n/index.test.ts` (`dir`/`lang` per language, title, meta), `landing-page.test.tsx` (Arabic headline, direction-aware chevron) | 4 + 2 + 10 + 8 |
+| `prefers-reduced-motion` respected | `apps/web/src/styles/reduced-motion.test.ts` (**new**) — asserts the shipped stylesheet, not a mock | 3 |
+
+### 32.2 What each new file would catch
+
+**The form (`form-a11y.test.tsx`).** An empty submit must move focus to the first invalid control, mark all three fields `aria-invalid`, render each message with `role="alert"`, and reference it from `aria-describedby` — the difference between "a red sentence appeared" and "a screen reader was told". It also pins that **no request is sent** for a client-side failure, that fixing one field clears only that error, and that a `409 EMAIL_TAKEN` becomes the catalogue's English sentence while the typed values survive. The real `RegisterPage` is used so a screen that forgets to pass `errors.x` through `Field` fails here; a bespoke test form would have passed regardless.
+
+**The dialog (`dialog-focus.test.tsx`).** Focus enters on open, six Tabs never leave the dialog, **Shift+Tab from the first control wraps to the last** (the half a one-directional check misses), the page behind is `aria-hidden`, and the close button returns focus to the opener. Replacing Radix with a `<div role="dialog">` fails at least four of the five.
+
+**The theme (`theme-toggle.test.tsx`).** One click must paint `.dark` **and** `color-scheme` on `<html>`, store `dark` — then `system`, not the resolved colour — and the accessible name is the current theme while the title is the next one. The store tests already prove storage; this proves the button a user presses.
+
+**The surfaces (`state-surfaces.test.tsx`).** `LoadingScreen` is a `role="status"` / `aria-live="polite"` region whose spinner is `aria-hidden` (the label is announced once). `RouteError` renders the 404 copy for a router 404, the failure copy for a crash, **never the stack**, and offers a retry plus a link home.
+
+**The stylesheet (`reduced-motion.test.ts`).** jsdom cannot evaluate a media query, so the test reads `globals.css` and requires the `prefers-reduced-motion` block to cover `*`, `::before`, and `::after`, both `animation-duration` and `transition-duration` with `!important`, `animation-iteration-count: 1`, and `scroll-behavior: auto` — and that `main.tsx` imports the file. Tailwind's `duration-*` and `animate-spin` are single-class rules, so dropping the `!important` silently defeats the whole block.
+
+### 32.3 Evidence
+
+| Check | Result |
+| --- | --- |
+| `pnpm -C apps/web test` | **40 files, 269 passing** (+5 files / +19 tests over P12-T2's 35/250) |
+| `pnpm test` | **exit 0 — 1290 tests / 160 files** (shared 174/19, contracts 6/1, db 197/22, api 569/63, web 269/40, worker 75/15) |
+| `pnpm test:coverage` | **exit 0 — the same 1290 tests / 160 files**, per-package windows above; the 80% floors on `shared` and `api` still hold |
+| `pnpm -r typecheck` | ✓ ×7 |
+| `pnpm -r lint` | ✓ ×7 |
+| `pnpm -r build` | ✓ — web built in 16.2 s (with the `TEMP` note below) |
+| `pnpm format:check` | ✓ |
+| migrations / OpenAPI | none — P12-T3 touched tests, two test helpers, and the docs |
+
+**A real intermittent red, found by the coverage gate.** The first `test:coverage` run of this task failed on `vendors.test.tsx > says what went wrong when the server refuses` with `Unable to find role="button" and name "Approve"` after 1.19 s — while the plain `pnpm test` run of the same commit had passed. It was not a product bug and not random: `findBy*`/`waitFor` poll for **one second** by default (`asyncUtilTimeout`), independently of the suite's 10 s `testTimeout`, and the coverage run renders 40 files with instrumentation on. The button cannot exist before the quote query settles, so the assertion was racing an unrelated request. Two fixes, both real: `test/setup.ts` now sets `configure({ asyncUtilTimeout: 5_000 })` with the same reasoning the existing 10 s timeout records, and that test waits for the quote row before reaching for the button. Nothing was weakened — every assertion still asserts; only the patience changed. The gate was then re-run whole: **exit 0**.
+
+**Environment note.** `vite build` initially failed with `[vite:esbuild-transpile] remove C:\dsh-tr\tmp\esbuild-…: Access is denied` — the agent sandbox's `TEMP` directory refuses the child process's unlink. Pointing `TEMP`/`TMP` at `fixflow/.tmp/build-temp` made the identical build succeed with no source change. It is a harness quirk, not a project defect, and it does not affect CI.
+
+### 32.4 Deliberately not here
+
+- **No `axe`/`jest-axe`.** R10 is a baseline; an axe run in jsdom reports contrast and landmark rules it cannot actually evaluate, which turns a gate into a shrug. What is asserted here is what a keyboard and a screen reader can perceive.
+- **No snapshot tests.** A snapshot of a class string is a change detector, not a regression test.
+- **Playwright is P12-T4.** jsdom cannot prove a focus ring is visible or that RTL lays out without horizontal overflow at 375 px; that belongs in the browser suite.
+
+### 32.5 The two files this task changed outside the plan's list
+
+Neither is a new feature; both are corrections the work exposed, recorded here so the delta is not a surprise in review:
+
+- **`apps/web/test/setup.ts`** — `configure({ asyncUtilTimeout: 5_000 })`. This is the fix for the intermittent red described in §32.3, not a relaxation of any assertion.
+- **`apps/web/src/features/vendors/vendors.test.tsx`** — one test now waits for the quote row before clicking `Approve`, because the previous version could only pass when an unrelated query happened to settle within a second.
+
+---
+
+## 33. P13-T6 (first half) — the demo seed, and a running stack you can log into (2026-12-04)
+
+### 33.1 The gap this closes
+
+`packages/db/package.json` has had `"seed": "tsx src/seed/index.ts"` since P1, and `packages/db/src/seed/index.ts` **did not exist** — the gap was written down in §9 and the plan's P13-T6 assumed it. `pnpm db:seed` therefore failed with a module-resolution error, and every "demo credentials" claim in the roadmap had nothing behind it.
+
+The seed is now real, and it is the only thing that creates demo data — no hand-written SQL outside the schema.
+
+### 33.2 What it creates
+
+| Area | Rows |
+| --- | --- |
+| Organization | `نايل للمرافق` / `nile-facilities`, timezone `Africa/Cairo`, public directory row |
+| Accounts | **8** verified users, all with the password below; one per system role, a second technician, and one membership left `pending` |
+| Roles | 6 system roles with their documented grants (21 / manager 9 / technician 3 / requester 3 / vendor 0) |
+| Catalogue | 5 categories (plumbing, electrical, HVAC, elevators, cleaning) with default priorities |
+| Property tree | 1 property → 1 building (`بلوك A`, 8 floors) → 3 units (`A-101` occupied by the resident as owner, `A-102`, `A-103` vacant) |
+| SLA | 1 active default policy (60 min response / 480 min resolution, critical ×0.50, high ×0.75) + 3 live instances with the multiplier applied |
+| Requests | **5**, one per stage: `pending` · `assigned` · `in_progress` · `waiting_parts` · `resolved` — with codes `REQ-000001`…`REQ-000005` from the real allocator |
+| Work orders | 3 (`assigned` with a lead + helper, `in_progress` with 2 of 3 checklist lines done and a 45-minute log, `completed`) |
+| Vendors | 1 (`ACME Maintenance`, linked to the vendor account) + **1 quote `submitted` at 1 500.00 EGP** waiting for a manager's approval |
+| Billing | 1 **draft** invoice `INV-000001` on the completed job: subtotal 1 500.00, tax 210.00 (14%), total 1 710.00 EGP, two lines |
+| Timeline | 7 activity events across the requests, plus one public comment from the technician |
+
+
+**Overdue on purpose.** The seeded clocks start on 2026-12-01/02, so by the time you open the app every open request is past its response target and the worker has already escalated one of them (the live queue shows REQ-000003 at critical after an SLA escalation). That is what fills the overdue queue, the SLA badges, and the escalation timeline on a fresh clone instead of leaving those screens empty.
+
+Not issued, deliberately: issuing an invoice renders and stores a PDF, and that is the visitor's click to make — a seed that had already spent it would hide the one flow that needs proving.
+
+### 33.3 Test credentials
+
+Every account uses the same password: **`FixFlow!Demo2026`**
+
+| Role | Email | What it demonstrates |
+| --- | --- | --- |
+| `org_admin` | `admin@nile.demo` | everything: members, roles, settings, invoices, deletion |
+| `manager` | `manager@nile.demo` | queue triage, assignment, work orders, vendors/quotes, dashboard, billing |
+| `technician` | `tech@nile.demo` | «مهامي»: assigned work orders, checklist, time log, completion |
+| `technician` | `tech2@nile.demo` | the helper on `WO-1`, the overload/workload comparison |
+| `resident` | `resident@nile.demo` | creates requests, sees **only its own**, owner of `A-101` |
+| `employee` | `employee@nile.demo` | staff requester; sees only its own requests |
+| `vendor` | `vendor@nile.demo` | linked vendor user; **no grants** — admin screens answer `403` by design |
+| `employee` (pending) | `pending@nile.demo` | the awaiting-approval screen; cannot use the product |
+
+### 33.4 The stack, and how it was verified
+
+| Service | Address | Notes |
+| --- | --- | --- |
+| Web (Vite 7) | **http://localhost:5173** | binds `::1` on this machine, so use `localhost`, not `127.0.0.1` |
+| API (Express 5) | **http://127.0.0.1:4000** | `/health/live`, `/health/ready` → `{"status":"ok","checks":{"database":"ok","redis":"ok"}}` |
+| Worker | same process group | consuming `cleanup`, `email`, `notifications`, `reminders`, `exports`; SLA scan every 60 s, sweep every 5 min |
+| PostgreSQL 17 | **127.0.0.1:5433** | `fixflow`, owner `fixflow_owner` / `fixflow_dev_password`, app role `fixflow_app` |
+| Redis 7 | **127.0.0.1:6379** | sessions, queues, rate limits |
+| Mailpit | **http://127.0.0.1:8025** | every outbound mail lands here (SMTP `1025`) |
+
+**Verified through the running stack, not in jsdom:**
+
+- `POST /api/v1/auth/login` for all eight accounts → `200`, and `GET /memberships/me` reports the expected status — including `pending` for `pending@nile.demo`.
+- `admin` → `GET /organizations/:id/members` `200`; `manager` → request queue `200` (5 rows); `tech` → `GET …/me/work-orders` `200` with `REQ-000003`; `tech2` → the same route returns `REQ-000002` instead, because assignment decides the queue; `resident` and `employee` → only their own rows; **`vendor` → `403 FORBIDDEN`**, which is the correct answer for a role with no grants.
+- The browser path also works: `POST http://localhost:5173/api/v1/auth/login` → `200` and `/auth/me` returns the session's user, proving the Vite `/api` proxy and the first-party cookie end to end.
+
+### 33.5 Evidence
+
+| Check | Result |
+| --- | --- |
+| `pnpm db:seed` (first run) | **created** — 8 accounts, 8 memberships, 6 roles, 5 categories, 1 property, 1 building, 3 units, 5 requests, 3 work orders, 1 vendor, 1 quote, 1 invoice, 1 SLA policy |
+| `pnpm db:seed` (second run) | **already present — nothing changed**, identical counts (`created: false`) |
+| `pnpm -C packages/db test seed` | **7 passing** — shape, idempotency, the printed password verifies against the stored Argon2id hash, grant sets, SLA multiplier arithmetic, counter position |
+| `pnpm -C packages/db test` | **23 files / 204 tests passing** (was 22/197) |
+| `pnpm -r typecheck` | ✓ ×7 |
+| `pnpm -C packages/db lint` | ✓ |
+| `pnpm test` | **exit 0 — 1297 tests / 161 files** (shared 174/19, contracts 6/1, db 204/23, api 569/63, web 269/40, worker 75/15) |
+
+### 33.6 Deliberately not done
+
+- **Sandbox mode** (`packages/db/src/seed/sandbox.ts`): per-visitor expiring tenant, demo-mode mail suppression, quotas and rate limits (edge Q99/Q100). P13-T6 is therefore **🟡 partial**, not ✅.
+- **A second organization.** The plan asked for two; one is enough to walk every screen and two is a separate change with its own proof.
+- **Issued/paid invoice fixtures.** Deliberate, as above.
+
+---
+
+## 34. Resend SDK integration, and one mailbox for development (2026-12-04)
+
+### 34.1 What was wrong
+
+Two things, and only one of them was missing code:
+
+1. The "Resend driver" was a hand-written `fetch` call to `https://api.resend.com/emails`. It worked, but it owned the endpoint, the headers, the JSON body and the API's error taxonomy — every one of which Resend can change. The `resend` package was not a dependency.
+2. **The bigger risk:** from the moment a real key is configured, every notification path in the product can mail a real person — a resident who registered with a real address, an invite to a colleague, a digest to a seeded demo account. Nothing in the worker prevented that. A developer testing "send mail" locally would be sending it for real.
+
+### 34.2 What exists now
+
+| Piece | File | Behaviour |
+| --- | --- | --- |
+| SDK driver | `apps/worker/src/mail/resend.ts` | `Resend` client from `resend@^6.41.0`; payload is `from/to/subject/text/html`; the client is an injected `ResendEmailsClient`, so a test never constructs the SDK and never opens a socket |
+| Failure classification | same file, `classifyResendFailure` | 422 → permanent **and** recipient-rejected; other 4xx → permanent (bad key/domain/payload, including the `statusCode: null` codes the SDK uses for validation); 429 and 5xx → transient; a thrown request → transient |
+| Development redirect | `apps/worker/src/mail/redirect.ts` | Outside production, when `DEV_TEST_EMAIL` is set: **every** message is delivered there and the subject gains `[DEV] `; the prefix is never doubled; `close()` is delegated so an SMTP transport is still shut down |
+| Wiring | `apps/worker/src/mail/index.ts` | `createMailDriver` wraps *both* transports, so SMTP and Resend redirect identically; a caller that omits `environment` is treated as production (the safe direction) |
+| Configuration | `apps/worker/src/main.ts` | `MAIL_FROM` default `FixFlow Dev <onboarding@resend.dev>`; `DEV_TEST_EMAIL` optional; one startup log line states the driver and the redirect target |
+| Proof tool | `apps/worker/scripts/resend-smoke.ts` → `pnpm -C apps/worker mail:smoke` | Sends one real message through the same driver (and the same redirect); refuses to run in production without `MAIL_SMOKE_TO` |
+
+Secrets: the key lives only in `.env`, which is already ignored (`.env`, `.env.*`). `.env.example` gained `DEV_TEST_EMAIL=` and the new `MAIL_FROM` default, with empty values. No key is in a tracked file, a test, or this document.
+
+### 34.3 The behaviour matrix
+
+| `NODE_ENV` | `DEV_TEST_EMAIL` | Result |
+| --- | --- | --- |
+| `production` | anything | real recipients; the redirect cannot fire |
+| `development` / `test` | set | **one** recipient, subject `[DEV] …` |
+| `development` / `test` | empty | real recipients — the documented, deliberate "do not" (the startup line is silent, and the driver is unchanged) |
+
+### 34.4 Evidence
+
+| Check | Result |
+| --- | --- |
+| `pnpm -C apps/worker test mail` | **21 passing** (resend 7, factory + redirect 7, email processor 7) |
+| `pnpm -C apps/worker test` | **15 files / 80 tests** (was 15/75; +5 for the SDK stub and the four redirect cases) |
+| `pnpm test` | **exit 0 — 1302 tests / 161 files** (shared 174, contracts 6, db 204, api 569, web 269, worker 80) |
+| `pnpm -C apps/worker typecheck` / `lint` | ✓ / ✓ (the smoke script is inside the package's `tsconfig`, so it is type-checked and linted rather than excluded) |
+| Live — provider | `pnpm -C apps/worker mail:smoke` → *accepted by Resend · from=FixFlow Dev `<onboarding@resend.dev>` · delivered-to=amjadibrahim218@gmail.com · environment=development*; the same key can list domains |
+| Live — through the product | `POST /auth/register` → `201` → worker job `email_verify-email_…` → **outcome done**; **Mailpit stayed at 32 messages**, so the SMTP path was genuinely not used |
+| Live — configuration | startup line: `{"driver":"resend","to":"amjadibrahim218@gmail.com","msg":"development email redirect active"}` |
+
+No test reaches the network: the SDK client is injected as a stub in `resend.test.ts` and as a fake in the redirect cases, and the smoke script is the only thing that performs a real call — by hand, never in `pnpm test`.
+
+### 34.5 Deliberately unchanged
+
+- **Templates, idempotency and bounce suppression** (P8-T2) are untouched: the redirect happens at the transport boundary, so the rendered body, the `(event, recipient, entityId, version)` key and the `email_invalid` flag behave exactly as before.
+- **No retry-policy change.** A permanent failure is still swallowed after flagging, a transient one still rethrows into BullMQ's backoff.
+- **`DEMO_MODE` still wins.** A demo worker suppresses mail entirely rather than redirecting it; the two switches are independent and the suppressing one is checked first.
+
+---
+
+## 35. The verification link that answered "127.0.0.1 refused to connect" (2026-12-04)
+
+### 35.1 What the user saw
+
+Registration worked, the email arrived in a real Gmail inbox, and the link inside it — `http://127.0.0.1:5173/verify-email?token=…` — opened a browser error page: **"This site can't be reached / 127.0.0.1 refused to connect."**
+
+### 35.2 The cause
+
+`WEB_PUBLIC_URL` in `.env` is `http://127.0.0.1:5173`, and every verification, invitation and password-reset link is built from it. The Vite dev server had no `server.host`, so it used its default — `localhost` — which Node resolves to **`::1`** on this machine. `Get-NetTCPConnection -LocalPort 5173` confirmed it: the only listener was `::1`.
+
+So the server was listening on IPv6 loopback only. `localhost` worked (the browser resolves it to `::1`), but the literal address inside the email, `127.0.0.1`, is IPv4 and nothing was listening there. Because an *IP literal* is not resolved through the hosts file, there is no fallback: the connection is refused immediately. The page itself was never the problem — it could not be fetched at all.
+
+This was invisible until an email was actually delivered: clicking a link in the running app's own navigation always used `localhost`.
+
+### 35.3 The fix
+
+`apps/web/vite.config.ts` now sets:
+
+```ts
+server: {
+  host: '::',   // IPv6 wildcard; Node's dual-stack sockets accept IPv4 too
+  port: 5173,
+  strictPort: true,
+}
+```
+
+Verified on the running server after the restart:
+
+| URL | Before | After |
+| --- | --- | --- |
+| `http://localhost:5173/` | 200 | 200 |
+| `http://[::1]:5173/` | 200 | 200 |
+| **`http://127.0.0.1:5173/`** | **refused** | **200** |
+| `http://127.0.0.1:5173/verify-email?token=…` | refused | **200** (SPA fallback serves the route) |
+
+`WEB_PUBLIC_URL` was deliberately **not** changed: links already sitting in the user's inbox point at `127.0.0.1`, and rewriting the variable would not repair them — making the server answer there does. Both spellings work now, before and after any restart.
+
+### 35.4 Proof that the whole click-path works, not just the page
+
+A verification token was created for a throwaway account and the browser's exact call was replayed **through the Vite proxy on the same origin the page uses**:
+
+```text
+POST http://127.0.0.1:5173/api/v1/auth/verify-email  {"token":"Hqlz…BVzQ"}
+→ 200 {"verified":true}
+
+POST http://127.0.0.1:5173/api/v1/auth/login  (same account)
+→ 200
+```
+
+The route loads, the same-origin `/api` proxy resolves, the token is accepted, and the account becomes a real, logging-in account. The temporary accounts created for the replay (`verify-e2e-…`, `resend-check-…`, `resend-proof-…@example.test`) were deleted afterwards; the seeded demo tenant was untouched.
+
+### 35.5 The guard against it happening again
+
+`apps/web/test/dev-server-binding.test.ts` (**3 tests**) reads `vite.config.ts` and requires `host: '::'`, forbids `host: 'localhost'` / `host: false`, and pins `port: 5173` + `strictPort: true`. jsdom cannot bind a socket, so — exactly like `reduced-motion.test.ts` with the stylesheet — it asserts the configuration that decides the behaviour, and says so in its own comment. What it catches is the silent regression: someone deletes one line, every app-internal link still works, and only a link in a real mailbox breaks.
+
+### 35.6 A second red found by the same run, and why the budget moved
+
+The first full-suite run after this fix failed once, in `preventive.test.tsx > creates a schedule through the dialog`, with **"Test timed out in 10000ms"** — while the *same* file passed in 3 s when the web package ran alone. The API's 63 database integration files were running on the same cores in that gate, and the whole run took 693 s where it normally takes ~290 s. It was load, not a regression: nothing in this change touches the preventive screen.
+
+`apps/web/vite.config.ts` therefore raised `testTimeout` from 10 s to **20 s**, with the incident recorded in the comment. Every assertion is unchanged; only the patience is. The web suite then passed **272/272** alone, and the full gate passed **1305 / 162** — a clean run, not a retry of the same conditions.
+### 35.7 Evidence
+
+| Check | Result |
+| --- | --- |
+| `pnpm -C apps/web test` | **41 files / 272 passing** (was 40/269; +3 for the binding guard) |
+| `pnpm -C apps/web typecheck` / `lint` | ✓ / ✓ |
+| `pnpm format:check` | ✓ |
+| Live | both hosts `200`; `/verify-email?token=…` `200`; verify through the proxy `200`; login afterwards `200` |
+
+### 35.8 For the person testing
+
+- Click the link in the email **again** — it now opens. If the token was already consumed by an earlier attempt, the page says the link was used; request a fresh one from the sign-in screen (`EMAIL_NOT_VERIFIED` re-issues it) or register again.
+- The dev server is now reachable on the machine's LAN addresses too (Vite prints them at startup), which is convenient for testing from a phone; it is a development server, not a deployment.
+
+---
+
+### 36. P12-T4 — Playwright end-to-end (done 2026-12-05)
+
+The seven journeys from the floor plan now run **headless against the real stack** — Vite on 5173 proxying `/api` to Express on 4000, PostgreSQL, Redis — not against mocks. `pnpm e2e` → **9 passed in 16.2 s**, twice in a row.
+
+| #   | Test                                                           | Journey                                 |
+| --- | -------------------------------------------------------------- | --------------------------------------- |
+| 1   | `auth` · signs a resident in and reaches the dashboard          | login                                   |
+| 2   | `auth` · refuses a wrong password without leaving the form      | login refusal                           |
+| 3   | `auth` · signs out to the landing page                          | exit                                    |
+| 4   | `request-lifecycle` · files a request from the queue dialog     | create request                          |
+| 5   | `request-lifecycle` · creates a work order and assigns the lead | manager assigns                         |
+| 6   | `request-lifecycle` · starts, ticks a step, logs, completes     | technician starts and logs · resolve    |
+| 7   | `request-lifecycle` · sees the resolved status and the timeline | requester sees the timeline             |
+| 8   | `tenant-isolation` · refuses another tenant id (API)            | cross-tenant access denied              |
+| 9   | `tenant-isolation` · shows not-found for a foreign request      | cross-tenant access denied (browser)    |
+
+#### 36.1 What was added
+
+`playwright.config.ts` (root), `e2e/global-setup.ts`, `e2e/support/{demo,sessions}.ts`, and the three spec files. `@playwright/test ^1.65.2` is the root's first browser devDependency; `pnpm exec playwright install chromium` fetches the headless shell. `test-results/`, `playwright-report/` and `e2e/.auth/` are git- and Prettier-ignored.
+
+The **global setup waits** for `/health/ready` and then signs in as the demo administrator; if the tenant is missing it fails with `pnpm db:seed` rather than forty seconds of "element not found". The seed is never run automatically — `pnpm db:seed` writes to whatever `DATABASE_URL` names.
+
+#### 36.2 Rulings and defects found on the way
+
+- **Three spec files, not the plan's five.** The five lifecycle journeys are steps of *one* request: resident → dispatcher → technician → resident. Splitting them into `admin.spec.ts` and `technician.spec.ts` would need a side channel for the request id (module state does not cross files), so the serial lifecycle lives in one file. The plan's file list is recorded here as the ruling rather than followed into a flaky suite.
+- **Saved sessions, not a login per test.** The product throttles logins at **ten per IP+email per fifteen minutes** (a real defence, covered by the API tests). The first draft signed in six times and the suite locked itself out — the failure was `429` rendered as the Arabic "too many attempts" alert, and the second run failed for the same reason. `e2e/support/sessions.ts` now signs each role in **once**, saves the cookie jar, and validates it with `/auth/me` on later runs, so a repeated `pnpm e2e` costs zero login attempts. The sign-out journey signs in **fresh**, because signing out revokes the session the shared jar holds.
+- **The resident's negative login test uses a stranger address**, not the resident's: the API answers identically for an unknown address (no account-existence oracle), and the limiter is keyed by address+email, so the negative case spends a bucket nobody else needs.
+- **Form fields are located by `name`, not label text.** Three collisions proved the point: the queue's search box is named "…الكود أو العنوان…" and matches `getByLabel('العنوان')`; the title field's label carries a required asterisk, so an *exact* label match finds nothing; and the emergency checkbox's copy contains "التصنيف", so it matches the category select. `input[name="title"]`, `select[name="categoryId"]` are the form's contract with the API and the honest hook.
+- **"Manager assigns" is driven over the API, because there is no dispatch screen.** The product exposes create-work-order/assign endpoints and a technician workspace, but no screen that dispatches (recorded as a gap, not faked with a test-only button). The step therefore uses a real administrator session against the real endpoints; the technician and the requester meet its result in the browser. This is the **one gap** the audit leaves open, and it belongs to P6/P10 product work rather than to P12.
+- **No `webServer` block.** Playwright does not start the API, worker, or database: doing so would hide the readiness problem the task exists to surface. The setup waits, then fails with the exact commands.
+
+#### 36.3 The email transport (the run's precondition, and the switch back)
+
+The journeys do not depend on mail, but the instruction was to run the suite with **Mailpit** and then return to **Resend** with per-recipient delivery.
+
+- **Mailpit:** `.env` set to `MAIL_DRIVER=smtp` with `DEV_TEST_EMAIL` empty, worker restarted. Proof: a fresh registration `mailpit+…@example.test` → Mailpit received `تأكيد بريدك الإلكتروني في FixFlow` **addressed to that address** (`/api/v1/messages`), not to a fixed inbox.
+- **Resend, per recipient:** `.env` set to `MAIL_DRIVER=resend` with `DEV_TEST_EMAIL` empty — the dev redirect that sent every message to one Gmail is gone. Worker restarted without the "development email redirect active" line. Proof, from the worker log: a password-reset job for **amjadibrahim218@gmail.com** completed with no delivery error; a fresh registration for `newuser+…@example.test` was attempted **to that address** and Resend answered `403 — You can only send testing emails to your own email address (amjadibrahim218@gmail.com). To send emails to other recipients, please verify a domain at resend.com/domains…`, with the address correctly left unmarked (`recipientRejected: false`).
+- **The limitation, stated plainly:** with `MAIL_FROM=onboarding@resend.dev` (Resend's shared test sender) only the account owner's address receives mail. A **different** person registering with their own Gmail will have the message attempted and refused until a domain is verified at `resend.com/domains` and `MAIL_FROM` is changed to that domain. The application code is correct — the recipient is the person's own address — and the fix is DNS + one environment value.
+
+#### 36.4 Gates
+
+| Gate              | Result                                                                                     |
+| ----------------- | ------------------------------------------------------------------------------------------ |
+| `pnpm e2e`        | **9 passed / 16.2 s**, twice consecutively, headless Chromium, trace retained on failure    |
+| `pnpm test`       | **exit 0 — 162 files / 1305 tests** (shared 174 · contracts 6 · db 204 · api 569 · web 272 · worker 80) |
+| `pnpm -r typecheck` | ✓ ×7                                                                                     |
+| `pnpm -r lint`    | ✓ ×7, zero warnings                                                                         |
+| `pnpm -r build`   | ✓ (contracts, db, shared, api, worker; `vite build` 16.5 s) — the web build needed `TEMP`/`TMP` on `D:`, the antivirus lock recorded in §22 |
+| `pnpm format:check` | ✓                                                                                        |
+
+#### 36.5 For the person running it
+
+```bash
+pnpm infra:up                     # postgres 5433 · redis 6379 · mailpit
+pnpm db:seed                      # the demo tenant (idempotent)
+pnpm -C apps/api dev              # :4000
+pnpm -C apps/worker dev           # queues + scans
+pnpm -C apps/web dev              # :5173
+pnpm e2e                          # 9 tests, headless
+```
+
+`E2E_BASE_URL` / `E2E_API_URL` override the two origins. The trace of a failure is under `test-results/`; `pnpm exec playwright show-trace <file>` opens it.
+
+---
+
+### 37. Session identity in the public header, and the sign-out race (fixed 2026-12-05)
+
+**The report.** Sign in, open the account, then press the logo or walk to the landing page: the navbar still offered «تسجيل الدخول», and pressing it opened a usable sign-in form — as if no session existed.
+
+**Three root causes, not one:**
+
+1. `PublicHeader` was session-blind. It rendered a static link to `/login` on the landing page and on every authentication screen, so the header could not know who was reading it.
+2. `/login` and `/register` rendered their forms even when a session already existed — the link was not the only thing pretending the person was a stranger.
+3. Signing out left the header's stale identity on screen. `queryClient.clear()` removed the `me` query, and the session provider mounted **above** the router kept its last result. Invalidating `me` instead let the shell guard render `<Navigate to="/login">` in an effect that landed *after* the router call, so "sign out" ended on the sign-in form it was supposed to leave.
+
+**The fix.**
+
+- `features/auth/session-context.tsx`: a `SessionProvider` above the router (inside `Providers`) resolves `useMe()` **once** and exposes `loading | anonymous | authenticated | error`. A component rendered outside it defaults to **anonymous** — which is exactly what an isolated page render is — so no unit test started firing `/auth/me` on mount (the a11y suite asserts the registration form validates without a network call).
+- `PublicHeader` reads it: signed in → the account holder's name, linking to `/app`; signed out → the sign-in link; loading → a same-footprint placeholder so the entry never flips from "sign in" to a name under the cursor.
+- The landing page's second call to action follows the same state: «لوحة المتابعة» → `/app` when signed in, «تسجيل الدخول» → `/login` when not.
+- `/login` (honouring `?next=`) and `/register` redirect an existing session to the app.
+- `UserMenu` no longer treats "still asking" as "anonymous": it renders a placeholder rather than a sign-in link for the frame before the cache answers.
+- `useLogout` performs a **full navigation**. The session provider sits above the router and the shell guard's redirect effect raced an in-app navigation; a reload guarantees that neither a cached tenant answer nor a mounted guard survives the end of a session — the same reasoning `lib/http.ts` already applies to a 401 under a screen.
+
+**Proof.** New tests: `components/layout/public-header.test.tsx` (**3**: name + `/app` and no sign-in when authenticated; the sign-in link when anonymous; neither while loading) and `features/auth/session-redirect.test.tsx` (**4**: `/login?next=` honoured, `/login` → `/app`, the form kept for a visitor, `/register` → `/app`). Web suite **43 files / 279 tests**; full repo **164 files / 1312 tests**; E2E **9/9** including the sign-out journey.
+
+#### 37.1 Live transcript (headless Chromium, the dev stack)
+
+| Step | Observation |
+| ---- | ----------- |
+| Sign in as the demo administrator | shell: no sign-in link, the name present, a working sign-out control |
+| Landing page, header | `signInLink: false`; the only extra header link is `{ href: '/app', text: 'منى عبد الرحمن' }` |
+| Landing page, hero | `ابدأ الآن → /app/dashboard` and `لوحة المتابعة → /app` |
+| Press the wordmark | stays on `/`, header unchanged |
+| `/login` while signed in | lands on `/app/dashboard`; **no form** |
+| `/register` while signed in | lands on `/app/dashboard`; **no form** |
+| Hard reload of `/` | header still names the account |
+| Sign out | lands on `/`; header back to `تسجيل الدخول` |
+| 390 px viewport | account name present, `scrollWidth == clientWidth == 390` |
+
+The recurring `401` in the browser console after sign-out is the identity probe (`/auth/me`) answering "nobody" — the path `lib/http.ts` deliberately exempts from the redirect handler.
+
+---
+
+### 38. Full-bleed landing, the brand artwork, and the signed-in quick-navigation menu (2026-12-05)
+
+Four owner requests landed together. None of them touched business logic; all four are now measured in a browser.
+
+#### 38.1 The landing page is full-bleed, and the artwork is its backdrop
+
+- **One gutter set, wide bands.** `max-w-7xl` with `px-4 sm:px-6 lg:px-10` on the header, the hero, the workflow strip, the values list, and the footer. Measured at 1440: every band's content is **1280 px wide at x = 80** (identical edges); at 768: 720 at 24; at 375: 343 at 16. No horizontal scroll at any of the three.
+- **The showcase image is the hero background, not a box beside the text.** `1.png` was optimised (1200×800, WebP q84 = **31 KB**, PNG fallback) and now fills the hero band (`absolute inset-0 size-full object-cover`, `pointer-events-none`, `alt=""` because it is decorative). Three layers sit over it: `#09090b/85`, a top-to-bottom gradient, and one blue bloom. Measured contrast against the lightest pixel behind the text: **h1 11.74:1**, subtitle well above 4.5. The secondary CTA in the hero switched to `border-white/25 bg-white/10` so its loading skeleton is visible on the dark band in both themes.
+- **Copy, links, toggles, headings, the four-step list, and the signed-in/out behaviour are unchanged**; the full web suite (44 files / 283 tests), the a11y suite, and Playwright 9/9 stayed green.
+
+#### 38.2 The brand artwork is a real asset now
+
+- `logo.png` (1254²) moved to `fixflow/docs/design/logo-source.png`; derivatives: `public/brand/fixflow-logo.png` (256²), `public/favicon.png` (64²), `public/apple-touch-icon.png` (180²). The header, the authentication panel, and the shell sidebar render the mark in a rounded tile (`ring-1 ring-white/10`) — the logo's own black field is part of the artwork, so it is not keyed out. `index.html` points at the PNG icons; the old `favicon.svg` was deleted.
+- `1.png` moved to `docs/design/landing-showcase-source.png`; both sources are documented in `docs/design/README.md`, and the page reads only the optimised files.
+
+#### 38.3 Right-click quick navigation — signed in only
+
+A global `AppContextMenu`, mounted by a new `RootLayout` so it works on **every** route (the landing page too), opens at the pointer with the account name, the organization, every destination the member's roles can open (the same `navItemsFor` list the sidebar uses), and sign out. Visitors never see it. It is `role="menu"` with `role="menuitem"` buttons; arrows/Home/End move, Escape closes and returns focus, Tab dismisses, clicking outside or scrolling closes, and a route change closes it. Right-click inside a text field or over a selection keeps the **native** menu — replacing paste and copy to show a shortcut is a worse product.
+
+Live checks in Chromium: signed in → 13 items including sign out, first item focused; Escape closes; inside the search field → no menu; on the landing page → opens; signed out → never. Four unit tests cover the same three guarantees (`app-context-menu.test.tsx`).
+
+#### 38.4 Specification hygiene (the four review points)
+
+1. **Numbering collision.** `understand project.en.md` and `edgeCases.md` both number items 1–100, so "Q18" meant two different things. Both files now open with a "Reading the numbers" block: this repository uses **U-1…U-100** for the answers and **E-1…E-100** for the rulings; the tables label their first column `U #` / `E #`; the one real cross-reference in `edgeCases.md` was corrected to **U-18**; `Plan.md` §0.2 and `project.md` §3 carry the notation. A bare `Qn` in older prose is declared to mean the file's own item.
+2. **Stale decisions.** `understand` §2 now opens with a **Settled** table: D1 → REST + OpenAPI, D2 → Redis sessions + first-party proxy + socket tickets, D3 → schema multi-membership with one active membership enforced in the service, D4 → billing last and EGP-only, D5 → TanStack Query + Zustand + RHF. The original sections stay verbatim as the record of *why* each was open, and §4's D4 paragraph points at the binding decision.
+3. **§15 values.** Renamed to *all adopted*, with a single table of the **adopted** values (the old "suggested starting point" duplicate was removed) and a pointer to `Plan.md` §0.3.
+4. **§17 status marks.** Declared historical at the top of the file: the specification is `edgeCases.md`, the implementation status is `project.md`. The heading now reads `E-101 … E-116`.
+
+The mirrors under `fixflow/docs/planning/` were refreshed byte-for-byte after the edits.
+
+---
+
+### 39. The quick-navigation menu no longer closes when it scrolls (fixed 2026-12-05)
+
+**The report.** Signed in, a right-click opens the menu — and the moment a person scrolls it (dragging its scrollbar or using the middle-button autoscroll) to reach a destination below the fold, the whole menu disappears. Thirteen destinations do not fit a 720 px window, so the last few were unreachable by pointer.
+
+**Root cause.** One line: `document.addEventListener('scroll', dismiss, true)`. Scroll events do not bubble, but a **capture** listener on `document` sees every scroll in the page — including the panel's own `overflow-y-auto` list. The first notch of the wheel was therefore read as "the page moved; dismiss".
+
+**The fix.** The ambient scroll dismissal is gone. The menu is now dismissed only by:
+
+| Gesture | Result |
+| --- | --- |
+| Left-click a destination | Navigates, and the menu closes behind it |
+| Pointer-down **outside** the panel (left, right, or middle) | Closes |
+| Right-click elsewhere | The old menu closes and a new one opens at the pointer (a context menu follows the click) |
+| `Escape` / `Tab` | Closes — keyboard users need a way out, and Tab leaves a menu |
+| Route change | Closes (it must not outlive its page) |
+| Window resize | Closes — the panel is positioned in viewport coordinates and could otherwise hang off the edge |
+
+Scrolling — inside the list **or** on the page behind it — no longer closes anything. The list also gained `overscroll-contain`, so reaching its end does not chain the wheel into the page underneath.
+
+**Evidence.** Unit: `app-context-menu.test.tsx` grew from four to **seven** tests; the new "survives scrolling inside its own list" dispatches `scroll` on the panel, the document and the window and asserts the menu is still there. **Mutation check:** re-adding `document.addEventListener('scroll', …, true)` fails exactly that test (and only it), so the assertion is not vacuous. The outside-press and item-navigation cases are covered too.
+
+Live, Chromium 1280×720: the panel is **563 px of content in a 478 px box**; one wheel notch inside it moved `scrollTop` to **85** (the end) with the menu still open; the previously hidden «الإعدادات» was then clickable and landed on `/app/settings` with the menu gone; a left click outside closed it; a middle click outside closed it; a right click elsewhere moved it from `(300, 200)` to the new pointer; and a wheel over the page behind it left it standing.
+
+Gates after the change: web **44 files / 286 tests**; full repo **165 files / 1319 tests**, exit 0; typecheck ✓ ×7; lint ✓ ×7; build ✓ ×7; format ✓; Playwright **9/9**.
+
+---
+
+### 40. P12-T5 — the CI quality gate, and a job that could never have run (done 2026-12-05)
+
+#### 40.1 What the plan asked for
+
+`.github/workflows/ci.yml` had a quality job and two half-finished jobs: an integration job that
+started with `psql -f packages/db/sql/000_roles.sql`, and an E2E job gated behind a repository
+variable (`vars.E2E_ENABLED`) that nothing set. The plan asks for format → lint → typecheck → unit →
+integration (Postgres + Redis) → build → E2E smoke (Chromium) → coverage upload, a `knip` job, and
+documented required checks.
+
+The workflow now has five jobs. Each is a separate required check, so a red is attributable:
+
+| Job name (the required status check) | What it runs |
+| --- | --- |
+| `Quality · format, lint, typecheck, unit` | `pnpm format:check`, `pnpm -r lint`, `pnpm -r typecheck`, `pnpm test:coverage`; uploads `coverage` |
+| `Integration · Postgres + Redis` | service containers, `pnpm db:migrate`, `pnpm -C apps/api test:integration:report` |
+| `Build · all packages and apps` | `pnpm -r build` after the quality job |
+| `Knip · unused files, exports, dependencies` | `pnpm knip --no-progress` |
+| `E2E · seeded Chromium smoke` | migrate + seed, start API/worker/web, wait for readiness, `pnpm e2e`, traces on failure |
+
+The E2E job no longer reads `E2E_ENABLED`. It uses disposable `postgres:17-alpine`, `redis:7-alpine`,
+and Mailpit service containers; `pnpm db:migrate` also creates the unprivileged `fixflow_app` role,
+and `pnpm db:seed` creates the demo tenant the journeys sign into. The API, worker, and Vite dev
+server are started with `nohup`, the job waits for `/health/ready` and the web root, and on failure it
+prints all three logs and uploads `test-results/**` plus `playwright-report/**`.
+
+#### 40.2 The review found a CI step that referenced a deleted file
+
+The old integration job ran:
+
+```bash
+PGPASSWORD=… psql … -f packages/db/sql/000_roles.sql
+```
+
+That file does not exist: roles moved into `packages/db/src/database-roles.ts` when the published
+password was removed. The step would have failed on every run before a single test started. It is
+replaced by `pnpm db:migrate` and `APP_ROLE_PASSWORD`; the service database is still migrated with the
+product's own migration runner, which is the thing this job is meant to prove.
+
+The same review removed the last stale claim in the README's checks block (it still advertised 902
+tests) and replaced it with the commands that actually run in CI, linked to `docs/ci.md`.
+
+#### 40.3 Knip is a gate, not a configuration
+
+`knip@6.51.1` was added at the workspace root with one `knip.json`. The first run found:
+
+| Finding | Resolution |
+| --- | --- |
+| 13 unused dependency entries | removed: eight unused `@radix-ui/*` packages plus `date-fns` from the web app, `@asteasolutions/zod-to-openapi` from `@fixflow/contracts` (the API owns it), `testcontainers` from API and db (only `@testcontainers/postgresql` is imported), and `globals` from the config package |
+| 1 unused file | `packages/db/src/schema/drizzle-schema.ts` is the schema the **compiled** drizzle config names; it is now an explicit knip entry, not dead code |
+| 6 "unlisted binaries" | the root `db:*` scripts used `pnpm -C packages/db generate`; they now use `pnpm --filter @fixflow/db run …`, so knip stops reading the script name as a binary |
+| 47 unused exports and 30 unused exported types | every one was either made module-private (still used inside its file) or deleted; `pnpm -r typecheck` then found and removed the local-only leftovers (`scanTenantWithDb`, `policyOf`, two unused test factories, `isForeignKeyViolation`, `NO_POLICY`, `cleanupProcessor`) |
+| 2 duplicate exports | `requestContext` had both a named and a default export; the unused default is gone and `app.ts` imports the named one. The three reminder window constants are also re-exported from the shared barrel; that is a real public surface, so only that barrel heuristic is suppressed, with the reason in `knip.json`/`docs/ci.md` |
+| `StorageDriver` after the type cleanup | the API modules now import the interface from `@fixflow/shared`, where a **type-only** re-export keeps `node:fs` out of the browser bundle; the drivers themselves remain on the `@fixflow/shared/storage` subpath |
+
+The final `pnpm knip` is exit 0 with no `--include` filter and no blanket exclusion.
+
+#### 40.4 Evidence
+
+| Check | Result |
+| --- | --- |
+| `pnpm format:check` | ✓ |
+| `pnpm -r lint` | ✓ ×7 |
+| `pnpm -r typecheck` | ✓ ×7 |
+| `pnpm test:coverage` | **exit 0 — 165 files / 1319 tests**: shared 174/19, contracts 6/1, db 204/23, api 569/63, web 286/44, worker 80/15 |
+| `pnpm test` (final, after the type-only cleanup) | **exit 0 — 165 files / 1319 tests**, the same six package counts |
+| `packages/shared` coverage | 91.57% statements · 95.56% branches · 93.45% functions · 91.57% lines (floor 80) |
+| `apps/api` coverage | 90.70% statements · 80.91% branches · 94.11% functions · 90.70% lines (floor 80) |
+| `pnpm -r build` | ✓ ×7 (web built with `TEMP`/`TMP` under `.tmp/temp`, §22) |
+| `pnpm knip` | **exit 0** |
+| `pnpm e2e` | **9 passed / 16.4 s**, headless Chromium, against the host's Postgres + Redis + Mailpit |
+| targeted after the type-only cleanup | API attachments/billing/export-csv **30 passed**; shared storage **8**; worker exports **6** |
+| `pnpm install --frozen-lockfile` | ✓ (lockfile in step with the dependency cleanup) |
+| `pnpm db:migrate` + `pnpm db:seed` after the root-script rewrite | exit 0; the second seed printed `created: false` with the same row counts |
+| workflow YAML | parsed: `jobs: quality, integration, build, knip, e2e` |
+| lint-failure path | a temporary `const unusedProbe = 1` made `pnpm -C apps/api lint` exit **1** with `unused-imports/no-unused-vars`; the file was removed |
+| `docs/ci.md` | the five required check names, local equivalents, artifacts, E2E setup, and the two knip exceptions |
+
+**The one artifact not collected:** a hosted run URL. This workspace has no `gh` CLI, the remote
+(`https://github.com/AmjadIbrahim1/fixflow.git`) is not reachable with the available credentials, and
+the GitHub API answers `404` for the repository. Every command the workflow runs was executed
+locally; the first push/PR will produce the run pages and the branch-protection configuration can
+then require the five names above. That is a deployment/access action, not a missing implementation.
+
+#### 40.5 The next step
+
+Phase 12 is complete locally. The next plan item is **P13-T1 — production Dockerfiles**: multi-stage
+builds for API, worker, and web, a pruned pnpm-deploy runtime, a non-root user, `tini`, an API
+healthcheck, no baked secrets, and a `docker run` against the compose services proving
+`/health/ready` returns 200. It must not be started until the working tree is committed.

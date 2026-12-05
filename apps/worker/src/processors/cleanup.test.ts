@@ -1,6 +1,7 @@
+import { invoicePdfObjectKey } from '@fixflow/shared';
 import { describe, expect, it } from 'vitest';
 
-import { createCleanupProcessor, type CleanupStore } from './cleanup.js';
+import { createCleanupProcessor, type CleanupStorage, type CleanupStore } from './cleanup.js';
 
 import type { JobPayload } from '../queues.js';
 import type { Transaction } from '@fixflow/db';
@@ -38,6 +39,9 @@ function fakeStore(): CleanupStore & {
     async purgeDeletedAttachments(_tx, tenantId, cutoff) {
       cutoffs.push({ kind: 'deleted', at: cutoff, tenantId });
       return 0;
+    },
+    async findOrphanInvoiceCandidates() {
+      return [];
     },
   };
 }
@@ -95,5 +99,51 @@ describe('createCleanupProcessor', () => {
     });
     await run(loud, { tenantId: TENANT, retentionDays: 30 });
     expect(messages).toEqual(['cleanup pass']);
+  });
+
+  it('deletes only the draft invoice PDFs that actually exist', async () => {
+    const draftWithBytes = '11111111-1111-7111-8111-111111111111';
+    const draftWithoutBytes = '22222222-2222-7222-8222-222222222222';
+    const store: CleanupStore = {
+      ...fakeStore(),
+      async findOrphanInvoiceCandidates() {
+        return [{ id: draftWithBytes }, { id: draftWithoutBytes }];
+      },
+    };
+    const objects = new Map<string, Uint8Array>([
+      [invoicePdfObjectKey(TENANT, draftWithBytes), new Uint8Array([1])],
+    ]);
+    const deleted: string[] = [];
+    const storage: CleanupStorage = {
+      async exists(key) {
+        return objects.has(key);
+      },
+      async delete(key) {
+        deleted.push(key);
+        objects.delete(key);
+      },
+    };
+
+    const processor = createCleanupProcessor({ store, storage, now: () => NOW });
+    await run(processor, { tenantId: TENANT, retentionDays: 30 });
+
+    // The draft that never uploaded has no object and must not reach delete.
+    expect(deleted).toEqual([invoicePdfObjectKey(TENANT, draftWithBytes)]);
+  });
+
+  it('does not reclaim PDFs when no storage driver is configured', async () => {
+    let asked = false;
+    const store: CleanupStore = {
+      ...fakeStore(),
+      async findOrphanInvoiceCandidates() {
+        asked = true;
+        return [];
+      },
+    };
+
+    const processor = createCleanupProcessor({ store, now: () => NOW });
+    await run(processor, { tenantId: TENANT, retentionDays: 30 });
+
+    expect(asked).toBe(false);
   });
 });

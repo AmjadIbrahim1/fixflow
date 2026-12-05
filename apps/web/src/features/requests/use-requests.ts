@@ -13,7 +13,7 @@ import {
  * Every key carries the organization id, for the reason the property hooks do: a
  * key without it serves one tenant's cached queue to the next person who signs in.
  */
-export const requestKeys = {
+const requestKeys = {
   all: ['requests'] as const,
   list: (organizationId: string, query: RequestListQuery) =>
     ['requests', organizationId, 'list', query] as const,

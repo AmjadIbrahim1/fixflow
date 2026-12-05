@@ -26,7 +26,7 @@ export const resources = {
  * carries the same two strings for the pre-paint script; a test keeps the copies
  * equal so they cannot drift.
  */
-export function applyDocumentMeta(instance: I18nInstance): void {
+function applyDocumentMeta(instance: I18nInstance): void {
   document.title = instance.t('meta.title');
 
   const description = document.querySelector('meta[name="description"]');
@@ -89,7 +89,7 @@ export async function setupI18n(language?: Language): Promise<I18nInstance> {
 }
 
 /** The instance created by `setupI18n`. Throws if called before setup. */
-export function getI18n(): I18nInstance {
+function getI18n(): I18nInstance {
   if (!activeInstance) {
     throw new Error('i18n is not initialised: call setupI18n() before using translations');
   }

@@ -11,7 +11,7 @@ import type { QuoteStatus } from './vendors-api';
  * and SLA keys: a key without the tenant would serve one organization's vendors
  * after switching to another.
  */
-export const vendorsKeys = {
+const vendorsKeys = {
   all: ['vendors'] as const,
   list: (organizationId: string) => ['vendors', organizationId, 'list'] as const,
   quotes: (organizationId: string, status: QuoteStatus | undefined) =>

@@ -1,7 +1,7 @@
 import { Menu, X } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { NavLink, Outlet } from 'react-router';
+import { Link, NavLink, Outlet } from 'react-router';
 
 import { UserMenu } from './user-menu';
 
@@ -45,16 +45,28 @@ export function AppShell() {
         aria-label={t('nav.dashboard')}
       >
         <div className="flex h-16 items-center gap-2 border-b border-[var(--color-border)] px-5">
-          <span
-            aria-hidden="true"
-            className="grid size-8 place-items-center rounded-md bg-[var(--color-primary)] text-sm font-bold text-[var(--color-primary-ink)]"
+          {/* The wordmark is the way out to the public page — pressed far less
+              often than a nav item, but expected to work when it is. */}
+          <Link
+            to="/"
+            className="group flex min-w-0 items-center gap-2 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
           >
-            FF
-          </span>
-          <div className="flex flex-col leading-tight">
-            <span className="text-sm font-semibold text-[var(--color-ink)]">{t('app.name')}</span>
-            <span className="text-[11px] text-[var(--color-ink-subtle)]">{t('app.tagline')}</span>
-          </div>
+            <img
+              src="/brand/fixflow-logo.png"
+              alt=""
+              width={32}
+              height={32}
+              className="size-8 shrink-0 rounded-md object-cover ring-1 ring-white/10"
+            />
+            <div className="flex min-w-0 flex-col leading-tight">
+              <span className="truncate text-sm font-semibold text-[var(--color-ink)] transition-colors group-hover:text-[var(--color-primary)]">
+                {t('app.name')}
+              </span>
+              <span className="truncate text-[11px] text-[var(--color-ink-subtle)]">
+                {t('app.tagline')}
+              </span>
+            </div>
+          </Link>
           <Button
             variant="ghost"
             size="icon"

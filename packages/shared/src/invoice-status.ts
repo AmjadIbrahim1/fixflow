@@ -244,3 +244,15 @@ export function assertPaymentWithinBalance(
     );
   }
 }
+
+/**
+ * The private object key of an invoice's issue snapshot (P11-T2/P12-T2).
+ *
+ * Deterministic and tenant-scoped on purpose: a retry after a failure overwrites
+ * the same object rather than leaving a second orphan, and the worker's
+ * reconciliation can compute the key for a draft without the invoice row
+ * carrying it (the row that would name it is the one not committed yet).
+ */
+export function invoicePdfObjectKey(tenantId: string, invoiceId: string): string {
+  return `invoices/${tenantId}/${invoiceId}.pdf`;
+}

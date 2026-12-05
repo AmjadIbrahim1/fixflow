@@ -11,7 +11,7 @@ import { authKeys } from '@/features/auth/use-session';
  * roster and SLA keys: a key without the tenant would serve one organization's
  * configuration after switching to another.
  */
-export const settingsKeys = {
+const settingsKeys = {
   all: ['settings'] as const,
   organization: (organizationId: string) => ['settings', organizationId, 'organization'] as const,
 };
