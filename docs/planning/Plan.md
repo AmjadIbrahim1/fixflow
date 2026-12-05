@@ -1215,6 +1215,7 @@ its tests:
 - **Files:** `.github/workflows/release.yml`
 - **Deliverable:** on tag: build and push `api`, `worker`, `web` to GHCR with semver + sha tags and buildx cache.
 - **Verify:** a test tag publishes three images pullable from GHCR.
+- **Status:** ✅ done 2026-12-05 — `.github/workflows/release.yml` runs on `v*.*.*` tags and publishes **`ghcr.io/<owner>/fixflow-{api,worker,web}`** with the full semver, `major.minor` (stable tags only; a pre-release gets full version + sha), and `sha-<short>` tags. It uses `GITHUB_TOKEN` with `packages: write`, lowercases the owner (GHCR rejects uppercase), and stores BuildKit cache in the Actions cache scoped per image (`type=gha`), so a warm matrix finishes in ~2.5 min. **The job pulls each published tag back from GHCR** and prints its image id/size — the pullability proof. **Verified with two tags:** pre-release `v0.1.0-p13t3.1` ([run 47542587434](https://github.com/AmjadIbrahim1/fixflow/actions/runs/47542587434)) and stable `v0.1.0` ([run 47543836737](https://github.com/AmjadIbrahim1/fixflow/actions/runs/47543836737)); all three publish jobs green, all nine tag references (`0.1.0`, `0.1`, `sha-ea697c9` × api/worker/web) resolve with `docker manifest inspect`, and **anonymous local `docker pull` succeeded for all three** (api 384,121,686 B, worker 105,934,673 B, web 31,912,727 B). CI on the same commit was green ([47542578420](https://github.com/AmjadIbrahim1/fixflow/actions/runs/47542578420)). Commands and the tag scheme are in `docs/deployment/docker.md`; the full record is §44 in `project.md`.
 
 ### P13-T4 — Deployment configuration
 
@@ -1290,22 +1291,22 @@ Live demo URL returns 200; login with demo credentials works; one full request l
 
 ## 7. Progress Tracker
 
-| Phase                          | Status                                                                                                       | Exit verified on |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------ | ---------------- |
-| P0 Monorepo & tooling          | ✅ done & verified                                                                                           | 2026-11-26       |
-| P1 Backend foundation          | ✅ done & verified                                                                                           | 2026-11-26       |
-| P2 Frontend foundation         | ✅ done & verified                                                                                           | 2026-11-26       |
-| P3 Auth & RLS spine            | ✅ done & verified                                                                                           | 2026-11-27       |
-| P4 Properties & assets         | ✅ done & verified                                                                                           | 2026-11-28       |
-| P5 Requests slice              | ✅ done & verified                                                                                           | 2026-11-28       |
-| P6 Work orders & technician    | ✅ done & verified                                                                                           | 2026-11-28       |
-| P7 SLA engine                  | ✅ done & verified                                                                                           | 2026-11-29       |
-| P8 Notifications & realtime    | ✅ done & verified                                                                                           | 2026-11-30       |
-| P9 Dashboard, reports, search  | ✅ done & verified                                                                                           | 2026-12-01       |
-| P10 Admin, vendors, preventive | ✅ done & verified                                                                                           | 2026-12-03       |
-| P11 Billing                    | ✅ done & verified                                                                                           | 2026-12-03       |
-| P12 Testing & quality          | ✅ done & verified (T1–T5; hosted run 47525377385 green)                                                     | 2026-12-05       |
-| P13 DevOps & demo              | 🟨 in progress (T1 Dockerfiles ✅; T2 compose profile ✅; T6 seed ✅, sandbox pending; T3–T5, T7–T8 pending) | —                |
+| Phase                          | Status                                                                                                                            | Exit verified on |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| P0 Monorepo & tooling          | ✅ done & verified                                                                                                                | 2026-11-26       |
+| P1 Backend foundation          | ✅ done & verified                                                                                                                | 2026-11-26       |
+| P2 Frontend foundation         | ✅ done & verified                                                                                                                | 2026-11-26       |
+| P3 Auth & RLS spine            | ✅ done & verified                                                                                                                | 2026-11-27       |
+| P4 Properties & assets         | ✅ done & verified                                                                                                                | 2026-11-28       |
+| P5 Requests slice              | ✅ done & verified                                                                                                                | 2026-11-28       |
+| P6 Work orders & technician    | ✅ done & verified                                                                                                                | 2026-11-28       |
+| P7 SLA engine                  | ✅ done & verified                                                                                                                | 2026-11-29       |
+| P8 Notifications & realtime    | ✅ done & verified                                                                                                                | 2026-11-30       |
+| P9 Dashboard, reports, search  | ✅ done & verified                                                                                                                | 2026-12-01       |
+| P10 Admin, vendors, preventive | ✅ done & verified                                                                                                                | 2026-12-03       |
+| P11 Billing                    | ✅ done & verified                                                                                                                | 2026-12-03       |
+| P12 Testing & quality          | ✅ done & verified (T1–T5; hosted run 47525377385 green)                                                                          | 2026-12-05       |
+| P13 DevOps & demo              | 🟨 in progress (T1 Dockerfiles ✅; T2 compose profile ✅; T3 image publish ✅; T6 seed ✅, sandbox pending; T4–T5, T7–T8 pending) | —                |
 
 Status legend: ⬜ not started · 🟨 in progress · ✅ done & verified · ⛔ blocked (note why in `project.md`).
 

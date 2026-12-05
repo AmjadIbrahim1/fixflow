@@ -241,3 +241,16 @@ reports "exported to registry" is not proof that the tag resolves.
 
 The owner segment is lowercased in the workflow because GHCR rejects uppercase
 repository names while GitHub logins preserve their case.
+
+### Verified publish (2026-12-05)
+
+| Image                                  | Published tags                                 | Digest (pull-back)                | Anonymous pull |
+| -------------------------------------- | ---------------------------------------------- | --------------------------------- | -------------- |
+| `ghcr.io/amjadibrahim1/fixflow-api`    | `0.1.0`, `0.1`, `sha-ea697c9`, `0.1.0-p13t3.1` | `sha256:66f44a40…`, 384,121,686 B | ✅             |
+| `ghcr.io/amjadibrahim1/fixflow-worker` | `0.1.0`, `0.1`, `sha-ea697c9`, `0.1.0-p13t3.1` | `sha256:a206e914…`, 105,934,673 B | ✅             |
+| `ghcr.io/amjadibrahim1/fixflow-web`    | `0.1.0`, `0.1`, `sha-ea697c9`, `0.1.0-p13t3.1` | `sha256:c7313d94…`, 31,912,727 B  | ✅             |
+
+Runs: [47542587434](https://github.com/AmjadIbrahim1/fixflow/actions/runs/47542587434) (pre-release
+`v0.1.0-p13t3.1`) and [47543836737](https://github.com/AmjadIbrahim1/fixflow/actions/runs/47543836737)
+(stable `v0.1.0`, ~2.5 min with cache). A stable tag produces `major.minor`; a pre-release
+deliberately does not, so `0.1` can never point at `0.1.0-p13t3.1`.
