@@ -7,7 +7,8 @@ same ref.
 ## Jobs and required checks
 
 Mark **all five** job names as required status checks in the repository's branch protection (or
-ruleset) for `main`:
+ruleset) for `main`. The workflow is green end-to-end on
+[run 47525377385](https://github.com/AmjadIbrahim1/fixflow/actions/runs/47525377385).
 
 | Required check name                          | What it proves                                                                | Run it locally                                                                                      |
 | -------------------------------------------- | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
