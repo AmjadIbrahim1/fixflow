@@ -217,3 +217,27 @@ racing remove (`6a4e156`).
 
 The profile is deliberately single-host: it does not provision TLS, object
 storage, managed Postgres, or Sentry. Those are P13-T4/P13-T5.
+
+## Publishing images (P13-T3)
+
+`.github/workflows/release.yml` runs when a tag matching `v*.*.*` is pushed:
+
+```sh
+git tag -a v1.2.3 -m "release 1.2.3"
+git push origin v1.2.3
+```
+
+For each of the three Dockerfiles it builds on `linux/amd64` and pushes to
+`ghcr.io/<owner>/fixflow-{api,worker,web}` with:
+
+- the full semantic version (`1.2.3`, or a prerelease such as `0.1.0-rc.1`),
+- `major.minor` (`1.2`),
+- `sha-<short>` for the exact commit.
+
+BuildKit cache is stored in the Actions cache, scoped per image, and the job
+uses `GITHUB_TOKEN` with `packages: write`. After pushing, the workflow **pulls
+each tag back from GHCR** and prints its image id and size — a push that only
+reports "exported to registry" is not proof that the tag resolves.
+
+The owner segment is lowercased in the workflow because GHCR rejects uppercase
+repository names while GitHub logins preserve their case.
