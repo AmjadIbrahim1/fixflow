@@ -1251,6 +1251,7 @@ its tests:
 - **Files:** `fixflow/floorplan/` (generated)
 - **Deliverable:** run the vendored floorplan skill (`node superpowers`-independent; use `floorplan/skills/floorplan/scripts/{scan,describe,build,open}.mjs`) to produce the interactive map for the repo; link it from the README as a portfolio artifact.
 - **Verify:** `index.html` opens and covers >90% of code files; no unassigned directories left.
+- **Status:** ✅ done 2026-12-05 — `scan.mjs` → `build.mjs` → `describe.mjs` → `build.mjs` over one repo (599 code + 29 config files, 2139 import edges, 151 routes); `floorplan/architecture.json` written by hand: **56 nodes** with plain-English summaries, 7 external services (PostgreSQL, Redis, Resend/SMTP, object storage, Sentry, Chromium), 11 edges static analysis cannot see (queues, the discovery reads, the same-origin `/api` proxy), 3 flows (a resident raises a request, a technician closes the job, an SLA breach escalates), a 6-stop tour, 6 annotations on the invariant-bearing files. **Verified:** `build.mjs` exit 0 after fixing a directory-as-tour-target, config-kind paths (CI/deploy manifests), host matchers that matched nothing, and three unassigned files → **628/628 files mapped, 0 unassigned (plan asked >90%)**; `index.html` is a 2,903,115-byte self-contained page ending `</html>`; `status.mjs` reports 628 files / 44 nodes; `pnpm knip` and `pnpm format:check` green with the generated folder excluded. Descriptions: 14 hand-written for the plumbing + 302 generated from the symbol table (316/628); route descriptions remain the scanner auto names and `floorplan/descriptions/` is the refinement path. Committed (with only `.cache` ignored) so a clone can open the README link. `project.md` §49.
 
 ### Phase 13 — Exit verification
 
@@ -1309,7 +1310,7 @@ Live demo URL returns 200; login with demo credentials works; one full request l
 | P10 Admin, vendors, preventive | ✅ done & verified                                                                                                                                      | 2026-12-03       |
 | P11 Billing                    | ✅ done & verified                                                                                                                                      | 2026-12-03       |
 | P12 Testing & quality          | ✅ done & verified (T1–T5; hosted run 47525377385 green)                                                                                                | 2026-12-05       |
-| P13 DevOps & demo              | 🟨 in progress (T1 Dockerfiles ✅; T2 compose profile ✅; T3 image publish ✅; T4 deployment config ✅; T5 observability ✅; T6 seed + sandbox ✅; T7 docs ✅; T8 pending) | —                |
+| P13 DevOps & demo              | 🟨 in progress (T1 Dockerfiles ✅; T2 compose profile ✅; T3 image publish ✅; T4 deployment config ✅; T5 observability ✅; T6 seed + sandbox ✅; T7 docs ✅; T8 map ✅ — tasks complete; phase exit gate (live demo) open) | —                |
 
 Status legend: ⬜ not started · 🟨 in progress · ✅ done & verified · ⛔ blocked (note why in `project.md`).
 
