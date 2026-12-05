@@ -9,7 +9,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "pnpm -r --parallel --stream dev",
+    "dev": "pnpm build:deps && pnpm -r --parallel --stream dev",
     "dev:api": "pnpm -C apps/api dev",
     "dev:web": "pnpm -C apps/web dev",
     "dev:worker": "pnpm -C apps/worker dev",
@@ -21,11 +21,12 @@
     "format": "prettier --write \"**/*.{ts,tsx,js,mjs,json,md,yml,yaml,css}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,json,md,yml,yaml,css}\"",
     "db:generate": "pnpm --filter @fixflow/db run generate",
-    "db:migrate": "pnpm --filter @fixflow/db run migrate",
+    "build:deps": "pnpm -C packages/shared build && pnpm -C packages/contracts build && pnpm -C packages/db build",
+    "db:migrate": "pnpm build:deps && pnpm --filter @fixflow/db run migrate",
     "db:roles": "pnpm --filter @fixflow/db run roles",
     "db:push": "pnpm --filter @fixflow/db run push",
     "db:studio": "pnpm --filter @fixflow/db run studio",
-    "db:seed": "pnpm --filter @fixflow/db run seed",
+    "db:seed": "pnpm build:deps && pnpm --filter @fixflow/db run seed",
     "knip": "knip",
     "infra:up": "docker compose -f infrastructure/compose/docker-compose.yml up -d",
     "infra:down": "docker compose -f infrastructure/compose/docker-compose.yml down",

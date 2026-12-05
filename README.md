@@ -122,6 +122,11 @@ demo accounts — including the second organization that proves isolation — ar
 [`docs/demo.md`](docs/demo.md). The Arabic walk-through of the same steps is
 [`docs/ar/quick-start.md`](docs/ar/quick-start.md).
 
+`pnpm dev` first compiles the three workspace packages (`shared`, `contracts`, `db`) and then starts
+the API, the worker, and the web app in watch mode — about ten seconds on a first run. It has to:
+the API imports those packages' build output, and `db:migrate`/`db:seed` do the same, so a fresh
+clone never fails on a missing `dist`.
+
 The web dev server proxies `/api` to the API, which keeps the session cookie first-party without a
 custom domain. Emails are **queued** by the API and rendered and delivered by the **worker**, so the
 worker must be running for a message to reach **Mailpit** at <http://127.0.0.1:8025> — no external
