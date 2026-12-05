@@ -23,6 +23,31 @@ const here = dirname(fileURLToPath(import.meta.url));
  */
 const APP_ROLE_PASSWORD = 'fixflow_dev_password';
 
+/**
+ * Stops the disposable database, tolerating Docker's stop/remove race.
+ *
+ * Testcontainers sends `stop` and then `remove` without `force`. On a loaded
+ * daemon the container can still be reported as running for a moment, and the
+ * remove answers HTTP 409 ("stop the container before removing"), which Vitest
+ * reports as a failed suite after every test in it passed. The stop already
+ * happened, so a retry removes the now-stopped container; a container Ryuk
+ * already reaped counts as closed.
+ */
+async function stopTestContainer(container: StartedPostgreSqlContainer): Promise<void> {
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      await container.stop({ timeout: 10 });
+      return;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (/no such container|already (stopped|removed)/i.test(message)) return;
+      const racing = /cannot remove container|container is running|HTTP code 409/i.test(message);
+      if (!racing || attempt === 3) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 250 * attempt));
+    }
+  }
+}
+
 export interface TestDatabase {
   container: StartedPostgreSqlContainer;
   /** Superuser-ish owner connection: DDL allowed. */
@@ -65,6 +90,7 @@ async function listPublicTables(pool: Pool): Promise<string[]> {
  * startup per case.
  */
 export async function startTestDatabase(): Promise<TestDatabase> {
+  let closed = false;
   const container = await new PostgreSqlContainer('postgres:17-alpine')
     .withDatabase('fixflow_test')
     .withUsername('fixflow_owner')
@@ -116,8 +142,10 @@ export async function startTestDatabase(): Promise<TestDatabase> {
     },
 
     close: async () => {
+      if (closed) return;
+      closed = true;
       await pool.end();
-      await container.stop();
+      await stopTestContainer(container);
     },
   };
 }
