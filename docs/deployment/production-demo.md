@@ -75,9 +75,12 @@ from git.
 3. Generate the two role passwords:
 
    ```sh
-   openssl rand -base64 36   # APP_ROLE_PASSWORD
-   openssl rand -base64 36   # DISCOVERY_ROLE_PASSWORD
+   openssl rand -hex 32   # APP_ROLE_PASSWORD
+   openssl rand -hex 32   # DISCOVERY_ROLE_PASSWORD
    ```
+
+   Hex, not base64: these passwords are embedded in `DATABASE_URL_APP` and
+   `DATABASE_URL_DISCOVERY`, and a base64 `/`, `+`, or `=` would split the URL.
 
 4. Run the migrations and create the roles from the repository root:
 
