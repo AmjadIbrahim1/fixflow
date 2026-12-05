@@ -1,13 +1,17 @@
 import express, { type Express } from 'express';
 
 import { originGuard } from './middleware/csrf.js';
-import { errorHandler } from './middleware/error-handler.js';
+import { errorHandler, type FailureContext } from './middleware/error-handler.js';
 import { notFoundHandler } from './middleware/not-found.js';
 import requestContext, { type RequestContextOptions } from './middleware/request-id-middleware.js';
 import { applySecurityMiddleware } from './middleware/security.js';
 import { createApiRouter, type ApiDependencies } from './routes/api.js';
 import { createDocsRouter } from './routes/docs.js';
-import { createHealthRouter, type ReadinessChecks } from './routes/health.js';
+import {
+  createHealthRouter,
+  type QueueBacklogProbe,
+  type ReadinessChecks,
+} from './routes/health.js';
 
 export interface AppEnv {
   nodeEnv: 'development' | 'test' | 'production';
@@ -40,6 +44,17 @@ export interface AppOptions {
    * that only exercise transport behaviour; see `ApiDependencies`.
    */
   dependencies?: ApiDependencies;
+  /**
+   * Reports a genuine server fault to telemetry (P13-T5). Injected by
+   * `server.ts`; absent in tests means reporting is off, which is what a test
+   * suite wants.
+   */
+  reportUnexpectedError?: (error: unknown, context: FailureContext) => void;
+  /**
+   * The queue backlog probe behind `/health/queues` (P13-T5). Absent means the
+   * route is not mounted — a test app has no queues.
+   */
+  queueBacklog?: QueueBacklogProbe;
 }
 
 /**
@@ -93,7 +108,7 @@ export function createApp(options: AppOptions): Express {
   });
 
   // Probes live outside the versioned prefix: they are infrastructure, not API.
-  app.use('/health', createHealthRouter(readinessChecks));
+  app.use('/health', createHealthRouter(readinessChecks, options.queueBacklog));
 
   // Documentation shares the API prefix so the client generator resolves the
   // document at a stable, versioned path.
@@ -104,7 +119,14 @@ export function createApp(options: AppOptions): Express {
   app.use(apiPrefix, createApiRouter(dependencies));
 
   app.use(notFoundHandler);
-  app.use(errorHandler({ nodeEnv: env.nodeEnv }));
+  app.use(
+    errorHandler({
+      nodeEnv: env.nodeEnv,
+      ...(options.reportUnexpectedError === undefined
+        ? {}
+        : { reportError: options.reportUnexpectedError }),
+    }),
+  );
 
   return app;
 }

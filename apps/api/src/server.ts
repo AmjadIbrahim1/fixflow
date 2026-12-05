@@ -2,15 +2,18 @@ import { createServer } from 'node:http';
 
 import { openDatabase, pingDatabase, type Database } from '@fixflow/db';
 import { createAdapter } from '@socket.io/redis-adapter';
+import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
 
 import { createApp } from './app.js';
 import { bootstrapEnv, type Env } from './config/index.js';
 import { createLogger } from './lib/logger.js';
 import { PdfBrowser } from './lib/pdf-browser.js';
+import { createQueueDepthSource, measureQueueBacklog } from './lib/queue-depth.js';
 import { createJobQueue, type JobQueue } from './lib/queue.js';
 import { RateLimiter } from './lib/rate-limiter.js';
 import { createRedisClient } from './lib/redis.js';
+import { createApiSentryReporter } from './lib/sentry.js';
 import { createStorageDriver, resolveStorageRoot } from './lib/storage.js';
 import { TenantCache } from './lib/tenant-cache.js';
 import { AssetService } from './modules/assets/service.js';
@@ -421,6 +424,29 @@ function buildInfrastructure(
 function main(): void {
   const env = bootstrapEnv();
   const logger = createLogger({ level: env.LOG_LEVEL });
+
+  /**
+   * Error reporting (P13-T5).
+   *
+   * Built before anything that can fail, so a boot-time throw reaches the same
+   * sink as a request-time one. `enabled: false` is the local default: no DSN
+   * means the structured logs are the record, and nothing else changes.
+   */
+  const telemetry = createApiSentryReporter({
+    dsn: env.SENTRY_DSN,
+    environment: env.SENTRY_ENVIRONMENT,
+    release: env.RELEASE_VERSION,
+    tracesSampleRate: env.SENTRY_TRACES_SAMPLE_RATE,
+  });
+  logger.info(
+    {
+      errorReporting: telemetry.enabled ? 'sentry' : 'logs-only',
+      environment: env.SENTRY_ENVIRONMENT,
+      release: env.RELEASE_VERSION ?? null,
+    },
+    'observability configured',
+  );
+
   const realtimeForwarder = createRealtimeForwarder();
 
   // The runtime role, not the owner: `fixflow_app` is NOSUPERUSER NOBYPASSRLS,
@@ -436,6 +462,22 @@ function main(): void {
   });
 
   const infrastructure = buildInfrastructure(env, database.db, logger, realtimeForwarder.emitter);
+
+  /**
+   * The queue backlog probe (P13-T5).
+   *
+   * The API owns the producer side of every queue, so it knows the same Redis
+   * the worker consumes from. Reading a count is a `LLEN`-class command against
+   * a connection the process already has; opening a queue handle per name is
+   * deferred to the first probe because an idle deployment never calls one.
+   */
+  const queueDepth = createQueueDepthSource((name) => {
+    const queue = new Queue(name, { connection: infrastructure.queueConnection });
+    return {
+      getJobCounts: () => queue.getJobCounts('waiting', 'delayed', 'active', 'failed'),
+      close: () => queue.close(),
+    };
+  });
 
   const app = createApp({
     env: {
@@ -461,6 +503,12 @@ function main(): void {
       redis: async () => {
         await infrastructure.redis.ping();
       },
+    },
+    // A genuine 5xx reaches Sentry with the request id the client was given, so
+    // a bug report quoting that id finds the event and the log line together.
+    reportUnexpectedError: (error, context) => telemetry.captureException(error, context),
+    queueBacklog: {
+      read: () => measureQueueBacklog(queueDepth.source, env.QUEUE_BACKLOG_ALERT_THRESHOLD),
     },
   });
 
@@ -530,6 +578,8 @@ function main(): void {
         infrastructure.realtimeSub.quit(),
         closeQueue(),
         infrastructure.pdf.close(),
+        queueDepth.close(),
+        telemetry.close(),
       ]);
 
       if (closeError !== null) {
@@ -556,10 +606,16 @@ function main(): void {
 
   process.on('unhandledRejection', (reason) => {
     logger.error({ err: reason }, 'unhandled promise rejection');
+    // Reported, not swallowed: a rejection that reaches here is a bug, and one
+    // that only appears in a log nobody reads is the bug still running.
+    telemetry.captureException(reason);
   });
   process.on('uncaughtException', (error) => {
     logger.fatal({ err: error }, 'uncaught exception, exiting');
-    process.exit(1);
+    telemetry.captureException(error);
+    // The buffer is flushed before the process leaves: the event describing the
+    // crash is the one an operator needs, and an exit discards it.
+    void telemetry.close().finally(() => process.exit(1));
   });
 }
 

@@ -81,6 +81,11 @@ services:
         sync: false
       - key: SENTRY_ENVIRONMENT
         value: production
+      # The image tag, so an error event is attributable to a release (P13-T5).
+      # Enter the same tag as `image.url` above; it is not derived automatically
+      # because Render's image services do not expose the tag they pulled.
+      - key: RELEASE_VERSION
+        sync: false
       - key: DEMO_MODE
         value: 'false'
 
@@ -141,5 +146,10 @@ services:
         sync: false
       - key: SENTRY_ENVIRONMENT
         value: production
+      # The image tag, so an error event is attributable to a release (P13-T5).
+      # Enter the same tag as `image.url` above; it is not derived automatically
+      # because Render's image services do not expose the tag they pulled.
+      - key: RELEASE_VERSION
+        sync: false
       - key: DEMO_MODE
         value: 'false'

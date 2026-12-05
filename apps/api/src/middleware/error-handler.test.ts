@@ -1,10 +1,10 @@
 import { AppError } from '@fixflow/shared';
 import express from 'express';
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
-import { errorHandler } from './error-handler.js';
+import { errorHandler, type FailureContext } from './error-handler.js';
 import { notFoundHandler } from './not-found.js';
 import requestContext from './request-id-middleware.js';
 
@@ -13,7 +13,10 @@ import requestContext from './request-id-middleware.js';
  * handler. `NODE_ENV` is passed explicitly: the leak-prevention branch depends
  * on it, and the ambient value must not decide what the test proves.
  */
-function buildApp(nodeEnv: 'development' | 'production' = 'development') {
+function buildApp(
+  nodeEnv: 'development' | 'production' = 'development',
+  reportError?: (error: unknown, context: FailureContext) => void,
+) {
   const app = express();
   // Silent logger: these tests assert on HTTP behaviour, and a real log sink
   // would bury failures in noise.
@@ -63,7 +66,7 @@ function buildApp(nodeEnv: 'development' | 'production' = 'development') {
   });
 
   app.use(notFoundHandler);
-  app.use(errorHandler({ nodeEnv }));
+  app.use(errorHandler({ nodeEnv, ...(reportError === undefined ? {} : { reportError }) }));
   return app;
 }
 
@@ -201,5 +204,68 @@ describe('notFoundHandler', () => {
     expect(response.body.error.code).toBe('NOT_FOUND');
     expect(response.body.error.message).toContain('DELETE');
     expect(response.body.error.message).toContain('/no/such/thing');
+  });
+});
+
+/**
+ * The telemetry seam (P13-T5). What matters is not that a reporter is called but
+ * *when*: only the failures a user did not cause deserve an alert, and each one
+ * has to carry the request id the client was given.
+ */
+describe('errorHandler telemetry', () => {
+  it('reports an unexpected error with the request id it answered with', async () => {
+    const reportError = vi.fn();
+    const response = await request(buildApp('production', reportError))
+      .get('/boom')
+      .set('x-request-id', 'trace-abc');
+
+    expect(response.status).toBe(500);
+    expect(reportError).toHaveBeenCalledTimes(1);
+
+    const [error, context] = reportError.mock.calls[0] as [unknown, FailureContext];
+    expect((error as Error).message).toContain('database password');
+    expect(context).toEqual({
+      requestId: 'trace-abc',
+      method: 'GET',
+      route: '/boom',
+      status: 500,
+    });
+  });
+
+  it('reports a deliberate 5xx application error', async () => {
+    const reportError = vi.fn();
+    const app = express();
+    app.use(requestContext({ silent: true }));
+    app.get('/down', () => {
+      throw new AppError('INTERNAL_ERROR', 503, 'Service unavailable');
+    });
+    app.use(errorHandler({ nodeEnv: 'production', reportError }));
+
+    const response = await request(app).get('/down');
+
+    expect(response.status).toBe(503);
+    expect(reportError.mock.calls[0]?.[1]).toMatchObject({ status: 503, route: '/down' });
+  });
+
+  it('says nothing about a client mistake', async () => {
+    const reportError = vi.fn();
+    const app = buildApp('production', reportError);
+
+    await request(app).get('/app-error');
+    await request(app).post('/zod-body').send({ email: 'bad', age: 3 });
+    await request(app).get('/deadlock');
+    await request(app).delete('/no/such/thing');
+
+    // Four rejections, zero pages: a 403, a validation error, an abandoned
+    // transaction, and a 404 are all the caller's business.
+    expect(reportError).not.toHaveBeenCalled();
+  });
+
+  it('does not report when telemetry is disabled', async () => {
+    const response = await request(buildApp('production')).get('/boom');
+
+    // No seam means no reporter; the response must be identical either way.
+    expect(response.status).toBe(500);
+    expect(response.body.error.code).toBe('INTERNAL_ERROR');
   });
 });

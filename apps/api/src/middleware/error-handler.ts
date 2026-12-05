@@ -3,10 +3,29 @@ import { ZodError } from 'zod';
 
 import { isRetryableTransactionError } from '../lib/pg-errors.js';
 
-import type { ErrorRequestHandler } from 'express';
+import type { ErrorRequestHandler, Request } from 'express';
 
 export interface ErrorHandlerOptions {
   nodeEnv: 'development' | 'test' | 'production';
+  /**
+   * Reports a genuine server fault to the error reporter (P13-T5).
+   *
+   * Only the two branches that produce a `5xx` the caller did not ask for reach
+   * it: a validation failure, an abandoned transaction, or an oversized body are
+   * a client's mistake and belong in the logs, not in an alert that pages
+   * somebody at night. Absent means "telemetry disabled", which is the local
+   * and test default.
+   */
+  reportError?: (error: unknown, context: FailureContext) => void;
+}
+
+/** What the reporter learns about a failed request. */
+export interface FailureContext {
+  requestId: string;
+  method: string;
+  /** The matched path, without the query string. */
+  route: string;
+  status: number;
 }
 
 /**
@@ -79,8 +98,23 @@ function transportCode(error: unknown): AppError | undefined {
  * it can be found in the logs.
  */
 export function errorHandler(options: ErrorHandlerOptions): ErrorRequestHandler {
-  const { nodeEnv } = options;
+  const { nodeEnv, reportError } = options;
   const isProduction = nodeEnv === 'production';
+
+  /**
+   * One call site for the reporter, so the tags are identical no matter which
+   * branch produced the fault. `route` is `req.path`: it has no query string and
+   * no ids that are not already in the log line.
+   */
+  const report = (error: unknown, req: Request, status: number): void => {
+    if (reportError === undefined) return;
+    reportError(error, {
+      requestId: req.requestId,
+      method: req.method,
+      route: req.path,
+      status,
+    });
+  };
 
   return (error, req, res, next) => {
     if (res.headersSent) {
@@ -96,6 +130,7 @@ export function errorHandler(options: ErrorHandlerOptions): ErrorRequestHandler 
       // A 5xx AppError is deliberate but still server-side, so keep the error.
       if (error.status >= 500) {
         req.log?.error({ err: error }, 'handled application error');
+        report(error, req, error.status);
       } else {
         req.log?.info(
           { code: error.code, status: error.status, message: error.message },
@@ -151,6 +186,7 @@ export function errorHandler(options: ErrorHandlerOptions): ErrorRequestHandler 
 
     const message = error instanceof Error ? error.message : 'Unknown error';
     req.log?.error({ err: error }, 'unhandled error');
+    report(error, req, 500);
 
     const internal = AppError.fromCode(
       'INTERNAL_ERROR',

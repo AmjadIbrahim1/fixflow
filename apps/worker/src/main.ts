@@ -111,6 +111,12 @@ const envSchema = z
     WORKER_CONCURRENCY: z.coerce.number().int().positive().max(50).default(5),
     /** Absent disables error reporting. */
     SENTRY_DSN: optionalString.pipe(z.string().url().optional()),
+    /**
+     * The Sentry environment (P13-T5). Defaults to `NODE_ENV`, and exists
+     * separately because a demo deployment runs `NODE_ENV=production` while its
+     * events should still be distinguishable from the real deployment's.
+     */
+    SENTRY_ENVIRONMENT: optionalString,
     /** Stamped on Sentry events so a regression is attributable to a release. */
     RELEASE_VERSION: optionalString,
 
@@ -226,8 +232,13 @@ async function main(): Promise<void> {
 
   const reporter = createErrorReporter({
     dsn: env.SENTRY_DSN,
-    environment: env.NODE_ENV,
+    environment: env.SENTRY_ENVIRONMENT ?? env.NODE_ENV,
     release: env.RELEASE_VERSION,
+  });
+  log('observability configured', {
+    errorReporting: env.SENTRY_DSN === undefined ? 'logs-only' : 'sentry',
+    environment: env.SENTRY_ENVIRONMENT ?? env.NODE_ENV,
+    release: env.RELEASE_VERSION ?? null,
   });
 
   const appDatabase = openDatabase({
@@ -626,6 +637,9 @@ async function main(): Promise<void> {
     log,
     onError: (error) => {
       log('sla scan failed', { error: String(error) });
+      // The scan is the only part of the worker that acts without a job, so a
+      // failure here has no queue entry to point at. Reported with its own tag.
+      reporter.report(error, { source: 'sla_scan' });
     },
   });
 
@@ -716,6 +730,9 @@ async function main(): Promise<void> {
     },
     onError: (error) => {
       log('sweep failed', { error: String(error) });
+      // Reminders, retention and the organization purge share this loop; the
+      // tag says the periodic work failed, and the log line says which phase.
+      reporter.report(error, { source: 'sweep' });
     },
   });
 
@@ -803,6 +820,9 @@ async function main(): Promise<void> {
 
   process.on('unhandledRejection', (reason) => {
     log('unhandled promise rejection', { error: String(reason) });
+    // A rejection that reaches here is a bug in a job or a loop. Logged for the
+    // local run and reported so it can be counted, not just read.
+    reporter.report(reason, { source: 'unhandled_rejection' });
   });
 }
 

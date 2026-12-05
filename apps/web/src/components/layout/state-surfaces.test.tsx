@@ -19,11 +19,16 @@ import { resources } from '@/i18n';
  */
 
 const routeError = vi.hoisted(() => ({ value: null as unknown }));
+const captureException = vi.hoisted(() => vi.fn());
 
 vi.mock('react-router', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return { ...actual, useRouteError: () => routeError.value };
 });
+
+// The boundary reports a crash through the telemetry seam; the assertion is that
+// it reports the right things, not that Sentry is reachable from a test.
+vi.mock('@/lib/sentry', () => ({ captureException }));
 
 const i18n = i18next.createInstance();
 await i18n.use(initReactI18next).init({
@@ -39,6 +44,7 @@ function withI18n(node: React.ReactElement) {
 
 beforeEach(() => {
   routeError.value = null;
+  captureException.mockClear();
 });
 
 describe('LoadingScreen', () => {
@@ -92,5 +98,36 @@ describe('RouteError', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
     const home = screen.getByRole('link', { name: 'Back' });
     expect(home).toHaveAttribute('href', '/');
+  });
+
+  it('reports a crash once, with the route it happened on', () => {
+    routeError.value = new Error('boom');
+
+    withI18n(<RouteError />);
+
+    expect(captureException).toHaveBeenCalledTimes(1);
+    expect(captureException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({ route: window.location.pathname }),
+    );
+  });
+
+  it('carries the API request id when the crash is a failed call', () => {
+    routeError.value = Object.assign(new Error('server error'), { requestId: 'req-7' });
+
+    withI18n(<RouteError />);
+
+    expect(captureException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({ requestId: 'req-7' }),
+    );
+  });
+
+  it('does not report a 404, because a mistyped address is not a bug', () => {
+    routeError.value = { status: 404, statusText: 'Not Found', internal: false, data: null };
+
+    withI18n(<RouteError />);
+
+    expect(captureException).not.toHaveBeenCalled();
   });
 });

@@ -93,3 +93,81 @@ describe('health routes', () => {
     expect(JSON.stringify(response.body)).not.toContain('s3cret');
   });
 });
+
+/**
+ * `/health/queues` is a third question, not a third readiness check: an API whose
+ * worker died is perfectly ready to serve requests and is also not doing its job.
+ * It answers 503 so a monitor needs no parsing.
+ */
+describe('queue backlog probe', () => {
+  const idleQueues = { email: { waiting: 0, delayed: 0, active: 0, failed: 0, backlog: 0 } };
+
+  it('answers 200 with the per-queue counts while the backlog is under the threshold', async () => {
+    const app = createTestApp({
+      queueBacklog: {
+        read: () =>
+          Promise.resolve({
+            status: 'ok' as const,
+            threshold: 500,
+            queues: idleQueues,
+            unreadable: [],
+            totalBacklog: 0,
+          }),
+      },
+    });
+
+    const response = await request(app).get('/health/queues');
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      status: 'ok',
+      threshold: 500,
+      queues: idleQueues,
+      unreadable: [],
+      totalBacklog: 0,
+    });
+  });
+
+  it('answers 503 when the backlog is over the threshold', async () => {
+    const app = createTestApp({
+      queueBacklog: {
+        read: () =>
+          Promise.resolve({
+            status: 'backlogged' as const,
+            threshold: 10,
+            queues: { email: { waiting: 11, delayed: 0, active: 2, failed: 0, backlog: 11 } },
+            unreadable: [],
+            totalBacklog: 11,
+          }),
+      },
+    });
+
+    const response = await request(app).get('/health/queues');
+
+    expect(response.status).toBe(503);
+    expect(response.body.status).toBe('backlogged');
+    expect(response.body.totalBacklog).toBe(11);
+  });
+
+  it('answers 503 when a queue could not be read, without leaking the error', async () => {
+    const app = createTestApp({
+      queueBacklog: {
+        read: () => Promise.reject(new Error('redis://:s3cret@cache:6379 refused')),
+      },
+    });
+
+    const response = await request(app).get('/health/queues');
+
+    expect(response.status).toBe(503);
+    expect(response.body.status).toBe('unavailable');
+    expect(JSON.stringify(response.body)).not.toContain('s3cret');
+  });
+
+  it('is not mounted when no probe is wired, so a test app never reaches Redis', async () => {
+    const app = createTestApp({ readinessChecks: {} });
+
+    const response = await request(app).get('/health/queues');
+
+    expect(response.status).toBe(404);
+  });
+});

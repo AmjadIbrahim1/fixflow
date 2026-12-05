@@ -132,6 +132,9 @@ pnpm e2e               # Playwright against the seeded stack
 The five required checks, their job names, local equivalents, and the E2E setup are documented in
 [`docs/ci.md`](docs/ci.md).
 
+Errors, request ids, the PII scrub, and the two alerts are documented in
+[`docs/observability.md`](docs/observability.md).
+
 The database suites start a disposable PostgreSQL container (Testcontainers) and apply the **product's
 own** migrations and bootstrap SQL, so a suite cannot pass against a schema nothing deploys.
 

@@ -21,6 +21,10 @@ export function createTestApp(
     readinessChecks?: Parameters<typeof createApp>[0]['readinessChecks'];
     apiPrefix?: string;
     enableDocs?: boolean;
+    /** The `/health/queues` probe (P13-T5); absent means the route is unmounted. */
+    queueBacklog?: Parameters<typeof createApp>[0]['queueBacklog'];
+    /** The telemetry seam (P13-T5); absent means reporting is off. */
+    reportUnexpectedError?: Parameters<typeof createApp>[0]['reportUnexpectedError'];
   } = {},
 ): Express {
   return createApp({
@@ -34,6 +38,10 @@ export function createTestApp(
     ...(overrides.readinessChecks ? { readinessChecks: overrides.readinessChecks } : {}),
     ...(overrides.apiPrefix ? { apiPrefix: overrides.apiPrefix } : {}),
     ...(overrides.enableDocs !== undefined ? { enableDocs: overrides.enableDocs } : {}),
+    ...(overrides.queueBacklog ? { queueBacklog: overrides.queueBacklog } : {}),
+    ...(overrides.reportUnexpectedError
+      ? { reportUnexpectedError: overrides.reportUnexpectedError }
+      : {}),
   });
 }
 

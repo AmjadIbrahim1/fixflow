@@ -147,6 +147,26 @@ const envSchema = z
     ),
     SENTRY_ENVIRONMENT: z.string().default('development'),
     SENTRY_TRACES_SAMPLE_RATE: z.coerce.number().min(0).max(1).default(0),
+    /**
+     * The release an error event is attributed to (P13-T5).
+     *
+     * The tag is what turns "the API is throwing" into "0.2.1 introduced it": a
+     * regressed release is filtered by this value rather than by timestamp. It
+     * is not derived from `package.json` because the deployed build is an image
+     * whose version the release pipeline knows and the source tree does not.
+     */
+    RELEASE_VERSION: optionalString,
+    /**
+     * The backlog at which `/health/queues` reports `backlogged` and answers 503
+     * (edge Q100 / P13-T5).
+     *
+     * Five hundred waiting jobs is roughly two minutes of mail at a normal pace
+     * and far more than a Yahoo outage produces, so it is a "the worker is not
+     * consuming" signal rather than "a burst happened". It is configurable
+     * because the right number depends on the deployment's traffic, not on this
+     * file.
+     */
+    QUEUE_BACKLOG_ALERT_THRESHOLD: z.coerce.number().int().min(1).default(500),
 
     DEMO_MODE: booleanish.default(false),
   })

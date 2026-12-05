@@ -1,7 +1,17 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from './api';
 import { createQueryClient } from './query-client';
+
+// The client reports server faults through the telemetry seam (P13-T5); the
+// assertion here is the wiring, not what Sentry does with the event.
+const reportRequestFailure = vi.hoisted(() => vi.fn());
+
+vi.mock('./sentry', () => ({ reportRequestFailure }));
+
+beforeEach(() => {
+  reportRequestFailure.mockClear();
+});
 
 describe('createQueryClient', () => {
   it('does not retry a 4xx query', () => {
@@ -39,5 +49,42 @@ describe('createQueryClient', () => {
     const client = createQueryClient();
 
     expect(client.getDefaultOptions().mutations?.retry).toBe(false);
+  });
+
+  it('reports a failed query through the telemetry seam', async () => {
+    const client = createQueryClient();
+    const failure = new ApiError('INTERNAL_ERROR', 500, 'boom', undefined, 'req-3');
+
+    await expect(
+      client.fetchQuery({
+        queryKey: ['requests'],
+        queryFn: () => Promise.reject(failure),
+        retry: false,
+      }),
+    ).rejects.toBe(failure);
+
+    expect(reportRequestFailure).toHaveBeenCalledWith(failure, expect.any(String));
+  });
+
+  it('reports a failed mutation too', async () => {
+    const client = createQueryClient();
+    const failure = new ApiError('INTERNAL_ERROR', 500, 'boom');
+
+    await expect(
+      client
+        .getMutationCache()
+        .build(client, { mutationFn: () => Promise.reject(failure) })
+        .execute(undefined),
+    ).rejects.toBe(failure);
+
+    expect(reportRequestFailure).toHaveBeenCalledWith(failure, expect.any(String));
+  });
+
+  it('stays quiet when a query succeeds', async () => {
+    const client = createQueryClient();
+
+    await client.fetchQuery({ queryKey: ['ok'], queryFn: () => Promise.resolve('fine') });
+
+    expect(reportRequestFailure).not.toHaveBeenCalled();
   });
 });

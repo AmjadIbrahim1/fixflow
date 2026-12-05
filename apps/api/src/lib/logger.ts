@@ -1,3 +1,4 @@
+import { scrubCredentials } from '@fixflow/shared';
 import { pino, type DestinationStream, type Logger, type LoggerOptions } from 'pino';
 
 /**
@@ -52,30 +53,19 @@ const REDACTED_PATHS = [
  *
  * Field-name redaction cannot help when a secret is embedded inside a *value* —
  * an error message like `connect failed: postgres://user:pw@host/db` or a stack
- * trace captured from such a throw. This runs over `err.message` and `err.stack`
+ * trace captured from such a throw. It runs over `err.message` and `err.stack`
  * so those shapes are removed wherever they appear.
+ *
+ * The patterns live in `@fixflow/shared` because the error reporter needs the
+ * same ones (P13-T5): a log line and a Sentry event must not disagree about what
+ * a credential looks like. The telemetry scrubber adds e-mail and URL-query
+ * redaction on top; logs keep both, because a log line is read to debug with.
  *
  * It cannot recognise an arbitrary secret with no recognisable shape (a bare
  * password inside prose). The durable rule stays: never build an error message
  * or log line from a secret value in the first place.
  */
-const CREDENTIAL_PATTERNS: Array<[RegExp, string]> = [
-  // scheme://user:password@host  →  scheme://user:[Redacted]@host
-  // The user part may be empty (`redis://:pw@host`), which is what Redis URLs
-  // look like when no username is set.
-  [/([a-z][a-z0-9+.-]*:\/\/)[^\s:@/]*:[^\s@/]+@/gi, '$1[Redacted]@'],
-  // Bearer <token>
-  [/\b(bearer)\s+[A-Za-z0-9._~+/-]+=*/gi, '$1 [Redacted]'],
-  // key=value / key: value for credential-ish keys
-  [/\b(password|passwd|secret|token|api[_-]?key|authorization)\s*[=:]\s*\S+/gi, '$1=[Redacted]'],
-];
-
-export function scrubCredentials(text: string): string {
-  return CREDENTIAL_PATTERNS.reduce(
-    (accumulated, [pattern, replacement]) => accumulated.replace(pattern, replacement),
-    text,
-  );
-}
+export { scrubCredentials };
 
 /** Error serializer that keeps debugging value while scrubbing credentials. */
 function errorSerializer(error: unknown): Record<string, unknown> {

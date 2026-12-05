@@ -158,6 +158,8 @@ export {
 } from './sla.js';
 export type { SlaClock, SlaPolicyTiming, SlaState, SlaStateInput } from './sla.js';
 export type { Locale } from './locale.js';
+export { scrubCredentials, scrubSentryEvent, scrubText } from './observability.js';
+export type { SentryEventLike } from './observability.js';
 export { PERMISSIONS, SYSTEM_ROLES, can, evaluatePermissions } from './permissions.js';
 export {
   DEFAULT_MAX_OPEN_WORK_ORDERS,
