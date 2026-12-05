@@ -210,5 +210,10 @@ generated `.env.production` whose public origin was `http://localhost:8080`:
 | Availability during the restart     | web `/` stayed **200**, `/api/...` answered **502** instead of the container dying                                                       |
 | Logging                             | `json-file` `max-size=10m`, `max-file=3` on all five services                                                                            |
 
+**Hosted CI:** [run 47538979551](https://github.com/AmjadIbrahim1/fixflow/actions/runs/47538979551) is
+green on all five jobs for this commit. Its first run exposed a testcontainers teardown race (HTTP
+409 while removing the disposable Postgres); both test helpers now stop idempotently and retry the
+racing remove (`6a4e156`).
+
 The profile is deliberately single-host: it does not provision TLS, object
 storage, managed Postgres, or Sentry. Those are P13-T4/P13-T5.
