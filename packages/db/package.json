@@ -17,7 +17,8 @@
   },
   "files": [
     "dist",
-    "drizzle"
+    "drizzle",
+    "sql"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",

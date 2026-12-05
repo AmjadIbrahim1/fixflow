@@ -1,0 +1,125 @@
+# nginx configuration for the production web image (P13-T1).
+#
+# Rendered by `web-entrypoint.sh` with only `${API_UPSTREAM}` substituted;
+# nginx's own `$host`, `$remote_addr`, ... variables are left untouched.
+#
+# It runs as the unprivileged `nginx` user on port 8080, so the pid file and
+# every temp path live under /tmp.
+
+worker_processes auto;
+pid /tmp/nginx.pid;
+error_log /dev/stderr warn;
+
+events {
+    worker_connections 1024;
+}
+
+http {
+    include /etc/nginx/mime.types;
+    default_type application/octet-stream;
+
+    log_format main '$remote_addr - $remote_user [$time_local] "$request" '
+                    '$status $body_bytes_sent "$http_referer" '
+                    '"$http_user_agent" $request_time';
+    access_log /dev/stdout main;
+
+    sendfile on;
+    tcp_nopush on;
+    keepalive_timeout 65;
+    server_tokens off;
+    client_max_body_size 20m;
+
+    client_body_temp_path /tmp/client_temp;
+    proxy_temp_path /tmp/proxy_temp;
+    fastcgi_temp_path /tmp/fastcgi_temp;
+    uwsgi_temp_path /tmp/uwsgi_temp;
+    scgi_temp_path /tmp/scgi_temp;
+
+    gzip on;
+    gzip_comp_level 6;
+    gzip_min_length 1024;
+    gzip_proxied any;
+    gzip_types
+        text/plain
+        text/css
+        application/json
+        application/javascript
+        application/xml
+        image/svg+xml
+        font/woff2;
+
+    # A websocket upgrade keeps `Connection: upgrade`; anything else closes.
+    map $http_upgrade $connection_upgrade {
+        default upgrade;
+        '' close;
+    }
+
+    server {
+        listen 8080;
+        server_name _;
+
+        root /usr/share/nginx/html;
+        index index.html;
+
+        # Resolve the API at request time, not only when nginx starts. Two
+        # reasons: the web container may boot before the API is ready, and on
+        # Docker DNS a restarted API container gets a new address — a proxy_pass
+        # with a literal hostname would keep the stale one forever.
+        resolver ${DNS_RESOLVER} valid=10s ipv6=off;
+        set $api_upstream "${API_UPSTREAM}";
+
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+
+        # The API, same-origin so the `SameSite=Lax` session cookie is sent.
+        location /api/ {
+            proxy_pass $api_upstream;
+            proxy_http_version 1.1;
+            proxy_ssl_server_name on;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_set_header X-Forwarded-Host $host;
+            proxy_read_timeout 60s;
+        }
+
+        # Socket.IO upgrades on its own path.
+        location /socket.io/ {
+            proxy_pass $api_upstream;
+            proxy_http_version 1.1;
+            proxy_ssl_server_name on;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_read_timeout 3600s;
+            proxy_send_timeout 3600s;
+        }
+
+        # Hashed build assets are immutable; everything else in /assets is a 404
+        # rather than the SPA fallback, so a broken deploy fails loudly.
+        location /assets/ {
+            expires 30d;
+            add_header Cache-Control "public, immutable";
+            try_files $uri =404;
+        }
+
+        # The SPA entry point must be revalidated so a deploy is picked up.
+        location = /index.html {
+            add_header Cache-Control "no-store" always;
+            add_header X-Content-Type-Options "nosniff" always;
+            add_header X-Frame-Options "DENY" always;
+            add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        }
+
+        # Client-side routes (`/app/requests/:id`, ...) fall back to the shell.
+        location / {
+            try_files $uri $uri/ /index.html;
+        }
+    }
+}
