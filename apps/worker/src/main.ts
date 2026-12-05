@@ -24,7 +24,7 @@ import {
 } from '@fixflow/shared';
 // The storage drivers touch `node:fs`, so they are a subpath rather than part of
 // the barrel the browser imports.
-import { LocalStorageDriver, resolveStorageRoot } from '@fixflow/shared/storage';
+import { createStorageDriver, resolveStorageRoot } from '@fixflow/shared/storage';
 import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
 import { z } from 'zod';
@@ -84,74 +84,109 @@ const optionalString = z
  * telemetry is misconfigured is a worse outage than the one telemetry exists to
  * find.
  */
-const envSchema = z.object({
-  /** Runtime role: RLS applies to every tenant-scoped statement. */
-  DATABASE_URL_APP: z.string().min(1, 'DATABASE_URL_APP is required'),
-  /**
-   * Owner role, used only to discover which tenants have due clocks: a scoped read
-   * without a tenant correctly returns nothing, so discovery cannot go through the
-   * app role.
-   */
-  DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
-  /** Required from P8: the queues live here. */
-  REDIS_URL: z.string().min(1, 'REDIS_URL is required'),
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
-  /** Jobs one queue's worker runs concurrently. */
-  WORKER_CONCURRENCY: z.coerce.number().int().positive().max(50).default(5),
-  /** Absent disables error reporting. */
-  SENTRY_DSN: optionalString.pipe(z.string().url().optional()),
-  /** Stamped on Sentry events so a regression is attributable to a release. */
-  RELEASE_VERSION: optionalString,
+const envSchema = z
+  .object({
+    /** Runtime role: RLS applies to every tenant-scoped statement. */
+    DATABASE_URL_APP: z.string().min(1, 'DATABASE_URL_APP is required'),
+    /**
+     * Owner role. The purge still uses it: the delete runs inside `withTenant`, so
+     * the FORCE policy is satisfied without BYPASSRLS, and this connection keeps the
+     * write privilege discovery must not have.
+     */
+    DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
+    /**
+     * Cross-tenant discovery role (P13-T4 / §24.6).
+     *
+     * Optional on a laptop, where `DATABASE_URL` is the local superuser owner.
+     * Production points this at `fixflow_discovery` — LOGIN + BYPASSRLS with SELECT
+     * on the five discovery tables only. Without it the scans return nothing on a
+     * managed database whose owner is not a superuser.
+     */
+    DATABASE_URL_DISCOVERY: optionalString,
+    /** Required from P8: the queues live here. */
+    REDIS_URL: z.string().min(1, 'REDIS_URL is required'),
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
+    /** Jobs one queue's worker runs concurrently. */
+    WORKER_CONCURRENCY: z.coerce.number().int().positive().max(50).default(5),
+    /** Absent disables error reporting. */
+    SENTRY_DSN: optionalString.pipe(z.string().url().optional()),
+    /** Stamped on Sentry events so a regression is attributable to a release. */
+    RELEASE_VERSION: optionalString,
 
-  /**
-   * Email transport. SMTP is Mailpit in development; Resend in production.
-   *
-   * `MAIL_DRIVER=resend` outside production is supported **and redirected**:
-   * every message goes to `DEV_TEST_EMAIL` with a `[DEV] ` subject prefix, so a
-   * real provider key can be exercised without mailing a real person.
-   */
-  MAIL_DRIVER: z.enum(['smtp', 'resend']).default('smtp'),
-  MAIL_FROM: z.string().default('FixFlow Dev <onboarding@resend.dev>'),
-  SMTP_HOST: z.string().default('127.0.0.1'),
-  SMTP_PORT: z.coerce.number().int().positive().default(1025),
-  SMTP_USER: optionalString,
-  SMTP_PASSWORD: optionalString,
-  RESEND_API_KEY: optionalString,
-  /**
-   * The single inbox every development message is delivered to (see
-   * `mail/redirect.ts`). Absent means "no redirect" — the driver then sends to
-   * the real recipient, which is only ever correct outside a shared environment.
-   */
-  DEV_TEST_EMAIL: optionalString,
+    /**
+     * Email transport. SMTP is Mailpit in development; Resend in production.
+     *
+     * `MAIL_DRIVER=resend` outside production is supported **and redirected**:
+     * every message goes to `DEV_TEST_EMAIL` with a `[DEV] ` subject prefix, so a
+     * real provider key can be exercised without mailing a real person.
+     */
+    MAIL_DRIVER: z.enum(['smtp', 'resend']).default('smtp'),
+    MAIL_FROM: z.string().default('FixFlow Dev <onboarding@resend.dev>'),
+    SMTP_HOST: z.string().default('127.0.0.1'),
+    SMTP_PORT: z.coerce.number().int().positive().default(1025),
+    SMTP_USER: optionalString,
+    SMTP_PASSWORD: optionalString,
+    RESEND_API_KEY: optionalString,
+    /**
+     * The single inbox every development message is delivered to (see
+     * `mail/redirect.ts`). Absent means "no redirect" — the driver then sends to
+     * the real recipient, which is only ever correct outside a shared environment.
+     */
+    DEV_TEST_EMAIL: optionalString,
 
-  /**
-   * The public web origin, for the links inside an outgoing email.
-   *
-   * The worker composes notification digests, and a digest without a working link
-   * is a dead end. Same variable name the API uses, so one `.env` configures both.
-   */
-  WEB_PUBLIC_URL: z.string().url().default('http://127.0.0.1:5173'),
+    /**
+     * The public web origin, for the links inside an outgoing email.
+     *
+     * The worker composes notification digests, and a digest without a working link
+     * is a dead end. Same variable name the API uses, so one `.env` configures both.
+     */
+    WEB_PUBLIC_URL: z.string().url().default('http://127.0.0.1:5173'),
 
-  /**
-   * Object storage for stored exports (P9-T3).
-   *
-   * The worker writes the file and mints the link, so it needs the same three
-   * values the API uses. `SESSION_SECRET` signs both the session cookie and the
-   * storage link — one secret, because a second one would be a second thing to
-   * rotate and the first deployment that forgot to rotate both would be a
-   * signature that verifies in one process and not the other.
-   */
-  STORAGE_LOCAL_DIR: z.string().default('./uploads'),
-  API_PUBLIC_URL: z.string().url().default('http://127.0.0.1:4000'),
-  SESSION_SECRET: z.string().min(32, 'SESSION_SECRET must be at least 32 characters'),
+    /**
+     * Object storage for stored exports (P9-T3).
+     *
+     * The worker writes the file and mints the link, so it needs the same three
+     * values the API uses. `SESSION_SECRET` signs both the session cookie and the
+     * storage link — one secret, because a second one would be a second thing to
+     * rotate and the first deployment that forgot to rotate both would be a
+     * signature that verifies in one process and not the other.
+     */
+    STORAGE_LOCAL_DIR: z.string().default('./uploads'),
+    STORAGE_DRIVER: z.enum(['local', 'r2']).default('local'),
+    R2_ACCOUNT_ID: optionalString,
+    R2_ACCESS_KEY_ID: optionalString,
+    R2_SECRET_ACCESS_KEY: optionalString,
+    R2_BUCKET: optionalString,
+    API_PUBLIC_URL: z.string().url().default('http://127.0.0.1:4000'),
+    SESSION_SECRET: z.string().min(32, 'SESSION_SECRET must be at least 32 characters'),
 
-  /** Sandbox mode accepts jobs and sends nothing (edgeCases Q100). */
-  DEMO_MODE: z
-    .string()
-    .optional()
-    .transform((value) => ['true', '1', 'yes', 'on'].includes((value ?? '').trim().toLowerCase())),
-});
+    /** Sandbox mode accepts jobs and sends nothing (edgeCases Q100). */
+    DEMO_MODE: z
+      .string()
+      .optional()
+      .transform((value) =>
+        ['true', '1', 'yes', 'on'].includes((value ?? '').trim().toLowerCase()),
+      ),
+  })
+  .superRefine((env, ctx) => {
+    if (env.STORAGE_DRIVER !== 'r2') return;
+
+    for (const key of [
+      'R2_ACCOUNT_ID',
+      'R2_ACCESS_KEY_ID',
+      'R2_SECRET_ACCESS_KEY',
+      'R2_BUCKET',
+    ] as const) {
+      if (env[key] === undefined) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [key],
+          message: 'is required when STORAGE_DRIVER=r2',
+        });
+      }
+    }
+  });
 
 function loadEnv(): z.infer<typeof envSchema> {
   /**
@@ -203,6 +238,18 @@ async function main(): Promise<void> {
   });
 
   const ownerDatabase = openDatabase({ connectionString: env.DATABASE_URL });
+
+  /**
+   * Discovery is a separate connection because it is a separate privilege.
+   *
+   * The worker reads every tenant on a schedule; with FORCE RLS and a non-superuser
+   * owner (Neon, RDS, Cloud SQL) that read correctly returns nothing. The env falls
+   * back to `DATABASE_URL` so a laptop keeps working, but production sets the
+   * SELECT-only `fixflow_discovery` role.
+   */
+  const discoveryDatabase = openDatabase({
+    connectionString: env.DATABASE_URL_DISCOVERY ?? env.DATABASE_URL,
+  });
 
   /**
    * BullMQ takes ownership of the connection's blocking reads, so
@@ -281,22 +328,32 @@ async function main(): Promise<void> {
   }
 
   /**
-   * One storage driver for the process (P9-T3, P10-T3).
+   * One storage driver for the process (P9-T3, P10-T3, P13-T4).
    *
    * Stored exports need it to write the file, the tenant purge needs it to delete
    * a departing organization's attachments, and the cleanup sweep needs it to
-   * reclaim an invoice PDF left by a crash before the issue commit. One instance
-   * means one storage root and one signing secret: a second
-   * `new LocalStorageDriver(...)` with a different `STORAGE_LOCAL_DIR` would write
-   * exports the API cannot serve.
+   * reclaim an invoice PDF left by a crash before the issue commit. The factory
+   * reads the same env as the API, so `STORAGE_DRIVER=r2` cannot put the worker on
+   * S3 while the API signs local links: one backend, one signing secret.
    */
-  const storage = new LocalStorageDriver({
-    // Anchored to the workspace root: `./uploads` must mean the same directory
-    // to the API, which serves the link, and to the worker, which writes it.
-    root: resolveStorageRoot(env.STORAGE_LOCAL_DIR, import.meta.url),
-    secret: env.SESSION_SECRET,
-    baseUrl: env.API_PUBLIC_URL,
-  });
+  const storage = createStorageDriver(
+    env.STORAGE_DRIVER === 'r2'
+      ? {
+          driver: 'r2',
+          accountId: env.R2_ACCOUNT_ID!,
+          accessKeyId: env.R2_ACCESS_KEY_ID!,
+          secretAccessKey: env.R2_SECRET_ACCESS_KEY!,
+          bucket: env.R2_BUCKET!,
+        }
+      : {
+          driver: 'local',
+          // Anchored to the workspace root: `./uploads` must mean the same
+          // directory to the API, which serves the link, and to the worker.
+          root: resolveStorageRoot(env.STORAGE_LOCAL_DIR, import.meta.url),
+          secret: env.SESSION_SECRET,
+          baseUrl: env.API_PUBLIC_URL,
+        },
+  );
 
   /**
    * Handlers registered so far.
@@ -505,7 +562,7 @@ async function main(): Promise<void> {
       runSlaScan({
         db: appDatabase.db,
         // Discovery only; the tenant-scoped work itself runs through `appDatabase`.
-        ownerDb: ownerDatabase.db,
+        ownerDb: discoveryDatabase.db,
         /**
          * A created escalation is announced on the socket the moment it exists.
          *
@@ -597,7 +654,7 @@ async function main(): Promise<void> {
       const now = new Date();
 
       await runReminderSweep({
-        findTargets: (at) => findReminderTargets(ownerDatabase.db, at),
+        findTargets: (at) => findReminderTargets(discoveryDatabase.db, at),
         now: () => now,
         log,
         enqueue: async (target, jobId) => {
@@ -615,7 +672,7 @@ async function main(): Promise<void> {
         },
       });
 
-      const tenantIds = await listActiveTenantIds(ownerDatabase.db);
+      const tenantIds = await listActiveTenantIds(discoveryDatabase.db);
 
       /**
        * Preventive maintenance (P10-T5).
@@ -625,7 +682,7 @@ async function main(): Promise<void> {
        * dispatcher sees one sweep later. It speaks only when it did something.
        */
       await runPreventiveSweep({
-        scan: () => runPreventiveScan({ db: appDatabase.db, ownerDb: ownerDatabase.db, now }),
+        scan: () => runPreventiveScan({ db: appDatabase.db, ownerDb: discoveryDatabase.db, now }),
         log,
       });
 
@@ -649,7 +706,7 @@ async function main(): Promise<void> {
         now: () => now,
         log,
         store: {
-          listExpired: (at) => listExpiredOrganizationIds(ownerDatabase.db, at),
+          listExpired: (at) => listExpiredOrganizationIds(discoveryDatabase.db, at),
           storageKeys: (tenantId) =>
             withTenant(appDatabase.db, tenantId, (tx) => tenantStorageKeys(tx, tenantId)),
           deleteObject: (key) => storage.delete(key),
@@ -729,6 +786,7 @@ async function main(): Promise<void> {
       reporter.close(),
       appDatabase.close(),
       ownerDatabase.close(),
+      discoveryDatabase.close(),
     ]);
 
     clearTimeout(hardExit);

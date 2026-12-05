@@ -3,6 +3,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { startTestDatabase, type TestDatabase } from '../test/helpers/database.js';
 
+import { applyDatabaseRoles } from './database-roles.js';
+
 /**
  * The database privileges, on a real database (security audit, 2026-11-29).
  *
@@ -99,5 +101,48 @@ describe('database role privileges', () => {
       'select count(*)::text as count from organizations',
     );
     expect(rows[0]?.count).toBe('0');
+  });
+
+  it('keeps the discovery role disabled and unable to read credentials by default', async () => {
+    const { rows } = await tdb.pool.query<{
+      rolcanlogin: boolean;
+      rolbypassrls: boolean;
+    }>(`select rolcanlogin, rolbypassrls from pg_roles where rolname = 'fixflow_discovery'`);
+    expect(rows[0]).toEqual({ rolcanlogin: false, rolbypassrls: false });
+
+    const { rows: users } = await tdb.pool.query<{ privilege_type: string }>(
+      `select privilege_type from information_schema.role_table_grants
+        where grantee = 'fixflow_discovery' and table_schema = 'public' and table_name = 'users'`,
+    );
+    expect(users).toEqual([]);
+  });
+
+  it('enables a read-only BYPASSRLS discovery role with a password', async () => {
+    // P13-T4 / §24.6: the worker's discovery queries have no tenant context, so the
+    // role must bypass RLS; it must still be unable to write, and must not read
+    // credential tables.
+    await applyDatabaseRoles(tdb.pool, {
+      appPassword: 'an-app-password-for-this-probe',
+      discoveryPassword: 'a-discovery-password',
+    });
+
+    const { rows } = await tdb.pool.query<{
+      rolcanlogin: boolean;
+      rolbypassrls: boolean;
+    }>(`select rolcanlogin, rolbypassrls from pg_roles where rolname = 'fixflow_discovery'`);
+    expect(rows[0]).toEqual({ rolcanlogin: true, rolbypassrls: true });
+
+    const { rows: grants } = await tdb.pool.query<{ table_name: string; privilege_type: string }>(
+      `select table_name, privilege_type from information_schema.role_table_grants
+        where grantee = 'fixflow_discovery' and table_schema = 'public'
+        order by table_name, privilege_type`,
+    );
+    expect(grants.map((row) => `${row.table_name}:${row.privilege_type}`)).toEqual([
+      'maintenance_requests:SELECT',
+      'organizations:SELECT',
+      'sla_instances:SELECT',
+      'work_order_assignments:SELECT',
+      'work_orders:SELECT',
+    ]);
   });
 });

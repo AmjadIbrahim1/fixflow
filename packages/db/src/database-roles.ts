@@ -38,6 +38,15 @@ export interface DatabaseRoleOptions {
    * grants have a target, but nothing can connect as it.
    */
   readonlyPassword?: string;
+  /**
+   * Password for the worker's cross-tenant discovery role (P13-T4 / §24.6).
+   *
+   * Omitted means `NOLOGIN` and no BYPASSRLS. With a password the role may log in
+   * and bypass RLS, because the discovery queries read FORCE-protected tables
+   * without a tenant context. It holds SELECT on the five discovery tables and
+   * nothing else: this is deliberately not the owner connection.
+   */
+  discoveryPassword?: string;
   /** Refuse the development password. Set from `NODE_ENV === 'production'`. */
   production?: boolean;
 }
@@ -68,6 +77,11 @@ export function databaseRoleStatements(options: DatabaseRoleOptions): string[] {
       'APP_ROLE_PASSWORD is the documented development value; refusing to create a production role with a published password',
     );
   }
+  if (options.production === true && options.discoveryPassword === DEVELOPMENT_ROLE_PASSWORD) {
+    throw new Error(
+      'DISCOVERY_ROLE_PASSWORD is the documented development value; refusing to create a production role with a published password',
+    );
+  }
 
   const statements: string[] = [
     // Roles are created without a password first, so an existing role is never
@@ -80,6 +94,9 @@ export function databaseRoleStatements(options: DatabaseRoleOptions): string[] {
        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'fixflow_readonly') THEN
          CREATE ROLE fixflow_readonly NOLOGIN;
        END IF;
+       IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'fixflow_discovery') THEN
+         CREATE ROLE fixflow_discovery NOLOGIN;
+       END IF;
      END
      $$;`,
     // Attributes are enforced on every run: a role recreated by hand or restored
@@ -91,6 +108,13 @@ export function databaseRoleStatements(options: DatabaseRoleOptions): string[] {
     options.readonlyPassword === undefined || options.readonlyPassword === ''
       ? 'ALTER ROLE fixflow_readonly WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;'
       : `ALTER ROLE fixflow_readonly WITH LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD ${quoteLiteral(options.readonlyPassword)};`,
+  );
+
+  const discoveryPassword = options.discoveryPassword ?? '';
+  statements.push(
+    discoveryPassword === ''
+      ? 'ALTER ROLE fixflow_discovery WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;'
+      : `ALTER ROLE fixflow_discovery WITH LOGIN NOSUPERUSER BYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD ${quoteLiteral(discoveryPassword)};`,
   );
 
   statements.push(
@@ -119,6 +143,33 @@ export function databaseRoleStatements(options: DatabaseRoleOptions): string[] {
     'GRANT USAGE ON SCHEMA public TO fixflow_readonly;',
     'REVOKE ALL ON ALL TABLES IN SCHEMA public FROM fixflow_readonly;',
     'REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM fixflow_readonly;',
+
+    /**
+     * Discovery role (P13-T4 / §24.6): SELECT on exactly the tables the worker's
+     * cross-tenant discovery reads, and no writes.
+     *
+     * The guard matters because this script also runs **before** migrations, when
+     * the tables do not exist yet. It is re-applied after migrating, which is when
+     * this grant takes effect. A discovery query that starts reading a new table
+     * must add it here — otherwise the worker fails closed with `permission denied`
+     * rather than silently scanning one tenant.
+     */
+    'GRANT USAGE ON SCHEMA public TO fixflow_discovery;',
+    `DO $$
+     BEGIN
+       IF to_regclass('public.organizations') IS NOT NULL THEN
+         GRANT SELECT ON TABLE
+           public.organizations,
+           public.work_orders,
+           public.work_order_assignments,
+           public.maintenance_requests,
+           public.sla_instances
+         TO fixflow_discovery;
+       END IF;
+     END
+     $$;`,
+    'REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON ALL TABLES IN SCHEMA public FROM fixflow_discovery;',
+    'REVOKE CREATE ON SCHEMA public FROM fixflow_discovery;',
 
     // Objects created by later migrations inherit the same grants, or the runtime
     // role would lose access to every table added after this ran.

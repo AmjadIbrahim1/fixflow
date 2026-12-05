@@ -59,100 +59,115 @@ const sessionSecret = z
     'is a published placeholder; generate one with `openssl rand -base64 32`',
   );
 
-const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
 
-  DATABASE_URL: postgresUrl,
-  DATABASE_URL_APP: postgresUrl,
-  REDIS_URL: redisUrl,
+    DATABASE_URL: postgresUrl,
+    DATABASE_URL_APP: postgresUrl,
+    REDIS_URL: redisUrl,
 
-  SESSION_SECRET: sessionSecret,
-  SESSION_COOKIE_NAME: z.string().min(1).default('ff_session'),
-  SESSION_TTL_SECONDS: z.coerce.number().int().positive().default(604_800),
+    SESSION_SECRET: sessionSecret,
+    SESSION_COOKIE_NAME: z.string().min(1).default('ff_session'),
+    SESSION_TTL_SECONDS: z.coerce.number().int().positive().default(604_800),
 
-  API_PORT: z.coerce.number().int().min(1).max(65_535).default(4000),
-  API_PUBLIC_URL: z.string().url().default('http://127.0.0.1:4000'),
-  WEB_PUBLIC_URL: z.string().url().default('http://127.0.0.1:5173'),
-  /**
-   * Reverse proxies in front of the API.
-   *
-   * `0` is "trust nobody" and is the default on purpose. `trust proxy: true`
-   * (which this used to set) makes Express believe any `X-Forwarded-For` header,
-   * and the login limiter keys on `req.ip` — so a client could invent an address
-   * per attempt and never meet the limit. Behind a real proxy, set the hop count.
-   */
-  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
-  /**
-   * How long the email side of a notification waits (edge Q76).
-   *
-   * In-app rows are immediate; the email is batched so five changes in a minute do
-   * not become five messages. Configurable because "how long is a burst" is an
-   * operations answer, and a test needs a window it can wait for.
-   */
-  NOTIFICATION_BATCH_WINDOW_MS: z.coerce.number().int().min(1_000).max(3_600_000).default(300_000),
-  CORS_ORIGINS: z
-    .string()
-    .default('')
-    .transform((value) =>
-      value
-        .split(',')
-        .map((origin) => origin.trim())
-        .filter((origin) => origin.length > 0),
-    ),
-
-  // Mail transport configuration is the worker's (`apps/worker/src/main.ts`).
-  // The API only enqueues jobs: it has no SMTP client and holds no provider key.
-
-  STORAGE_DRIVER: z
-    .enum(['local', 'r2'])
-    .default('local')
+    API_PORT: z.coerce.number().int().min(1).max(65_535).default(4000),
+    API_PUBLIC_URL: z.string().url().default('http://127.0.0.1:4000'),
+    WEB_PUBLIC_URL: z.string().url().default('http://127.0.0.1:5173'),
     /**
-     * Refused until the driver exists.
+     * Reverse proxies in front of the API.
      *
-     * Accepting the value and then always building `LocalStorageDriver` told an
-     * operator their uploads were going to object storage while every file landed on
-     * a disk that disappears on the next deploy. A startup failure is the honest
-     * answer; the value returns when the R2 driver does (P13).
+     * `0` is "trust nobody" and is the default on purpose. `trust proxy: true`
+     * (which this used to set) makes Express believe any `X-Forwarded-For` header,
+     * and the login limiter keys on `req.ip` — so a client could invent an address
+     * per attempt and never meet the limit. Behind a real proxy, set the hop count.
      */
-    .refine((value) => value === 'local', {
-      message:
-        'is not implemented yet: only "local" is available until the R2 driver lands (P13). Refusing to start rather than losing uploads to a disk nobody chose',
-    }),
-  STORAGE_LOCAL_DIR: z.string().default('./uploads'),
-  /**
-   * The Chromium-family binary behind PDF reports (P9-T4).
-   *
-   * Empty means "search the places each platform installs one". A development
-   * machine with Chrome or Edge needs no configuration at all; a container that
-   * installs Chromium at a known path says so, and that is what makes the image
-   * reproducible instead of dependent on a search order.
-   */
-  PDF_BROWSER_PATH: optionalString,
-  /**
-   * Pages rendered at once.
-   *
-   * Each open page is a renderer process and a report is a page of A4, so this is a
-   * memory bound rather than a throughput dial: two is enough to keep a report
-   * responsive without letting five concurrent clicks start five browsers' worth of
-   * work on a small container.
-   */
-  PDF_MAX_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(2),
-  R2_ACCOUNT_ID: optionalString,
-  R2_ACCESS_KEY_ID: optionalString,
-  R2_SECRET_ACCESS_KEY: optionalString,
-  R2_BUCKET: optionalString,
-  R2_PUBLIC_BASE_URL: optionalString,
+    TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
+    /**
+     * How long the email side of a notification waits (edge Q76).
+     *
+     * In-app rows are immediate; the email is batched so five changes in a minute do
+     * not become five messages. Configurable because "how long is a burst" is an
+     * operations answer, and a test needs a window it can wait for.
+     */
+    NOTIFICATION_BATCH_WINDOW_MS: z.coerce
+      .number()
+      .int()
+      .min(1_000)
+      .max(3_600_000)
+      .default(300_000),
+    CORS_ORIGINS: z
+      .string()
+      .default('')
+      .transform((value) =>
+        value
+          .split(',')
+          .map((origin) => origin.trim())
+          .filter((origin) => origin.length > 0),
+      ),
 
-  SENTRY_DSN: optionalString.refine(
-    (value) => value === undefined || /^https?:\/\/.+@.+/.test(value),
-    { message: 'must look like https://<key>@<host>/<project>' },
-  ),
-  SENTRY_ENVIRONMENT: z.string().default('development'),
-  SENTRY_TRACES_SAMPLE_RATE: z.coerce.number().min(0).max(1).default(0),
+    // Mail transport configuration is the worker's (`apps/worker/src/main.ts`).
+    // The API only enqueues jobs: it has no SMTP client and holds no provider key.
 
-  DEMO_MODE: booleanish.default(false),
-});
+    STORAGE_DRIVER: z.enum(['local', 'r2']).default('local'),
+    /**
+     * Both drivers exist as of P13-T4. `r2` is accepted only when its four
+     * credentials are present: the object below refuses a half-configured bucket
+     * rather than falling back to a disk that disappears on the next deploy.
+     */
+    STORAGE_LOCAL_DIR: z.string().default('./uploads'),
+    /**
+     * The Chromium-family binary behind PDF reports (P9-T4).
+     *
+     * Empty means "search the places each platform installs one". A development
+     * machine with Chrome or Edge needs no configuration at all; a container that
+     * installs Chromium at a known path says so, and that is what makes the image
+     * reproducible instead of dependent on a search order.
+     */
+    PDF_BROWSER_PATH: optionalString,
+    /**
+     * Pages rendered at once.
+     *
+     * Each open page is a renderer process and a report is a page of A4, so this is a
+     * memory bound rather than a throughput dial: two is enough to keep a report
+     * responsive without letting five concurrent clicks start five browsers' worth of
+     * work on a small container.
+     */
+    PDF_MAX_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(2),
+    R2_ACCOUNT_ID: optionalString,
+    R2_ACCESS_KEY_ID: optionalString,
+    R2_SECRET_ACCESS_KEY: optionalString,
+    R2_BUCKET: optionalString,
+    R2_PUBLIC_BASE_URL: optionalString,
+
+    SENTRY_DSN: optionalString.refine(
+      (value) => value === undefined || /^https?:\/\/.+@.+/.test(value),
+      { message: 'must look like https://<key>@<host>/<project>' },
+    ),
+    SENTRY_ENVIRONMENT: z.string().default('development'),
+    SENTRY_TRACES_SAMPLE_RATE: z.coerce.number().min(0).max(1).default(0),
+
+    DEMO_MODE: booleanish.default(false),
+  })
+  .superRefine((env, ctx) => {
+    if (env.STORAGE_DRIVER !== 'r2') return;
+
+    for (const key of [
+      'R2_ACCOUNT_ID',
+      'R2_ACCESS_KEY_ID',
+      'R2_SECRET_ACCESS_KEY',
+      'R2_BUCKET',
+    ] as const) {
+      if (env[key] === undefined) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [key],
+          message: 'is required when STORAGE_DRIVER=r2',
+        });
+      }
+    }
+  });
 // Deliberately not `.strict()`: `process.env` carries many unrelated variables
 // (PATH, HOME, CI flags). Unknown keys are stripped, so `env` only ever exposes
 // what the application declared. Request bodies are strict — see contracts.

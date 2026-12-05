@@ -4,6 +4,15 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+
 /**
  * Anchors a configured storage directory to the monorepo root.
  *
@@ -63,7 +72,7 @@ export interface StorageDriver {
    * `ttlSeconds` is enforced by the driver on redemption, not by the caller — a
    * link that outlives the promise that produced it is a link somebody keeps.
    */
-  signedUrl(key: string, ttlSeconds: number): SignedUrl;
+  signedUrl(key: string, ttlSeconds: number): Promise<SignedUrl>;
   /**
    * Checks a redeemed link, or is absent when something else does the checking.
    *
@@ -158,7 +167,7 @@ export class LocalStorageDriver implements StorageDriver {
     return path;
   }
 
-  signedUrl(key: string, ttlSeconds: number): SignedUrl {
+  async signedUrl(key: string, ttlSeconds: number): Promise<SignedUrl> {
     const expiresAt = new Date(this.now().getTime() + ttlSeconds * 1000);
     const expires = Math.floor(expiresAt.getTime() / 1000);
     const signature = this.sign(key, expires);
@@ -183,6 +192,196 @@ export class LocalStorageDriver implements StorageDriver {
   private sign(key: string, expires: number): string {
     return createHmac('sha256', this.secret).update(`${key}.${expires}`).digest('hex').slice(0, 32);
   }
+}
+
+/**
+ * Cloudflare R2 through the S3-compatible API (P13-T4).
+ *
+ * R2 is the production answer to "the local driver writes to a disk that
+ * disappears on the next deploy": the API and the worker are separate services
+ * and cannot share a filesystem, but they can share a bucket. The S3 client is
+ * injected so the driver is testable without a network and so a local MinIO
+ * container can exercise the same code path.
+ *
+ * `signedUrl` is asynchronous because the AWS presigner is: a SigV4 query string
+ * is derived from the request and the credentials, and the interface has to tell
+ * the truth about that. The local driver pays the same Promise for a synchronous
+ * HMAC, which keeps both implementations one contract.
+ */
+export interface R2StorageOptions {
+  client: S3Client;
+  bucket: string;
+  now?: () => Date;
+  /** Injected by tests and by a MinIO probe; production uses the AWS presigner. */
+  presign?: (key: string, expiresInSeconds: number) => Promise<string>;
+}
+
+export class R2StorageDriver implements StorageDriver {
+  private readonly client: S3Client;
+  private readonly bucket: string;
+  private readonly now: () => Date;
+  private readonly presign: (key: string, expiresInSeconds: number) => Promise<string>;
+
+  constructor(options: R2StorageOptions) {
+    this.client = options.client;
+    this.bucket = options.bucket;
+    this.now = options.now ?? (() => new Date());
+    this.presign =
+      options.presign ??
+      ((key, expiresInSeconds) =>
+        getSignedUrl(this.client, new GetObjectCommand({ Bucket: this.bucket, Key: key }), {
+          expiresIn: expiresInSeconds,
+        }));
+  }
+
+  async put(key: string, bytes: Uint8Array): Promise<void> {
+    const contentType = contentTypeFor(key);
+    await this.client.send(
+      new PutObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        Body: bytes,
+        ...(contentType === undefined ? {} : { ContentType: contentType }),
+      }),
+    );
+  }
+
+  async get(key: string): Promise<Uint8Array | null> {
+    try {
+      const result = await this.client.send(
+        new GetObjectCommand({ Bucket: this.bucket, Key: key }),
+      );
+      if (result.Body === undefined) return null;
+      return new Uint8Array(await result.Body.transformToByteArray());
+    } catch (error) {
+      if (isObjectNotFound(error)) return null;
+      throw error;
+    }
+  }
+
+  async delete(key: string): Promise<void> {
+    // S3 delete is idempotent: a missing key is a success, which is the same
+    // contract the local driver's `rm({ force: true })` offers.
+    await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
+  }
+
+  async exists(key: string): Promise<boolean> {
+    try {
+      await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }));
+      return true;
+    } catch (error) {
+      if (isObjectNotFound(error)) return false;
+      throw error;
+    }
+  }
+
+  async signedUrl(key: string, ttlSeconds: number): Promise<SignedUrl> {
+    const expiresAt = new Date(this.now().getTime() + ttlSeconds * 1000);
+    return { url: await this.presign(key, ttlSeconds), expiresAt };
+  }
+}
+
+/**
+ * Best-effort content type for a direct presigned download.
+ *
+ * The local driver serves attachments through a route that knows the stored
+ * content type; an R2 presigned URL is the object itself, so the header comes
+ * from the upload. Without it a PNG downloads instead of displaying.
+ */
+function contentTypeFor(key: string): string | undefined {
+  const dot = key.lastIndexOf('.');
+  if (dot === -1) return undefined;
+
+  switch (key.slice(dot + 1).toLowerCase()) {
+    case 'png':
+      return 'image/png';
+    case 'jpg':
+    case 'jpeg':
+      return 'image/jpeg';
+    case 'webp':
+      return 'image/webp';
+    case 'gif':
+      return 'image/gif';
+    case 'pdf':
+      return 'application/pdf';
+    case 'csv':
+      return 'text/csv; charset=utf-8';
+    case 'txt':
+      return 'text/plain; charset=utf-8';
+    default:
+      return undefined;
+  }
+}
+
+/** A `404` from S3/Gets are "this object does not exist", not "the bucket is down". */
+function isObjectNotFound(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const candidate = error as {
+    name?: unknown;
+    $metadata?: { httpStatusCode?: unknown };
+  };
+  return (
+    candidate.name === 'NoSuchKey' ||
+    candidate.name === 'NotFound' ||
+    candidate.$metadata?.httpStatusCode === 404
+  );
+}
+
+export type StorageDriverConfig =
+  | {
+      driver: 'local';
+      root: string;
+      secret: string;
+      baseUrl: string;
+      now?: () => Date;
+    }
+  | {
+      driver: 'r2';
+      accountId: string;
+      accessKeyId: string;
+      secretAccessKey: string;
+      bucket: string;
+      now?: () => Date;
+      /** Test seam: a MinIO/probe client, or a fake. */
+      client?: S3Client;
+      presign?: (key: string, expiresInSeconds: number) => Promise<string>;
+    };
+
+/**
+ * The one place that chooses a storage implementation from configuration.
+ *
+ * The API and the worker both call this with the same env, so they cannot end up
+ * on different backends — which used to be possible when each constructed its own
+ * local driver and resolved `./uploads` against a different working directory.
+ */
+export function createStorageDriver(config: StorageDriverConfig): StorageDriver {
+  if (config.driver === 'local') {
+    return new LocalStorageDriver({
+      root: config.root,
+      secret: config.secret,
+      baseUrl: config.baseUrl,
+      ...(config.now === undefined ? {} : { now: config.now }),
+    });
+  }
+
+  const client =
+    config.client ??
+    new S3Client({
+      // R2 ignores the region but requires a value; `auto` is its documented one.
+      region: 'auto',
+      endpoint: `https://${config.accountId}.r2.cloudflarestorage.com`,
+      credentials: {
+        accessKeyId: config.accessKeyId,
+        secretAccessKey: config.secretAccessKey,
+      },
+    });
+
+  return new R2StorageDriver({
+    client,
+    bucket: config.bucket,
+    ...(config.now === undefined ? {} : { now: config.now }),
+    ...(config.presign === undefined ? {} : { presign: config.presign }),
+  });
 }
 
 /**
@@ -223,7 +422,7 @@ export class InMemoryStorageDriver implements StorageDriver {
     return this.objects.has(key);
   }
 
-  signedUrl(key: string, ttlSeconds: number): SignedUrl {
+  async signedUrl(key: string, ttlSeconds: number): Promise<SignedUrl> {
     const expiresAt = new Date(this.now().getTime() + ttlSeconds * 1000);
     // `memory://` mirrors the disk driver's route choice, so a test that reads the
     // URL still learns which route would serve it.

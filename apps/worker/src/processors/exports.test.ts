@@ -39,7 +39,7 @@ function fakeStore(
     async write(key, body) {
       written.push({ key, body });
     },
-    signedUrl(key) {
+    async signedUrl(key) {
       return {
         url: `https://api.test/api/v1/exports/raw/${encodeURIComponent(key)}?expires=1&signature=s`,
         expiresAt: new Date(),

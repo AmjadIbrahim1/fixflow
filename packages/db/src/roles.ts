@@ -46,6 +46,7 @@ async function main(): Promise<void> {
       'APP_ROLE_PASSWORD is required to create the runtime database role. Generate one and put it in .env (never in git).',
     );
   }
+  const discoveryPassword = process.env['DISCOVERY_ROLE_PASSWORD'] ?? '';
 
   const pool = new Pool({ connectionString, max: 1, connectionTimeoutMillis: 10_000 });
 
@@ -55,13 +56,14 @@ async function main(): Promise<void> {
       ...(process.env['READONLY_ROLE_PASSWORD'] === undefined
         ? {}
         : { readonlyPassword: process.env['READONLY_ROLE_PASSWORD'] }),
+      ...(discoveryPassword === '' ? {} : { discoveryPassword }),
       production: process.env['NODE_ENV'] === 'production',
     });
 
     const { rows } = await pool.query<RoleRow>(
       `select rolname, rolsuper, rolbypassrls, rolcanlogin
          from pg_roles
-        where rolname in ('fixflow_app', 'fixflow_readonly')
+        where rolname in ('fixflow_app', 'fixflow_readonly', 'fixflow_discovery')
         order by rolname`,
     );
 
@@ -70,6 +72,38 @@ async function main(): Promise<void> {
     if (app.rolsuper || app.rolbypassrls) {
       throw new Error(
         `fixflow_app has elevated attributes (superuser=${String(app.rolsuper)}, bypassrls=${String(app.rolbypassrls)}); RLS would not apply`,
+      );
+    }
+
+    const discovery = rows.find((row) => row.rolname === 'fixflow_discovery');
+    if (discovery === undefined) throw new Error('fixflow_discovery was not created');
+    if (discovery.rolsuper) {
+      throw new Error('fixflow_discovery must never be a superuser');
+    }
+    if (discoveryPassword !== '') {
+      if (!discovery.rolcanlogin || !discovery.rolbypassrls) {
+        throw new Error(
+          `fixflow_discovery must LOGIN BYPASSRLS when a password is set (canlogin=${String(discovery.rolcanlogin)}, bypassrls=${String(discovery.rolbypassrls)})`,
+        );
+      }
+    } else if (discovery.rolbypassrls) {
+      throw new Error(
+        'fixflow_discovery still has BYPASSRLS while no DISCOVERY_ROLE_PASSWORD is configured',
+      );
+    }
+
+    // The discovery role reads the worker's five cross-tenant tables, never the
+    // credential tables. A grant on users/auth_tokens is a credential dump.
+    const { rows: leaked } = await pool.query<{ table_name: string }>(
+      `select table_name
+         from information_schema.role_table_grants
+        where grantee = 'fixflow_discovery'
+          and table_schema = 'public'
+          and table_name in ('users', 'auth_tokens')`,
+    );
+    if (leaked.length > 0) {
+      throw new Error(
+        `fixflow_discovery can read ${leaked.map((row) => row.table_name).join(', ')}; it needs only the discovery tables`,
       );
     }
 

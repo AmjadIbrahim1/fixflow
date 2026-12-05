@@ -49,10 +49,21 @@ describe('security-sensitive configuration', () => {
     );
   });
 
-  it('refuses a storage driver that is not implemented', () => {
-    // Accepting `r2` while always building the local driver meant uploads went to a
-    // disk that disappears on redeploy, under a configuration that said otherwise.
-    expect(() => loadEnv({ ...validBase, STORAGE_DRIVER: 'r2' })).toThrowError(/not implemented/i);
+  it('accepts r2 only with the full credential set', () => {
+    // `r2` used to be refused because no driver existed. Now that it exists, a
+    // half-configured bucket must still fail closed: silently falling back to the
+    // local disk would lose every upload on the next deploy.
+    expect(() => loadEnv({ ...validBase, STORAGE_DRIVER: 'r2' })).toThrowError(/R2_ACCOUNT_ID/);
+
+    const env = loadEnv({
+      ...validBase,
+      STORAGE_DRIVER: 'r2',
+      R2_ACCOUNT_ID: 'account',
+      R2_ACCESS_KEY_ID: 'key',
+      R2_SECRET_ACCESS_KEY: 'secret',
+      R2_BUCKET: 'fixflow',
+    });
+    expect(env.STORAGE_DRIVER).toBe('r2');
     expect(loadEnv({ ...validBase, STORAGE_DRIVER: 'local' }).STORAGE_DRIVER).toBe('local');
   });
 });

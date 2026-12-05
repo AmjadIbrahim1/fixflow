@@ -1,0 +1,368 @@
+# Production demo deployment (P13-T4)
+
+This is the from-scratch path for the hosted demo: **Neon Postgres**, **Upstash
+Redis**, **Cloudflare R2**, **Resend**, **Sentry**, **Render** (API + worker), and
+**Vercel** (web). It assumes the images from P13-T3 are published:
+
+```sh
+git tag -a v0.2.0 -m "production demo" && git push origin v0.2.0
+```
+
+`render.yaml` pins `ghcr.io/amjadibrahim1/fixflow-{api,worker}:0.2.0`. Update both
+`image.url` values when you publish a different tag.
+
+The demo tenant comes from the seed (P13-T6): `admin@nile.demo` /
+`FixFlow!Demo2026`, plus `manager@`, `tech@`, `resident@`, `employee@`,
+`vendor@`, and `pending@nile.demo` with the same password.
+
+> **Do not run the seed against a production database by accident.** It refuses
+> `NODE_ENV=production` unless `SEED_ALLOW_PRODUCTION=true`; a demo host sets that
+> deliberately, once.
+
+---
+
+## 1. Environment matrix
+
+`sync: false` in `render.yaml` means Render prompts for the value at Blueprint
+creation. Everything in the "Secret" column must come from the provider, never
+from git.
+
+| Variable                  | Local / CI                   | Production demo                               | Secret  |
+| ------------------------- | ---------------------------- | --------------------------------------------- | ------- |
+| `NODE_ENV`                | `development` / `test`       | `production`                                  | no      |
+| `LOG_LEVEL`               | `debug` / `warn`             | `info`                                        | no      |
+| `API_PORT` / `PORT`       | `4000`                       | `4000`                                        | no      |
+| `DATABASE_URL`            | `…@127.0.0.1:5433/fixflow`   | Neon **direct** owner URL, `?sslmode=require` | **yes** |
+| `DATABASE_URL_APP`        | `fixflow_app@127.0.0.1:5433` | Neon **pooled** URL for `fixflow_app`         | **yes** |
+| `DATABASE_URL_DISCOVERY`  | empty (falls back)           | Neon **pooled** URL for `fixflow_discovery`   | **yes** |
+| `APP_ROLE_PASSWORD`       | `fixflow_dev_password`       | generated, strong                             | **yes** |
+| `DISCOVERY_ROLE_PASSWORD` | empty                        | generated, strong                             | **yes** |
+| `PGSSLMODE`               | `disable`                    | (in the URLs)                                 | no      |
+| `REDIS_URL`               | `redis://127.0.0.1:6379`     | Upstash `rediss://default:…`                  | **yes** |
+| `SESSION_SECRET`          | 32+ chars                    | Render `generateValue` (worker copies it)     | **yes** |
+| `API_PUBLIC_URL`          | `http://127.0.0.1:4000`      | Render `RENDER_EXTERNAL_URL`                  | no      |
+| `WEB_PUBLIC_URL`          | `http://127.0.0.1:5173`      | Vercel production URL                         | no      |
+| `CORS_ORIGINS`            | `http://127.0.0.1:5173`      | Vercel production URL                         | no      |
+| `TRUST_PROXY_HOPS`        | `0`                          | `1` (Render terminates TLS)                   | no      |
+| `STORAGE_DRIVER`          | `local`                      | `r2`                                          | no      |
+| `STORAGE_LOCAL_DIR`       | `./uploads`                  | unused with R2                                | no      |
+| `R2_ACCOUNT_ID`           | empty                        | Cloudflare account id                         | **yes** |
+| `R2_ACCESS_KEY_ID`        | empty                        | R2 token key id                               | **yes** |
+| `R2_SECRET_ACCESS_KEY`    | empty                        | R2 token secret                               | **yes** |
+| `R2_BUCKET`               | empty                        | `fixflow-uploads`                             | no      |
+| `PDF_BROWSER_PATH`        | empty                        | `/usr/bin/chromium`                           | no      |
+| `PDF_MAX_CONCURRENCY`     | `2`                          | `2`                                           | no      |
+| `MAIL_DRIVER`             | `smtp`                       | `resend`                                      | no      |
+| `MAIL_FROM`               | `FixFlow Dev <…>`            | verified Resend sender                        | no      |
+| `SMTP_*`                  | Mailpit                      | unused                                        | —       |
+| `RESEND_API_KEY`          | empty                        | Resend API key                                | **yes** |
+| `DEV_TEST_EMAIL`          | empty                        | empty                                         | no      |
+| `WORKER_CONCURRENCY`      | `5`                          | `5`                                           | no      |
+| `SENTRY_DSN`              | empty                        | project DSN (P13-T5 wires the SDK)            | **yes** |
+| `SENTRY_ENVIRONMENT`      | `development`                | `production`                                  | no      |
+| `RELEASE_VERSION`         | empty                        | tag or commit                                 | no      |
+| `DEMO_MODE`               | `false`                      | `false` (or `true` to suppress all mail)      | no      |
+
+---
+
+## 2. Neon Postgres
+
+1. Create a Neon project in the region closest to Frankfurt (the demo runs there).
+   Create the database `fixflow`.
+2. Copy **two** connection strings from **Connect**:
+   - the **direct** (non-pooled) owner URL — for migrations;
+   - the **pooled** URL — for the app and worker.
+3. Generate the two role passwords:
+
+   ```sh
+   openssl rand -base64 36   # APP_ROLE_PASSWORD
+   openssl rand -base64 36   # DISCOVERY_ROLE_PASSWORD
+   ```
+
+4. Run the migrations and create the roles from the repository root:
+
+   ```sh
+   export DATABASE_URL='postgresql://neondb_owner:<owner-pw>@<host>/fixflow?sslmode=require'
+   export APP_ROLE_PASSWORD='<app-password>'
+   export DISCOVERY_ROLE_PASSWORD='<discovery-password>'
+   pnpm install --frozen-lockfile
+   pnpm db:migrate
+   ```
+
+   **Expected output:**
+
+   ```text
+   [migrate] roles applied
+   [migrate] bootstrap sql applied: 001_uuidv7.sql, search.sql
+   [migrate] drizzle migrations applied
+   [migrate] roles re-applied after migrations (catalogue writes revoked)
+   ```
+
+   The runner creates `fixflow_app` (`LOGIN`, `NOBYPASSRLS`) and
+   `fixflow_discovery` (`LOGIN`, `BYPASSRLS`, `SELECT` on exactly the five
+   discovery tables). It refuses the documented development password when
+   `NODE_ENV=production`.
+
+5. Verify the roles:
+
+   ```sh
+   psql "$DATABASE_URL" -c "select rolname, rolcanlogin, rolbypassrls
+     from pg_roles where rolname like 'fixflow_%' order by 1;"
+   ```
+
+   **Expected:**
+
+   ```text
+        rolname       | rolcanlogin | rolbypassrls
+   -------------------+-------------+--------------
+    fixflow_app       | t           | f
+    fixflow_discovery | t           | t
+    fixflow_readonly  | f           | f
+   ```
+
+   A discovery query with no tenant context now returns rows on Neon. Before
+   P13-T4 it returned nothing there because Neon's owner is not a superuser and
+   the tables use `FORCE ROW LEVEL SECURITY`.
+
+6. Build the two connection strings for Render (the password is the one above):
+
+   ```text
+   DATABASE_URL_APP=postgresql://fixflow_app:<app-password>@<pooled-host>/fixflow?sslmode=require
+   DATABASE_URL_DISCOVERY=postgresql://fixflow_discovery:<discovery-password>@<pooled-host>/fixflow?sslmode=require
+   ```
+
+   `DATABASE_URL` stays the **direct** owner URL; only the migration runner uses
+   it, and DDL over a transaction pooler is the classic failure mode.
+
+---
+
+## 3. Upstash Redis
+
+1. Create a Redis database in the same region (Frankfurt), eviction **disabled**.
+2. Copy the TLS URL; it starts with `rediss://`.
+3. Verify:
+
+   ```sh
+   redis-cli -u "$REDIS_URL" ping
+   ```
+
+   **Expected:** `PONG`.
+
+The worker uses BullMQ blocking reads, so `maxRetriesPerRequest` is already null
+on its connection; the API only needs ordinary commands.
+
+---
+
+## 4. Cloudflare R2
+
+1. Create a private bucket named `fixflow-uploads`.
+2. Create an **R2 API token** with **Object Read & Write**, restricted to that
+   bucket. Record the access key id and secret.
+3. Add a CORS policy (top-level navigation to a presigned URL does not need it,
+   but direct browser fetches and any future viewer do):
+
+   ```json
+   [
+     {
+       "AllowedOrigins": ["https://<vercel-production-domain>"],
+       "AllowedMethods": ["GET", "HEAD"],
+       "AllowedHeaders": ["*"],
+       "ExposeHeaders": ["ETag"],
+       "MaxAgeSeconds": 3600
+     }
+   ]
+   ```
+
+4. Verify the token and bucket:
+
+   ```sh
+   AWS_ACCESS_KEY_ID=<key> AWS_SECRET_ACCESS_KEY=<secret> \
+     aws s3api head-bucket --bucket fixflow-uploads \
+     --endpoint-url https://<account-id>.r2.cloudflarestorage.com
+   ```
+
+   **Expected:** no output, exit code `0`.
+
+The API and worker both construct the same `R2StorageDriver`
+(`packages/shared/src/storage.ts`), so an upload written by the API is the exact
+object the worker's signed export link serves. Links are SigV4 presigned GETs
+with a short TTL; the bucket can stay private.
+
+---
+
+## 5. Resend
+
+1. Add the sending domain (for example `fixflow.example.com`) and create the DNS
+   records Resend shows. Wait for **Verified**.
+2. Create an API key with send permission.
+3. Verify from the worker:
+
+   ```sh
+   MAIL_DRIVER=resend RESEND_API_KEY=... MAIL_FROM='FixFlow <no-reply@fixflow.example.com>' \
+     pnpm -C apps/worker mail:smoke
+   ```
+
+   **Expected:** the script prints the provider message id (or `ok`), and the
+   inbox receives one message from the verified domain.
+
+`MAIL_FROM` must use the verified domain; Resend rejects a mismatch with a
+permanent failure, which the worker records as a bounce.
+
+---
+
+## 6. Sentry
+
+Create three projects: `fixflow-api`, `fixflow-worker`, `fixflow-web`. Copy each
+DSN. **The SDK wiring is P13-T5**, so this task only provisions the projects and
+env slots; leaving `SENTRY_DSN` empty is a supported production state (telemetry
+off), not a broken deploy.
+
+---
+
+## 7. Render (API + worker)
+
+1. **New → Blueprint**, connect the repository, keep `render.yaml` at its root.
+2. Fill every `sync: false` from the matrix above:
+   `DATABASE_URL` (direct owner), `DATABASE_URL_APP` (pooled app),
+   `DATABASE_URL_DISCOVERY` (pooled discovery), the two role passwords,
+   `REDIS_URL`, `R2_ACCOUNT_ID` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY`,
+   `MAIL_FROM`, `RESEND_API_KEY`, `SENTRY_DSN`, and (after Vercel exists)
+   `WEB_PUBLIC_URL` and `CORS_ORIGINS`.
+3. Deploy. The API runs `preDeployCommand` **before** it starts serving:
+
+   ```text
+   [migrate] roles applied
+   [migrate] bootstrap sql applied: 001_uuidv7.sql, search.sql
+   [migrate] drizzle migrations applied
+   [migrate] roles re-applied after migrations (catalogue writes revoked)
+   ```
+
+   Render marks the deploy live only after `/health/ready` returns 200.
+
+4. Verify the API:
+
+   ```sh
+   curl -fsS https://<api>.onrender.com/health/ready
+   ```
+
+   **Expected:**
+
+   ```json
+   { "status": "ok", "checks": { "database": "ok", "redis": "ok" } }
+   ```
+
+5. The worker log shows:
+
+   ```text
+   {"service":"fixflow-worker","consuming":["cleanup","email","notifications","reminders","exports"],"msg":"worker started"}
+   ```
+
+6. Seed the demo tenant **once** (Render Shell or a local run with the same
+   direct URL):
+
+   ```sh
+   NODE_ENV=production SEED_ALLOW_PRODUCTION=true pnpm db:seed
+   ```
+
+   **Expected:** `demo tenant created` and the account table (`created: true` on
+   the first run, `already present` on a second).
+
+---
+
+## 8. Vercel (web)
+
+1. Import the repository; the project root is the repository root.
+2. `vercel.json` sets the install/build commands and `apps/web/dist` as output.
+3. Replace the placeholder Render host in **both** rewrites if your service URL
+   differs from `https://fixflow-api.onrender.com` (Render appends a suffix when
+   the name is taken; a custom domain is better).
+4. Deploy. Copy the production domain.
+5. Back in Render, set `WEB_PUBLIC_URL` and `CORS_ORIGINS` to
+   `https://<vercel-domain>` and redeploy the API — the CSRF guard rejects a
+   browser origin that is not on that list.
+6. Verify the shell and the proxy:
+
+   ```sh
+   curl -fsS -o /dev/null -w '%{http_code}\n' https://<web>/
+   curl -fsS -o /dev/null -w '%{http_code}\n' https://<web>/api/v1/auth/me
+   ```
+
+   **Expected:** `200` and `401` (the API's own JSON error), not `404`.
+
+### Realtime on Vercel
+
+Vercel rewrites proxy HTTP, but they do **not** carry WebSocket upgrades. The web
+client therefore stays on Socket.IO's HTTP long-polling fallback when it is served
+from Vercel. The channel still works (slower, one request at a time); for
+websocket realtime, serve the web tier from the compose/nginx image (P13-T2) or a
+host that supports upgrades, and point `API_UPSTREAM` at the API.
+
+---
+
+## 9. End-to-end verification
+
+Run these against the public URLs and record the status/body:
+
+```sh
+# 1. API readiness
+curl -fsS https://<api>.onrender.com/health/ready
+# -> {"status":"ok","checks":{"database":"ok","redis":"ok"}}
+
+# 2. Login through the Vercel origin (same-origin cookie via the rewrite)
+curl -i -c /tmp/cookies.txt -X POST https://<web>/api/v1/auth/login \
+  -H 'content-type: application/json' \
+  --data '{"email":"admin@nile.demo","password":"FixFlow!Demo2026"}'
+# -> HTTP/1.1 200 OK
+#    set-cookie: ff_session=…; Path=/; HttpOnly; Secure; SameSite=Lax
+
+# 3. Authenticated read
+curl -fsS -b /tmp/cookies.txt https://<web>/api/v1/auth/me
+# -> 200 with the admin's identity and active tenant
+
+# 4. An Arabic PDF (Chromium runs inside the API image)
+curl -fsS -b /tmp/cookies.txt -o /tmp/requests.pdf \
+  'https://<web>/api/v1/organizations/<tenant-id>/exports/requests.pdf?lang=ar'
+# -> 200 application/pdf; `file /tmp/requests.pdf` says PDF document
+
+# 5. An R2 round trip: upload a PNG on a request, open the returned signed URL
+#    -> 200 image/png with the same bytes. The object is in fixflow-uploads.
+```
+
+Then walk the seven journeys from P12-T4 in a browser: sign in, raise a request,
+assign, start/log/complete, resolve, read the timeline, and confirm a second
+tenant's request is 404.
+
+---
+
+## 10. Dry-run record (2026-12-05)
+
+This environment has no billing accounts for Neon, Upstash, Cloudflare, Resend,
+Render, or Vercel, so the provider-side steps are the checklist above. The parts
+that could be executed here were, with their outputs:
+
+| Check                                             | Result                                                                                                                                                                                                                                                                        |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Role SQL on real PostgreSQL (Testcontainers)      | `pnpm -C packages/db test database-roles` → **22 passed**; `fixflow_discovery` is `LOGIN BYPASSRLS`, `SELECT` on exactly `organizations`, `work_orders`, `work_order_assignments`, `maintenance_requests`, `sla_instances`; no grant on `users`/`auth_tokens`; writes refused |
+| R2 driver against a real S3 server (Adobe S3Mock) | put → exists → get (`hello from the R2 driver`) → presigned GET **200** with the same body → delete → absent                                                                                                                                                                  |
+| API/worker env schema                             | `STORAGE_DRIVER=r2` accepted only with all four R2 values; missing values fail with `R2_ACCOUNT_ID is required`                                                                                                                                                               |
+| Shared storage tests                              | `pnpm -C packages/shared test` → **19 files / 178 tests**                                                                                                                                                                                                                     |
+| `render.yaml`                                     | parses; `runtime: image`, both image URLs, `preDeployCommand`, health check, `sync: false` secrets                                                                                                                                                                            |
+| `vercel.json`                                     | parses; `/api/:path*` and `/socket.io/:path*` rewrites, Vite build/output                                                                                                                                                                                                     |
+| `render.yaml` schema                              | validated against `https://render.com/schema/render.yaml.json`                                                                                                                                                                                                                |
+
+The provider-side outcomes to expect are listed beside each command above. A
+clean-account run should not need any step that is not written here.
+
+---
+
+## 11. Known limitations carried out of this task
+
+- **Sentry is provisioned, not wired** — P13-T5 adds the SDK and the PII scrub.
+- **Realtime over Vercel** uses polling (see above); the compose profile keeps
+  websockets.
+- **Sandbox mode** (per-visitor tenants, quotas, mail suppression) is still
+  P13-T6, not part of this deployment.
+- **The demo seed creates one organization**, not the two the original P13-T6
+  plan asked for.
+- Branch protection's five required check names (P12-T5) are a repository
+  setting, not a file in this repo.

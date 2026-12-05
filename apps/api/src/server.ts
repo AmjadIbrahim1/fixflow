@@ -1,4 +1,4 @@
-﻿import { createServer } from 'node:http';
+import { createServer } from 'node:http';
 
 import { openDatabase, pingDatabase, type Database } from '@fixflow/db';
 import { createAdapter } from '@socket.io/redis-adapter';
@@ -11,7 +11,7 @@ import { PdfBrowser } from './lib/pdf-browser.js';
 import { createJobQueue, type JobQueue } from './lib/queue.js';
 import { RateLimiter } from './lib/rate-limiter.js';
 import { createRedisClient } from './lib/redis.js';
-import { LocalStorageDriver, resolveStorageRoot } from './lib/storage.js';
+import { createStorageDriver, resolveStorageRoot } from './lib/storage.js';
 import { TenantCache } from './lib/tenant-cache.js';
 import { AssetService } from './modules/assets/service.js';
 import { AttachmentService } from './modules/attachments/service.js';
@@ -231,23 +231,31 @@ function buildInfrastructure(
   }
 
   /**
-   * One storage driver for the process (P5-T4, P9-T3).
+   * One storage driver for the process (P5-T4, P9-T3, P13-T4).
    *
-   * `STORAGE_DRIVER=r2` is refused at startup rather than silently ignored: an
-   * operator who selects R2 and gets local uploads loses every file on the next
-   * deploy, and the env would have said otherwise. Uploads and exports share this
-   * instance so both sign their links with the same secret.
+   * The factory reads the same configuration for the API and the worker, so the
+   * two processes cannot disagree about where an uploaded file or a queued export
+   * lives. With `STORAGE_DRIVER=r2` the driver is the S3-compatible R2 client; the
+   * schema refuses the value unless all four R2 settings are present. The local
+   * root is still anchored to the workspace file, because the API serves the link
+   * and the worker writes the file from different directories.
    */
-  const storage = new LocalStorageDriver({
-    /**
-     * Anchored to the workspace root. `./uploads` must name one directory for the
-     * API, which serves the link, and for the worker, which writes the file — the
-     * two are started from different directories.
-     */
-    root: resolveStorageRoot(env.STORAGE_LOCAL_DIR, import.meta.url),
-    secret: env.SESSION_SECRET,
-    baseUrl: env.API_PUBLIC_URL,
-  });
+  const storage = createStorageDriver(
+    env.STORAGE_DRIVER === 'r2'
+      ? {
+          driver: 'r2',
+          accountId: env.R2_ACCOUNT_ID!,
+          accessKeyId: env.R2_ACCESS_KEY_ID!,
+          secretAccessKey: env.R2_SECRET_ACCESS_KEY!,
+          bucket: env.R2_BUCKET!,
+        }
+      : {
+          driver: 'local',
+          root: resolveStorageRoot(env.STORAGE_LOCAL_DIR, import.meta.url),
+          secret: env.SESSION_SECRET,
+          baseUrl: env.API_PUBLIC_URL,
+        },
+  );
 
   /**
    * The PDF renderer (P9-T4).

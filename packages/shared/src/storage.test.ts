@@ -3,9 +3,22 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  PutObjectCommand,
+  type S3Client,
+} from '@aws-sdk/client-s3';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { InMemoryStorageDriver, LocalStorageDriver, resolveStorageRoot } from './storage.js';
+import {
+  InMemoryStorageDriver,
+  LocalStorageDriver,
+  R2StorageDriver,
+  createStorageDriver,
+  resolveStorageRoot,
+} from './storage.js';
 
 /**
  * The local storage driver (P5-T4).
@@ -49,11 +62,11 @@ describe('LocalStorageDriver', () => {
     expect(await storage.get('tenants/a/one')).toBeNull();
   });
 
-  it('redeems a fresh link and refuses an expired one', () => {
+  it('redeems a fresh link and refuses an expired one', async () => {
     now = new Date('2026-11-28T10:00:00.000Z');
     const storage = driver();
 
-    const signed = storage.signedUrl('tenants/a/two', 300);
+    const signed = await storage.signedUrl('tenants/a/two', 300);
     const expires = Number(new URL(signed.url).searchParams.get('expires'));
     const signature = new URL(signed.url).searchParams.get('signature') ?? '';
 
@@ -64,11 +77,11 @@ describe('LocalStorageDriver', () => {
     expect(storage.verify('tenants/a/two', expires, signature)).toBe(false);
   });
 
-  it('refuses a link whose signature was tampered with, or whose key moved', () => {
+  it('refuses a link whose signature was tampered with, or whose key moved', async () => {
     now = new Date('2026-11-28T10:00:00.000Z');
     const storage = driver();
 
-    const signed = storage.signedUrl('tenants/a/three', 300);
+    const signed = await storage.signedUrl('tenants/a/three', 300);
     const expires = Number(new URL(signed.url).searchParams.get('expires'));
     const signature = new URL(signed.url).searchParams.get('signature') ?? '';
 
@@ -79,7 +92,7 @@ describe('LocalStorageDriver', () => {
     expect(storage.verify('tenants/a/three', expires, 'x'.repeat(signature.length))).toBe(false);
   });
 
-  it('signs each namespace towards the route that serves it', () => {
+  it('signs each namespace towards the route that serves it', async () => {
     now = new Date('2026-11-28T10:00:00.000Z');
     const storage = driver();
 
@@ -87,8 +100,10 @@ describe('LocalStorageDriver', () => {
     // filename. One driver, two routes, decided by the key it was handed — a link
     // that verifies and then lands on a route that refuses its key is the defect
     // this asserts away.
-    expect(storage.signedUrl('tenants/a/photo.jpg', 300).url).toContain('/api/v1/uploads/raw/');
-    expect(storage.signedUrl('exports/a/requests-1.csv', 300).url).toContain(
+    expect((await storage.signedUrl('tenants/a/photo.jpg', 300)).url).toContain(
+      '/api/v1/uploads/raw/',
+    );
+    expect((await storage.signedUrl('exports/a/requests-1.csv', 300)).url).toContain(
       '/api/v1/exports/raw/',
     );
   });
@@ -159,13 +174,112 @@ describe('InMemoryStorageDriver', () => {
     expect(storage.keys()).toEqual([]);
   });
 
-  it('names the namespace route in a signed link', () => {
+  it('names the namespace route in a signed link', async () => {
     const storage = new InMemoryStorageDriver();
 
-    const link = storage.signedUrl('tenants/t/photo.jpg', 300);
-    const exportLink = storage.signedUrl('exports/t/requests.csv', 300);
+    const link = await storage.signedUrl('tenants/t/photo.jpg', 300);
+    const exportLink = await storage.signedUrl('exports/t/requests.csv', 300);
 
     expect(link.url).toContain('/api/v1/uploads/raw/');
     expect(exportLink.url).toContain('/api/v1/exports/raw/');
+  });
+});
+
+/** A tiny S3 stand-in: the driver's job is mapping commands, not re-testing AWS. */
+class FakeS3 {
+  readonly objects = new Map<string, Uint8Array>();
+
+  async send(command: unknown): Promise<unknown> {
+    if (command instanceof PutObjectCommand) {
+      this.objects.set(command.input.Key ?? '', new Uint8Array(command.input.Body as Uint8Array));
+      return {};
+    }
+    if (command instanceof GetObjectCommand) {
+      const bytes = this.objects.get(command.input.Key ?? '');
+      if (bytes === undefined) throw Object.assign(new Error('NoSuchKey'), { name: 'NoSuchKey' });
+      return { Body: { transformToByteArray: async () => bytes } };
+    }
+    if (command instanceof HeadObjectCommand) {
+      if (!this.objects.has(command.input.Key ?? '')) {
+        throw Object.assign(new Error('NotFound'), { name: 'NotFound' });
+      }
+      return {};
+    }
+    if (command instanceof DeleteObjectCommand) {
+      this.objects.delete(command.input.Key ?? '');
+      return {};
+    }
+    throw new Error('the fake S3 received an unexpected command');
+  }
+}
+
+describe('R2StorageDriver', () => {
+  function driver(fake: FakeS3, now: () => Date) {
+    return new R2StorageDriver({
+      client: fake as unknown as S3Client,
+      bucket: 'fixflow',
+      now,
+      presign: async (key, ttl) => `https://r2.test/${key}?expires=${ttl}`,
+    });
+  }
+
+  it('puts, gets, checks, and deletes an object through the S3 API', async () => {
+    const fake = new FakeS3();
+    const now = () => new Date('2026-12-05T10:00:00.000Z');
+    const storage = driver(fake, now);
+    const bytes = new Uint8Array([9, 8, 7]);
+
+    expect(await storage.exists('tenants/a/photo.jpg')).toBe(false);
+    await storage.put('tenants/a/photo.jpg', bytes);
+    expect(await storage.exists('tenants/a/photo.jpg')).toBe(true);
+    expect(Array.from((await storage.get('tenants/a/photo.jpg')) ?? [])).toEqual([9, 8, 7]);
+
+    await storage.delete('tenants/a/photo.jpg');
+    expect(await storage.get('tenants/a/photo.jpg')).toBeNull();
+    // S3 delete is idempotent, and so is this driver.
+    await storage.delete('tenants/a/photo.jpg');
+  });
+
+  it('returns a presigned URL and its expiry', async () => {
+    const fake = new FakeS3();
+    const now = () => new Date('2026-12-05T10:00:00.000Z');
+    const storage = driver(fake, now);
+
+    const signed = await storage.signedUrl('exports/t/requests.csv', 300);
+
+    expect(signed.url).toBe('https://r2.test/exports/t/requests.csv?expires=300');
+    expect(signed.expiresAt.toISOString()).toBe('2026-12-05T10:05:00.000Z');
+  });
+
+  it('does not turn a permission error into a missing object', async () => {
+    const fake = {
+      async send(): Promise<unknown> {
+        throw Object.assign(new Error('AccessDenied'), { name: 'AccessDenied' });
+      },
+    };
+    const storage = new R2StorageDriver({
+      client: fake as unknown as S3Client,
+      bucket: 'fixflow',
+      presign: async () => 'https://r2.test/key',
+    });
+
+    await expect(storage.get('tenants/a/photo.jpg')).rejects.toThrow('AccessDenied');
+    await expect(storage.exists('tenants/a/photo.jpg')).rejects.toThrow('AccessDenied');
+  });
+
+  it('is the driver the factory chooses for r2 configuration', async () => {
+    const fake = new FakeS3();
+    const storage = createStorageDriver({
+      driver: 'r2',
+      accountId: 'account',
+      accessKeyId: 'key',
+      secretAccessKey: 'secret',
+      bucket: 'fixflow',
+      client: fake as unknown as S3Client,
+      presign: async () => 'https://r2.test/key',
+    });
+
+    await storage.put('tenants/a/x', new Uint8Array([1]));
+    expect(await storage.get('tenants/a/x')).not.toBeNull();
   });
 });

@@ -48,7 +48,7 @@ export interface ExportStore {
    */
   read(request: ExportReadRequest): Promise<ExportRow[]>;
   write(key: string, body: string): Promise<void>;
-  signedUrl(key: string): { url: string; expiresAt: Date };
+  signedUrl(key: string): Promise<{ url: string; expiresAt: Date }>;
 }
 
 /** The read a job asks for: the tenant, the caller's visibility, and their filters. */
@@ -151,7 +151,7 @@ export function createExportProcessor(options: ExportProcessorOptions): WorkerPr
       await options.store.write(key, body);
 
       // Only now: the link must resolve the moment it is read.
-      const signed = options.store.signedUrl(key);
+      const signed = await options.store.signedUrl(key);
       await options.deliverEmail({
         to: recipient.email,
         locale: recipient.locale,
@@ -192,7 +192,7 @@ export function createExportStorage(
     async write(key, body) {
       await storage.put(key, Buffer.from(body, 'utf8'));
     },
-    signedUrl(key) {
+    async signedUrl(key) {
       return storage.signedUrl(key, ttlSeconds);
     },
   };

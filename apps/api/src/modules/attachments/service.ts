@@ -1,4 +1,4 @@
-﻿import {
+import {
   organizationDirectory,
   requestAttachments,
   withTenant,
@@ -235,7 +235,7 @@ export class AttachmentService {
       return found;
     });
 
-    const signed = this.storage.signedUrl(row.storageKey, URL_TTL_SECONDS);
+    const signed = await this.storage.signedUrl(row.storageKey, URL_TTL_SECONDS);
     return { url: signed.url, expiresAt: signed.expiresAt.toISOString() };
   }
 
@@ -332,17 +332,19 @@ export class AttachmentService {
         .orderBy(requestAttachments.createdAt);
     });
 
-    return rows.map((row) => {
-      const signed = this.storage.signedUrl(row.storageKey, URL_TTL_SECONDS);
-      return {
-        id: row.id,
-        originalName: row.originalName,
-        contentType: row.contentType,
-        byteSize: row.byteSize,
-        url: signed.url,
-        expiresAt: signed.expiresAt.toISOString(),
-      };
-    });
+    return Promise.all(
+      rows.map(async (row) => {
+        const signed = await this.storage.signedUrl(row.storageKey, URL_TTL_SECONDS);
+        return {
+          id: row.id,
+          originalName: row.originalName,
+          contentType: row.contentType,
+          byteSize: row.byteSize,
+          url: signed.url,
+          expiresAt: signed.expiresAt.toISOString(),
+        };
+      }),
+    );
   }
 
   /** Redeems a signed link. Returns `null` for a bad signature or an expired one. */

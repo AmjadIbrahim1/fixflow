@@ -1,4 +1,4 @@
-﻿import {
+import {
   buildExportFilters,
   countRequestExport,
   countWorkOrderExport,
@@ -228,7 +228,7 @@ async function buildStored(
   const key = `exports/${scope.tenantId}/${resource}-${now.getTime()}.csv`;
 
   await options.storage.put(key, Buffer.from(inline.body, 'utf8'));
-  const signed = options.storage.signedUrl(key, EXPORT_LINK_TTL_SECONDS);
+  const signed = await options.storage.signedUrl(key, EXPORT_LINK_TTL_SECONDS);
 
   return {
     kind: 'stored',

@@ -72,6 +72,9 @@ async function main(): Promise<void> {
       ...(process.env['READONLY_ROLE_PASSWORD'] === undefined
         ? {}
         : { readonlyPassword: process.env['READONLY_ROLE_PASSWORD'] }),
+      ...(process.env['DISCOVERY_ROLE_PASSWORD'] === undefined
+        ? {}
+        : { discoveryPassword: process.env['DISCOVERY_ROLE_PASSWORD'] }),
       production: process.env['NODE_ENV'] === 'production',
     };
 

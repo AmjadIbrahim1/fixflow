@@ -1,0 +1,145 @@
+# Render Blueprint for the production demo (P13-T4).
+#
+# The API and worker are the P13-T3 images from GHCR; Render pulls them instead
+# of building this monorepo. Postgres is Neon and Redis is Upstash, both external,
+# so this file defines no database or Key Value services.
+#
+#   1. Create the Render Blueprint from this repository.
+#   2. Fill every `sync: false` secret when Render prompts (values from
+#      docs/deployment/production-demo.md).
+#   3. Set IMAGE_TAG below to the release you published (for example 0.2.0).
+#   4. Deploy. The API's preDeployCommand runs migrations before traffic moves.
+#
+# Images are public on GHCR; no registry credential is needed. If the packages are
+# ever made private, add `creds.fromRegistryCreds` to each image block.
+
+services:
+  - type: web
+    name: fixflow-api
+    runtime: image
+    image:
+      url: ghcr.io/amjadibrahim1/fixflow-api:0.2.0
+    region: frankfurt
+    plan: 1c-2g
+    healthCheckPath: /health/ready
+    maxShutdownDelaySeconds: 20
+    numInstances: 1
+    preDeployCommand: node node_modules/@fixflow/db/dist/migrate.js
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Render routes to $PORT; the API's own variable is API_PORT. Both name 4000
+      # so the proxy and the process agree without a Dockerfile-specific PORT hack.
+      - key: PORT
+        value: '4000'
+      - key: API_PORT
+        value: '4000'
+      - key: LOG_LEVEL
+        value: info
+      # The web origin (Vercel) is filled after that project exists; it is also the
+      # CSRF allow-list, so it cannot be a wildcard.
+      - key: WEB_PUBLIC_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      # Render terminates TLS in front of the API; one trusted hop.
+      - key: TRUST_PROXY_HOPS
+        value: '1'
+      # The public origin is this service's own Render URL, resolved by Render.
+      - key: API_PUBLIC_URL
+        fromService:
+          name: fixflow-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_URL_APP
+        sync: false
+      - key: APP_ROLE_PASSWORD
+        sync: false
+      - key: DISCOVERY_ROLE_PASSWORD
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: STORAGE_DRIVER
+        value: r2
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET
+        value: fixflow-uploads
+      - key: PDF_BROWSER_PATH
+        value: /usr/bin/chromium
+      - key: PDF_MAX_CONCURRENCY
+        value: '2'
+      - key: SENTRY_DSN
+        sync: false
+      - key: SENTRY_ENVIRONMENT
+        value: production
+      - key: DEMO_MODE
+        value: 'false'
+
+  - type: worker
+    name: fixflow-worker
+    runtime: image
+    image:
+      url: ghcr.io/amjadibrahim1/fixflow-worker:0.2.0
+    region: frankfurt
+    plan: 0.5c-512mb
+    maxShutdownDelaySeconds: 45
+    numInstances: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: info
+      - key: API_PUBLIC_URL
+        fromService:
+          name: fixflow-api
+          type: web
+          envVarKey: API_PUBLIC_URL
+      - key: WEB_PUBLIC_URL
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_URL_APP
+        sync: false
+      # SELECT-only BYPASSRLS role; see P13-T4 / §24.6.
+      - key: DATABASE_URL_DISCOVERY
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: SESSION_SECRET
+        fromService:
+          name: fixflow-api
+          type: web
+          envVarKey: SESSION_SECRET
+      - key: STORAGE_DRIVER
+        value: r2
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET
+        value: fixflow-uploads
+      - key: MAIL_DRIVER
+        value: resend
+      - key: MAIL_FROM
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: WORKER_CONCURRENCY
+        value: '5'
+      - key: SENTRY_DSN
+        sync: false
+      - key: SENTRY_ENVIRONMENT
+        value: production
+      - key: DEMO_MODE
+        value: 'false'

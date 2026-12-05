@@ -58,6 +58,33 @@ describe('databaseRoleStatements', () => {
     expect(withPassword).toContain("PASSWORD 'another-long-password'");
   });
 
+  it('keeps the discovery role disabled until a password is configured', () => {
+    expect(sql).toMatch(/ALTER ROLE fixflow_discovery WITH NOLOGIN NOSUPERUSER NOBYPASSRLS/);
+
+    const withPassword = databaseRoleStatements({
+      appPassword: 'a-long-generated-password',
+      discoveryPassword: 'a-discovery-password',
+    }).join('\n');
+
+    expect(withPassword).toMatch(/ALTER ROLE fixflow_discovery WITH LOGIN NOSUPERUSER BYPASSRLS/);
+    expect(withPassword).toContain("PASSWORD 'a-discovery-password'");
+  });
+
+  it('grants the discovery role exactly the five cross-tenant tables, never users', () => {
+    const flat = sql.replace(/\s+/g, ' ');
+
+    expect(flat).toContain('GRANT SELECT ON TABLE public.organizations, public.work_orders');
+    expect(flat).toContain('public.work_order_assignments');
+    expect(flat).toContain('public.maintenance_requests');
+    expect(flat).toContain('public.sla_instances');
+    expect(flat).toContain('FROM fixflow_discovery');
+    expect(sql).not.toMatch(/TO fixflow_discovery[\s\S]*public\.users/);
+    expect(sql).toMatch(
+      /REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON ALL TABLES IN SCHEMA public FROM fixflow_discovery/,
+    );
+    expect(sql).toMatch(/REVOKE CREATE ON SCHEMA public FROM fixflow_discovery/);
+  });
+
   it('takes DDL away from every role, including PUBLIC', () => {
     expect(sql).toMatch(/REVOKE CREATE ON SCHEMA public FROM fixflow_app/);
     expect(sql).toMatch(/REVOKE CREATE ON SCHEMA public FROM fixflow_readonly/);
@@ -86,6 +113,14 @@ describe('databaseRoleStatements', () => {
     expect(() =>
       databaseRoleStatements({ appPassword: DEVELOPMENT_ROLE_PASSWORD, production: false }),
     ).not.toThrow();
+
+    expect(() =>
+      databaseRoleStatements({
+        appPassword: 'a-long-generated-password',
+        discoveryPassword: DEVELOPMENT_ROLE_PASSWORD,
+        production: true,
+      }),
+    ).toThrow(/DISCOVERY_ROLE_PASSWORD/);
   });
 });
 
