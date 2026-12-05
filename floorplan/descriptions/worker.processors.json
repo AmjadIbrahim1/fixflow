@@ -1,0 +1,24 @@
+{
+  "files": {
+    "apps/worker/src/processors/cleanup.ts": {
+      "name": "Cleanup",
+      "description": "Exports CleanupStorage, CleanupStore, CleanupProcessorOptions, createCleanupProcessor."
+    },
+    "apps/worker/src/processors/email.ts": {
+      "name": "Email",
+      "description": "Exports EmailRecipients, EmailProcessorOptions, createEmailProcessor."
+    },
+    "apps/worker/src/processors/exports.ts": {
+      "name": "Exports",
+      "description": "Exports ExportStore, ExportProcessorOptions, createExportProcessor, createExportStorage."
+    },
+    "apps/worker/src/processors/notifications.ts": {
+      "name": "Notifications",
+      "description": "Exports DigestStore, NotificationDigestOptions, createNotificationDigestProcessor."
+    },
+    "apps/worker/src/processors/reminders.ts": {
+      "name": "Reminders",
+      "description": "Exports ReminderStore, ReminderProcessorOptions, createReminderProcessor."
+    }
+  }
+}

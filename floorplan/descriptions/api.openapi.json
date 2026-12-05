@@ -1,0 +1,84 @@
+{
+  "files": {
+    "apps/api/src/openapi/document.ts": {
+      "name": "Document",
+      "description": "Exports generateOpenApiDocument."
+    },
+    "apps/api/src/openapi/extend-zod.ts": {
+      "name": "Extend zod",
+      "description": ""
+    },
+    "apps/api/src/openapi/paths/assets.ts": {
+      "name": "Assets",
+      "description": "Exports registerAssetPaths."
+    },
+    "apps/api/src/openapi/paths/attachments.ts": {
+      "name": "Attachments",
+      "description": "Exports registerAttachmentPaths."
+    },
+    "apps/api/src/openapi/paths/auth.ts": {
+      "name": "Auth",
+      "description": "Exports registerAuthPaths."
+    },
+    "apps/api/src/openapi/paths/billing.ts": {
+      "name": "Billing",
+      "description": "Exports registerBillingPaths."
+    },
+    "apps/api/src/openapi/paths/categories.ts": {
+      "name": "Categories",
+      "description": "Exports registerCategoryPaths."
+    },
+    "apps/api/src/openapi/paths/invitations.ts": {
+      "name": "Invitations",
+      "description": "Exports registerInvitationPaths."
+    },
+    "apps/api/src/openapi/paths/notifications.ts": {
+      "name": "Notifications",
+      "description": "Exports registerNotificationPaths."
+    },
+    "apps/api/src/openapi/paths/organizations.ts": {
+      "name": "Organizations",
+      "description": "Exports registerOrganizationPaths."
+    },
+    "apps/api/src/openapi/paths/preventive.ts": {
+      "name": "Preventive",
+      "description": "Exports registerPreventivePaths."
+    },
+    "apps/api/src/openapi/paths/properties.ts": {
+      "name": "Properties",
+      "description": "Exports registerPropertyPaths."
+    },
+    "apps/api/src/openapi/paths/realtime.ts": {
+      "name": "Realtime",
+      "description": ""
+    },
+    "apps/api/src/openapi/paths/reports.ts": {
+      "name": "Reports",
+      "description": "Exports registerReportPaths."
+    },
+    "apps/api/src/openapi/paths/requests.ts": {
+      "name": "Requests",
+      "description": "Exports registerRequestPaths."
+    },
+    "apps/api/src/openapi/paths/roles.ts": {
+      "name": "Roles",
+      "description": "Exports registerRolePaths."
+    },
+    "apps/api/src/openapi/paths/sla.ts": {
+      "name": "Sla",
+      "description": "Exports registerSlaPaths."
+    },
+    "apps/api/src/openapi/paths/vendors.ts": {
+      "name": "Vendors",
+      "description": "Exports registerVendorPaths."
+    },
+    "apps/api/src/openapi/paths/work-orders.ts": {
+      "name": "Work orders",
+      "description": "Exports registerWorkOrderPaths."
+    },
+    "apps/api/src/openapi/registry.ts": {
+      "name": "Registry",
+      "description": ""
+    }
+  }
+}

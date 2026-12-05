@@ -1,0 +1,100 @@
+{
+  "files": {
+    "apps/web/src/app/providers.tsx": {
+      "name": "Providers",
+      "description": "Exports ProvidersProps, Providers."
+    },
+    "apps/web/src/app/root-layout.tsx": {
+      "name": "Root layout",
+      "description": "Exports RootLayout."
+    },
+    "apps/web/src/app/router.tsx": {
+      "name": "Router",
+      "description": "Exports routes, createAppRouter."
+    },
+    "apps/web/src/components/domain/status-badge.tsx": {
+      "name": "Status badge",
+      "description": "Exports RequestStatus, Priority, statusLabel, priorityLabel, StatusBadgeProps, StatusBadge, +2 more."
+    },
+    "apps/web/src/components/layout/app-context-menu.tsx": {
+      "name": "App context menu",
+      "description": "Exports AppContextMenu."
+    },
+    "apps/web/src/components/layout/app-shell.tsx": {
+      "name": "App shell",
+      "description": "Exports AppShell."
+    },
+    "apps/web/src/components/layout/language-switcher.tsx": {
+      "name": "Language switcher",
+      "description": "Exports LanguageSwitcherProps, LanguageSwitcher."
+    },
+    "apps/web/src/components/layout/loading-screen.tsx": {
+      "name": "Loading screen",
+      "description": "Exports LoadingScreen."
+    },
+    "apps/web/src/components/layout/nav-items.ts": {
+      "name": "Nav items",
+      "description": "Exports NavItem, NAV_ITEMS, navItemsFor."
+    },
+    "apps/web/src/components/layout/page.tsx": {
+      "name": "Layout page",
+      "description": "Exports PageProps, Page."
+    },
+    "apps/web/src/components/layout/public-header.tsx": {
+      "name": "Public header",
+      "description": "Exports PublicHeader."
+    },
+    "apps/web/src/components/layout/route-error.tsx": {
+      "name": "Route error",
+      "description": "Exports RouteError."
+    },
+    "apps/web/src/components/layout/theme-toggle.tsx": {
+      "name": "Theme toggle",
+      "description": "Exports ThemeToggle."
+    },
+    "apps/web/src/components/layout/user-menu.tsx": {
+      "name": "User menu",
+      "description": "Exports UserMenu."
+    },
+    "apps/web/src/components/ui/badge.tsx": {
+      "name": "Badge",
+      "description": "Exports BadgeProps, Badge."
+    },
+    "apps/web/src/components/ui/button.tsx": {
+      "name": "Button",
+      "description": "Exports ButtonProps, Button."
+    },
+    "apps/web/src/components/ui/dialog.tsx": {
+      "name": "Dialog",
+      "description": "Exports DialogProps, Dialog."
+    },
+    "apps/web/src/components/ui/primitives.tsx": {
+      "name": "Primitives",
+      "description": "Exports Card, CardHeader, CardTitle, CardDescription, CardContent, InputProps, +3 more."
+    },
+    "apps/web/src/hooks/realtime-invalidation.ts": {
+      "name": "Realtime invalidation",
+      "description": "Exports queryKeysForEvent, useRealtimeInvalidation."
+    },
+    "apps/web/src/hooks/use-socket.ts": {
+      "name": "Use socket",
+      "description": "Exports SocketSnapshot, setRealtimeClientFactory, useSocket, useRealtimeClient."
+    },
+    "apps/web/src/main.tsx": {
+      "name": "Web main",
+      "description": ""
+    },
+    "apps/web/src/stores/language-store.ts": {
+      "name": "Language store",
+      "description": "Exports useLanguageStore."
+    },
+    "apps/web/src/stores/theme-store.ts": {
+      "name": "Theme store",
+      "description": "Exports useThemeStore, watchSystemTheme."
+    },
+    "apps/web/src/styles/globals.css": {
+      "name": "Globals",
+      "description": ""
+    }
+  }
+}

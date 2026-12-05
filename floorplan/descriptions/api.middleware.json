@@ -1,0 +1,40 @@
+{
+  "files": {
+    "apps/api/src/middleware/auth-context.ts": {
+      "name": "Auth context",
+      "description": "Exports RequestAuth, getAuth, getTenantAuth, getTenantScope."
+    },
+    "apps/api/src/middleware/csrf.ts": {
+      "name": "Csrf",
+      "description": "Exports originGuard."
+    },
+    "apps/api/src/middleware/error-handler.ts": {
+      "name": "Error handler",
+      "description": "Exports ErrorHandlerOptions, FailureContext, errorHandler."
+    },
+    "apps/api/src/middleware/not-found.ts": {
+      "name": "Middleware not found",
+      "description": "Exports notFoundHandler."
+    },
+    "apps/api/src/middleware/request-id-middleware.ts": {
+      "name": "Request ID middleware",
+      "description": "Exports RequestContextOptions, requestContext."
+    },
+    "apps/api/src/middleware/require-permission.ts": {
+      "name": "Require permission",
+      "description": "Exports requirePermission."
+    },
+    "apps/api/src/middleware/require-tenant.ts": {
+      "name": "Require tenant",
+      "description": "Exports RequireTenantOptions, requireTenant."
+    },
+    "apps/api/src/middleware/security.ts": {
+      "name": "Security",
+      "description": "Exports SecurityMiddlewareOptions, applySecurityMiddleware."
+    },
+    "apps/api/src/middleware/tenant-in-body.ts": {
+      "name": "Tenant in body",
+      "description": "Exports rejectTenantInBody."
+    }
+  }
+}

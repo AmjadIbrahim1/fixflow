@@ -1,0 +1,150 @@
+{
+  "files": {
+    "apps/api/src/modules/invitations/routes.ts": {
+      "name": "Invitations routes",
+      "description": "Exports InvitationsRouterOptions, createOrganizationInvitationsRouter, createPublicInvitationsRouter."
+    },
+    "apps/api/src/modules/invitations/service.ts": {
+      "name": "Service",
+      "description": "Exports InvitationServiceOptions, InvitationService."
+    },
+    "apps/api/src/modules/memberships/routes.ts": {
+      "name": "Memberships routes",
+      "description": "Exports MembershipsRouterOptions, createMembershipsRouter, createOrganizationMembersRouter."
+    },
+    "apps/api/src/modules/memberships/service.ts": {
+      "name": "Service",
+      "description": "Exports TenantContext, MembershipServiceOptions, MembershipService."
+    },
+    "apps/api/src/modules/organizations/routes.ts": {
+      "name": "Organizations routes",
+      "description": "Exports OrganizationsRouterOptions, createOrganizationsRouter."
+    },
+    "apps/api/src/modules/organizations/service.ts": {
+      "name": "Service",
+      "description": "Exports OrganizationServiceOptions, OrganizationService."
+    },
+    "apps/api/src/modules/organizations/settings-routes.ts": {
+      "name": "Settings routes",
+      "description": "Exports OrganizationSettingsRouterOptions, createOrganizationSettingsRouter."
+    },
+    "apps/api/src/modules/organizations/settings.ts": {
+      "name": "Organizations settings",
+      "description": "Exports OrganizationSettingsServiceOptions, OrganizationSettingsService."
+    },
+    "apps/api/src/modules/roles/routes.ts": {
+      "name": "Roles routes",
+      "description": "Exports RolesRouterOptions, createRolesRouter."
+    },
+    "apps/api/src/modules/roles/service.ts": {
+      "name": "Service",
+      "description": "Exports RoleServiceOptions, RoleService."
+    }
+  },
+  "routes": {
+    "GET /invitations": {
+      "name": "Get invitations",
+      "description": ""
+    },
+    "POST /invitations": {
+      "name": "Create invitations",
+      "description": ""
+    },
+    "POST /invitations/:invitationId/resend": {
+      "name": "Create invitations resend",
+      "description": ""
+    },
+    "DELETE /invitations/:invitationId": {
+      "name": "Delete invitations",
+      "description": ""
+    },
+    "POST /invitations/preview": {
+      "name": "Create invitations preview",
+      "description": ""
+    },
+    "POST /invitations/accept": {
+      "name": "Create invitations accept",
+      "description": ""
+    },
+    "GET /me": {
+      "name": "Get me",
+      "description": ""
+    },
+    "POST /join": {
+      "name": "Create join",
+      "description": ""
+    },
+    "GET /": {
+      "name": "Get root",
+      "description": ""
+    },
+    "POST /:membershipId/approve": {
+      "name": "Create approve",
+      "description": ""
+    },
+    "POST /:membershipId/reject": {
+      "name": "Create reject",
+      "description": ""
+    },
+    "DELETE /:membershipId": {
+      "name": "Delete root",
+      "description": ""
+    },
+    "PUT /:membershipId/roles": {
+      "name": "Replace roles",
+      "description": ""
+    },
+    "POST /:membershipId/suspend": {
+      "name": "Create suspend",
+      "description": ""
+    },
+    "POST /:membershipId/reactivate": {
+      "name": "Create reactivate",
+      "description": ""
+    },
+    "GET /search": {
+      "name": "Get search",
+      "description": ""
+    },
+    "POST /": {
+      "name": "Create root",
+      "description": ""
+    },
+    "GET /organizations/resolve/:slug": {
+      "name": "Get organizations resolve",
+      "description": ""
+    },
+    "GET /organizations/:organizationId/settings": {
+      "name": "Get organizations settings",
+      "description": ""
+    },
+    "PATCH /organizations/:organizationId/settings": {
+      "name": "Update organizations settings",
+      "description": ""
+    },
+    "DELETE /organizations/:organizationId": {
+      "name": "Delete organizations",
+      "description": ""
+    },
+    "GET /organizations/:organizationId/roles/options": {
+      "name": "Get roles options",
+      "description": ""
+    },
+    "GET /organizations/:organizationId/roles": {
+      "name": "Get organizations roles",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/roles": {
+      "name": "Create organizations roles",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/roles/:roleId/duplicate": {
+      "name": "Create roles duplicate",
+      "description": ""
+    },
+    "PATCH /organizations/:organizationId/roles/:roleId": {
+      "name": "Update organizations roles",
+      "description": ""
+    }
+  }
+}

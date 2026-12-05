@@ -162,6 +162,22 @@ own** migrations and bootstrap SQL, so a suite cannot pass against a schema noth
 
 ---
 
+## Architecture map
+
+[`floorplan/index.html`](floorplan/index.html) is an interactive map of this repository, generated
+with the vendored `floorplan` skill: every subsystem, module, file and HTTP route as a card, with the
+imports and API calls between them drawn on the board, three narrated flows (a request raised, a job
+closed, an SLA breach escalated), and a "Start here" tour. Open it in a browser — it is one
+self-contained file with no server.
+
+It covers **all 628 mapped files** (0 unassigned), with hand-written summaries for every subsystem,
+module, flow and tour stop; file-level descriptions are partly generated from each file's export
+list, so the executable refinement is `floorplan/descriptions/` (the skill's `describe.mjs` worksheets)
+plus `floorplan/architecture.json`. Regenerate with the skill's `scan.mjs` → `build.mjs`; the map's
+own `.gitignore` drops only its scan cache.
+
+---
+
 ## How tenancy works (the short version)
 
 1. The session is an opaque id in an `HttpOnly` cookie; the server resolves the caller and their

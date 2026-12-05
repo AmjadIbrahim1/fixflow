@@ -1,0 +1,68 @@
+{
+  "files": {
+    "packages/db/src/cleanup.ts": {
+      "name": "Cleanup",
+      "description": "Exports purgePendingAttachments, purgeDeletedAttachments, findOrphanInvoiceCandidates, listActiveTenantIds, listExpiredOrganizationIds, listExpiredSandboxOrganizationIds, +3 more."
+    },
+    "packages/db/src/client.ts": {
+      "name": "Client",
+      "description": "Exports CreatePoolOptions, createPool, createDatabase, DatabaseBundle, openDatabase."
+    },
+    "packages/db/src/email.ts": {
+      "name": "Email",
+      "description": "Exports EmailExecutor, EmailRecipient, findEmailRecipient, markEmailInvalid."
+    },
+    "packages/db/src/export-rows.ts": {
+      "name": "Export rows",
+      "description": "Exports EXPORT_BATCH_SIZE, EXPORT_RESOURCES, ExportResource, ExportScope, ExportFilters, ResolvedExportFilters, +11 more."
+    },
+    "packages/db/src/index.ts": {
+      "name": "DB",
+      "description": ""
+    },
+    "packages/db/src/invoice-code.ts": {
+      "name": "Invoice code",
+      "description": "Exports nextInvoiceNumber, peekInvoiceCounter."
+    },
+    "packages/db/src/jobs.ts": {
+      "name": "Jobs",
+      "description": "Exports JobClaim, claimProcessedJob, pruneProcessedJobs."
+    },
+    "packages/db/src/notifications.ts": {
+      "name": "Notifications",
+      "description": "Exports PendingNotification, pendingNotifications, emailEnabledTypes, NotifyMembersInput, CreatedNotification, notifyMembers, +2 more."
+    },
+    "packages/db/src/preventive.ts": {
+      "name": "Preventive",
+      "description": "Exports PreventiveScanReport, TenantPreventiveOutcome, PreventiveScanOptions, runPreventiveScan, scanTenantPreventive, nextRunForNewSchedule, +1 more."
+    },
+    "packages/db/src/recipients.ts": {
+      "name": "Recipients",
+      "description": "Exports membersWithPermission, workOrderAssigneeMemberIds, memberRecipient."
+    },
+    "packages/db/src/reminders.ts": {
+      "name": "Reminders",
+      "description": "Exports ReminderNotification, ReminderTarget, findReminderTargets, applyWorkOrderReminder, ResolutionOutcome, applyResolutionFollowUp."
+    },
+    "packages/db/src/request-code.ts": {
+      "name": "Request code",
+      "description": "Exports nextRequestCode, peekRequestCounter."
+    },
+    "packages/db/src/roles.ts": {
+      "name": "Roles",
+      "description": ""
+    },
+    "packages/db/src/rows.ts": {
+      "name": "Rows",
+      "description": ""
+    },
+    "packages/db/src/sla-scan.ts": {
+      "name": "Sla scan",
+      "description": "Exports ScanOutcome, EscalationReason, scanTenant, tenantsWithDueClocks, ScanReport, SlaScanOptions, +1 more."
+    },
+    "packages/db/src/tenant.ts": {
+      "name": "Tenant",
+      "description": "Exports Database, Transaction, TenantContextMissingError, withTenant, withoutTenant, withUser, +2 more."
+    }
+  }
+}

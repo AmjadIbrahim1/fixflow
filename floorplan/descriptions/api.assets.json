@@ -1,0 +1,190 @@
+{
+  "files": {
+    "apps/api/src/modules/assets/routes.ts": {
+      "name": "Assets routes",
+      "description": "Exports AssetsRouterOptions, createAssetsRouter."
+    },
+    "apps/api/src/modules/assets/service.ts": {
+      "name": "Service",
+      "description": "Exports AssetServiceOptions, AssetService."
+    },
+    "apps/api/src/modules/attachments/routes.ts": {
+      "name": "Attachments routes",
+      "description": "Exports AttachmentsRouterOptions, createAttachmentsRouter, createSignedDownloadRouter."
+    },
+    "apps/api/src/modules/attachments/service.ts": {
+      "name": "Service",
+      "description": "Exports AttachmentServiceOptions, AttachmentService."
+    },
+    "apps/api/src/modules/categories/routes.ts": {
+      "name": "Categories routes",
+      "description": "Exports CategoriesRouterOptions, createCategoriesRouter."
+    },
+    "apps/api/src/modules/categories/service.ts": {
+      "name": "Service",
+      "description": "Exports CategoryServiceOptions, CategoryService."
+    },
+    "apps/api/src/modules/properties/routes.ts": {
+      "name": "Properties routes",
+      "description": "Exports PropertiesRouterOptions, createPropertiesRouter."
+    },
+    "apps/api/src/modules/properties/service.ts": {
+      "name": "Service",
+      "description": "Exports PropertyServiceOptions, PropertyService."
+    }
+  },
+  "routes": {
+    "GET /organizations/:organizationId/assets": {
+      "name": "Get organizations assets",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/assets": {
+      "name": "Create organizations assets",
+      "description": ""
+    },
+    "GET /organizations/:organizationId/assets/:assetId": {
+      "name": "Get organizations assets",
+      "description": ""
+    },
+    "PATCH /organizations/:organizationId/assets/:assetId": {
+      "name": "Update organizations assets",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/assets/:assetId/retire": {
+      "name": "Create assets retire",
+      "description": ""
+    },
+    "DELETE /organizations/:organizationId/assets/:assetId": {
+      "name": "Delete organizations assets",
+      "description": ""
+    },
+    "POST /uploads/presign": {
+      "name": "Create uploads presign",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/uploads/presign": {
+      "name": "Create uploads presign",
+      "description": ""
+    },
+    "PUT /uploads/:uploadId/content": {
+      "name": "Replace uploads content",
+      "description": ""
+    },
+    "PUT /organizations/:organizationId/uploads/:uploadId/content": {
+      "name": "Replace uploads content",
+      "description": ""
+    },
+    "GET /maintenance-requests/:requestId/attachments": {
+      "name": "Get maintenance requests attachments",
+      "description": ""
+    },
+    "GET /organizations/:organizationId/maintenance-requests/:requestId/attachments": {
+      "name": "Get maintenance requests attachments",
+      "description": ""
+    },
+    "POST /maintenance-requests/:requestId/attachments": {
+      "name": "Create maintenance requests attachments",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/maintenance-requests/:requestId/attachments": {
+      "name": "Create maintenance requests attachments",
+      "description": ""
+    },
+    "GET /attachments/:attachmentId/url": {
+      "name": "Get attachments url",
+      "description": ""
+    },
+    "GET /organizations/:organizationId/attachments/:attachmentId/url": {
+      "name": "Get attachments url",
+      "description": ""
+    },
+    "GET /uploads/raw/:key": {
+      "name": "Get uploads raw",
+      "description": ""
+    },
+    "GET /organizations/:organizationId/uploads/raw/:key": {
+      "name": "Get uploads raw",
+      "description": ""
+    },
+    "GET /organizations/:organizationId/categories": {
+      "name": "Get organizations categories",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/categories": {
+      "name": "Create organizations categories",
+      "description": ""
+    },
+    "PATCH /organizations/:organizationId/categories/:categoryId": {
+      "name": "Update organizations categories",
+      "description": ""
+    },
+    "GET /organizations/:organizationId/properties": {
+      "name": "Get organizations properties",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/properties": {
+      "name": "Create organizations properties",
+      "description": ""
+    },
+    "GET /organizations/:organizationId/properties/:propertyId": {
+      "name": "Get organizations properties",
+      "description": ""
+    },
+    "PATCH /organizations/:organizationId/properties/:propertyId": {
+      "name": "Update organizations properties",
+      "description": ""
+    },
+    "DELETE /organizations/:organizationId/properties/:propertyId": {
+      "name": "Delete organizations properties",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/properties/:propertyId/restore": {
+      "name": "Create properties restore",
+      "description": ""
+    },
+    "GET /organizations/:organizationId/properties/:propertyId/buildings": {
+      "name": "Get properties buildings",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/properties/:propertyId/buildings": {
+      "name": "Create properties buildings",
+      "description": ""
+    },
+    "PATCH /organizations/:organizationId/buildings/:buildingId": {
+      "name": "Update organizations buildings",
+      "description": ""
+    },
+    "DELETE /organizations/:organizationId/buildings/:buildingId": {
+      "name": "Delete organizations buildings",
+      "description": ""
+    },
+    "GET /organizations/:organizationId/buildings/:buildingId/units": {
+      "name": "Get buildings units",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/buildings/:buildingId/units": {
+      "name": "Create buildings units",
+      "description": ""
+    },
+    "GET /organizations/:organizationId/units/:unitId": {
+      "name": "Get organizations units",
+      "description": ""
+    },
+    "PATCH /organizations/:organizationId/units/:unitId": {
+      "name": "Update organizations units",
+      "description": ""
+    },
+    "DELETE /organizations/:organizationId/units/:unitId": {
+      "name": "Delete organizations units",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/units/:unitId/members": {
+      "name": "Create units members",
+      "description": ""
+    },
+    "DELETE /organizations/:organizationId/units/:unitId/members/:unitMemberId": {
+      "name": "Delete units members",
+      "description": ""
+    }
+  }
+}

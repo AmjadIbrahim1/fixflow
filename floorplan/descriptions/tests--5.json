@@ -1,0 +1,120 @@
+{
+  "files": {
+    "packages/db/src/schema/work-orders.integration.test.ts": {
+      "name": "Work orders tests",
+      "description": ""
+    },
+    "packages/db/src/seed/sandbox.test.ts": {
+      "name": "Sandbox tests",
+      "description": ""
+    },
+    "packages/db/src/seed/seed.test.ts": {
+      "name": "Seed tests",
+      "description": ""
+    },
+    "packages/db/src/self-read.integration.test.ts": {
+      "name": "Self read tests",
+      "description": ""
+    },
+    "packages/db/src/tenant-rls.integration.test.ts": {
+      "name": "Tenant rls tests",
+      "description": ""
+    },
+    "packages/db/src/tenant.integration.test.ts": {
+      "name": "Tenant tests",
+      "description": ""
+    },
+    "packages/db/src/tenant.test.ts": {
+      "name": "Tenant tests",
+      "description": ""
+    },
+    "packages/db/test/factories.ts": {
+      "name": "Factories",
+      "description": "Exports createUser, createOrganization, createMembership, createRole, grantPermission, assignRole, +20 more."
+    },
+    "packages/db/test/helpers/database.ts": {
+      "name": "Database",
+      "description": "Exports TestDatabase, startTestDatabase."
+    },
+    "packages/shared/src/csv.test.ts": {
+      "name": "CSV tests",
+      "description": ""
+    },
+    "packages/shared/src/email/idempotency.test.ts": {
+      "name": "Idempotency tests",
+      "description": ""
+    },
+    "packages/shared/src/email/templates.test.ts": {
+      "name": "Templates tests",
+      "description": ""
+    },
+    "packages/shared/src/errors.test.ts": {
+      "name": "Errors tests",
+      "description": ""
+    },
+    "packages/shared/src/export-layout.test.ts": {
+      "name": "Export layout tests",
+      "description": ""
+    },
+    "packages/shared/src/ids.test.ts": {
+      "name": "IDS tests",
+      "description": ""
+    },
+    "packages/shared/src/invoice-status.test.ts": {
+      "name": "Invoice status tests",
+      "description": ""
+    },
+    "packages/shared/src/notification-digest.test.ts": {
+      "name": "Notification digest tests",
+      "description": ""
+    },
+    "packages/shared/src/notifications.test.ts": {
+      "name": "Notifications tests",
+      "description": ""
+    },
+    "packages/shared/src/observability.test.ts": {
+      "name": "Observability tests",
+      "description": ""
+    },
+    "packages/shared/src/organization-settings.test.ts": {
+      "name": "Organization settings tests",
+      "description": ""
+    },
+    "packages/shared/src/permissions.test.ts": {
+      "name": "Permissions tests",
+      "description": ""
+    },
+    "packages/shared/src/preventive.test.ts": {
+      "name": "Preventive tests",
+      "description": ""
+    },
+    "packages/shared/src/quote-status.test.ts": {
+      "name": "Quote status tests",
+      "description": ""
+    },
+    "packages/shared/src/realtime.test.ts": {
+      "name": "Realtime tests",
+      "description": ""
+    },
+    "packages/shared/src/reminders.test.ts": {
+      "name": "Reminders tests",
+      "description": ""
+    },
+    "packages/shared/src/request-status.test.ts": {
+      "name": "Request status tests",
+      "description": ""
+    },
+    "packages/shared/src/sla.test.ts": {
+      "name": "Sla tests",
+      "description": ""
+    },
+    "packages/shared/src/storage.test.ts": {
+      "name": "Storage tests",
+      "description": ""
+    },
+    "packages/shared/src/work-order-aggregation.test.ts": {
+      "name": "Work order aggregation tests",
+      "description": ""
+    }
+  }
+}

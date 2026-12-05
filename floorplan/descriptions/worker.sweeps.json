@@ -1,0 +1,32 @@
+{
+  "files": {
+    "apps/worker/src/periodic-loop.ts": {
+      "name": "Periodic loop",
+      "description": "The generic five-minute scheduler: one tick at a time, errors logged and reported, and a stop that waits for the running tick."
+    },
+    "apps/worker/src/preventive-sweep.ts": {
+      "name": "Preventive sweep",
+      "description": "Generates the requests for due preventive schedules, one per missed cycle, and says so only when it acted."
+    },
+    "apps/worker/src/reminder-sweep.ts": {
+      "name": "Reminder sweep",
+      "description": "Finds targets through the discovery role and queues one deterministic reminder job per target per hour bucket."
+    },
+    "apps/worker/src/runtime.ts": {
+      "name": "Worker runtime",
+      "description": "Creates one BullMQ worker per queue with the dead-letter sink and the error reporter, and drains them on shutdown."
+    },
+    "apps/worker/src/scan-loop.ts": {
+      "name": "Scan loop",
+      "description": "Runs the SLA scan on an interval, immediately on start, without overlapping ticks and without letting one failure stop the next."
+    },
+    "apps/worker/src/shutdown.ts": {
+      "name": "Drain",
+      "description": "Pauses intake, waits for in-flight jobs, then forces after a deadline and reports which of the three happened."
+    },
+    "apps/worker/src/tenant-purge.ts": {
+      "name": "Tenant purge",
+      "description": "Deletes expired tenants in the safe order — stored objects first, rows second — and postpones one whose storage could not be emptied."
+    }
+  }
+}

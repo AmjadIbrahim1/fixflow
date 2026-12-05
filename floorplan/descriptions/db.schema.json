@@ -1,0 +1,104 @@
+{
+  "files": {
+    "packages/db/sql/001_uuidv7.sql": {
+      "name": "001 uuidv7",
+      "description": ""
+    },
+    "packages/db/sql/search.sql": {
+      "name": "Search",
+      "description": ""
+    },
+    "packages/db/src/schema/assets.ts": {
+      "name": "Assets",
+      "description": "Exports assets, Asset, NewAsset."
+    },
+    "packages/db/src/schema/auth-tokens.ts": {
+      "name": "Auth tokens",
+      "description": "Exports authTokens, AuthToken, NewAuthToken."
+    },
+    "packages/db/src/schema/billing.ts": {
+      "name": "Billing",
+      "description": "Exports invoices, invoiceLines, payments, invoiceCounters, Invoice, NewInvoice, +5 more."
+    },
+    "packages/db/src/schema/categories.ts": {
+      "name": "Categories",
+      "description": "Exports maintenanceCategories, MaintenanceCategory, NewMaintenanceCategory."
+    },
+    "packages/db/src/schema/drizzle-schema.ts": {
+      "name": "Drizzle schema",
+      "description": ""
+    },
+    "packages/db/src/schema/index.ts": {
+      "name": "Schema",
+      "description": ""
+    },
+    "packages/db/src/schema/invitations.ts": {
+      "name": "Invitations",
+      "description": "Exports invitations, Invitation, NewInvitation."
+    },
+    "packages/db/src/schema/jobs.ts": {
+      "name": "Jobs",
+      "description": "Exports processedJobs, ProcessedJob, NewProcessedJob."
+    },
+    "packages/db/src/schema/memberships.ts": {
+      "name": "Memberships",
+      "description": "Exports organizationMembers, OrganizationMember, NewOrganizationMember."
+    },
+    "packages/db/src/schema/notifications.ts": {
+      "name": "Notifications",
+      "description": "Exports notifications, Notification, NewNotification, notificationPreferences, NotificationPreference, NewNotificationPreference."
+    },
+    "packages/db/src/schema/organization-directory.ts": {
+      "name": "Organization directory",
+      "description": "Exports organizationDirectory, OrganizationDirectoryEntry, NewOrganizationDirectoryEntry."
+    },
+    "packages/db/src/schema/organizations.ts": {
+      "name": "Organizations",
+      "description": "Exports organizations, Organization, NewOrganization."
+    },
+    "packages/db/src/schema/permissions.ts": {
+      "name": "Permissions",
+      "description": "Exports permissions, Permission, NewPermission."
+    },
+    "packages/db/src/schema/preventive.ts": {
+      "name": "Preventive",
+      "description": "Exports preventiveSchedules, preventiveRuns, PreventiveSchedule, NewPreventiveSchedule, PreventiveRun, NewPreventiveRun."
+    },
+    "packages/db/src/schema/properties.ts": {
+      "name": "Properties",
+      "description": "Exports properties, buildings, units, Property, NewProperty, Building, +3 more."
+    },
+    "packages/db/src/schema/requests.ts": {
+      "name": "Requests",
+      "description": "Exports requestCounters, maintenanceRequests, activityEvents, requestComments, requestAttachments, relatedRequests, +7 more."
+    },
+    "packages/db/src/schema/roles.ts": {
+      "name": "Roles",
+      "description": "Exports roles, rolePermissions, memberRoles, Role, NewRole, RolePermission, +3 more."
+    },
+    "packages/db/src/schema/sla.ts": {
+      "name": "Sla",
+      "description": "Exports slaPolicies, slaInstances, slaEscalations, SlaPolicy, NewSlaPolicy, SlaInstance, +2 more."
+    },
+    "packages/db/src/schema/slug-history.ts": {
+      "name": "Slug history",
+      "description": "Exports slugHistory, SlugHistoryEntry, NewSlugHistoryEntry."
+    },
+    "packages/db/src/schema/unit-members.ts": {
+      "name": "Unit members",
+      "description": "Exports unitMembers, UnitMember, NewUnitMember."
+    },
+    "packages/db/src/schema/users.ts": {
+      "name": "Users",
+      "description": "Exports users, User, NewUser."
+    },
+    "packages/db/src/schema/vendors.ts": {
+      "name": "Vendors",
+      "description": "Exports vendors, workOrderVendorAssignments, vendorQuotes, Vendor, NewVendor, WorkOrderVendorAssignment, +2 more."
+    },
+    "packages/db/src/schema/work-orders.ts": {
+      "name": "Work orders",
+      "description": "Exports workOrders, workOrderAssignments, workOrderTasks, workLogs, WorkOrder, NewWorkOrder, +3 more."
+    }
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "files": {
+    "apps/web/src/features/auth/accept-invitation-page.tsx": {
+      "name": "Accept invitation page",
+      "description": "Exports AcceptInvitationPage."
+    },
+    "apps/web/src/features/auth/auth-api.ts": {
+      "name": "Auth API",
+      "description": "Exports Me, OrganizationSummary, MyMembership, LoginInput, RegisterInput, CreateOrganizationInput, +1 more."
+    },
+    "apps/web/src/features/auth/auth-fields.tsx": {
+      "name": "Auth fields",
+      "description": "Exports AuthInputProps, AuthInput, PasswordInputProps, PasswordInput, SubmitButtonProps, SubmitButton."
+    },
+    "apps/web/src/features/auth/auth-layout.tsx": {
+      "name": "Auth layout",
+      "description": "Exports AuthLayout, AuthAlert, FormError, AuthNotice, BackToSite."
+    },
+    "apps/web/src/features/auth/forgot-password-page.tsx": {
+      "name": "Forgot password page",
+      "description": "Exports ForgotPasswordPage."
+    },
+    "apps/web/src/features/auth/invitation-api.ts": {
+      "name": "Invitation API",
+      "description": "Exports InvitationPreview, invitationApi."
+    },
+    "apps/web/src/features/auth/join-page.tsx": {
+      "name": "Join page",
+      "description": "Exports JoinPage."
+    },
+    "apps/web/src/features/auth/login-page.tsx": {
+      "name": "Login page",
+      "description": "Exports LoginPage."
+    },
+    "apps/web/src/features/auth/pending-page.tsx": {
+      "name": "Pending page",
+      "description": "Exports PendingPage."
+    },
+    "apps/web/src/features/auth/register-page.tsx": {
+      "name": "Register page",
+      "description": "Exports RegisterPage."
+    },
+    "apps/web/src/features/auth/require-auth.tsx": {
+      "name": "Require auth",
+      "description": "Exports RequireActiveMembership."
+    },
+    "apps/web/src/features/auth/reset-password-page.tsx": {
+      "name": "Reset password page",
+      "description": "Exports ResetPasswordPage."
+    },
+    "apps/web/src/features/auth/session-context.tsx": {
+      "name": "Session context",
+      "description": "Exports SessionState, SessionProvider, useSessionState."
+    },
+    "apps/web/src/features/auth/use-session.ts": {
+      "name": "Use session",
+      "description": "Exports authKeys, useMe, useMembership, useActiveOrganizationId, useLogin, useLogout, +1 more."
+    },
+    "apps/web/src/features/auth/verify-email-page.tsx": {
+      "name": "Verify email page",
+      "description": "Exports VerifyEmailPage."
+    },
+    "apps/web/src/features/landing/landing-page.tsx": {
+      "name": "Landing page",
+      "description": "Exports LandingPage."
+    }
+  }
+}

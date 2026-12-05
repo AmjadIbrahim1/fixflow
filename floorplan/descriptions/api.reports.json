@@ -1,0 +1,58 @@
+{
+  "files": {
+    "apps/api/src/modules/reports/dashboard.ts": {
+      "name": "Dashboard",
+      "description": "Exports DashboardServiceOptions, DashboardService."
+    },
+    "apps/api/src/modules/reports/export-csv.ts": {
+      "name": "Export CSV",
+      "description": "Exports CsvExportServiceOptions, InlineExport, ExportResult, CsvExportService."
+    },
+    "apps/api/src/modules/reports/export-pdf.ts": {
+      "name": "Export PDF",
+      "description": "Exports PdfExportServiceOptions, PdfReport, PdfExportService."
+    },
+    "apps/api/src/modules/reports/pdf-layout.ts": {
+      "name": "PDF layout",
+      "description": "Exports RequestReportRow, ReportDocumentInput, RenderedReport, escapeHtml, renderReportDocument."
+    },
+    "apps/api/src/modules/reports/routes.ts": {
+      "name": "Reports routes",
+      "description": "Exports ReportsRouterOptions, createReportsRouter, createExportDownloadRouter."
+    }
+  },
+  "routes": {
+    "GET /organizations/:organizationId/dashboard": {
+      "name": "Get organizations dashboard",
+      "description": ""
+    },
+    "GET /dashboard": {
+      "name": "Get dashboard",
+      "description": ""
+    },
+    "GET /organizations/:organizationId/exports/:file": {
+      "name": "Get organizations exports",
+      "description": ""
+    },
+    "GET /exports/:file": {
+      "name": "Get exports",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/exports/:resource/csv": {
+      "name": "Create exports csv",
+      "description": ""
+    },
+    "POST /exports/:resource/csv": {
+      "name": "Create exports csv",
+      "description": ""
+    },
+    "GET /organizations/:organizationId/exports/raw/:key": {
+      "name": "Get exports raw",
+      "description": ""
+    },
+    "GET /exports/raw/:key": {
+      "name": "Get exports raw",
+      "description": ""
+    }
+  }
+}

@@ -1,0 +1,164 @@
+{
+  "files": {
+    "apps/api/src/modules/memberships/routes.integration.test.ts": {
+      "name": "Routes tests",
+      "description": ""
+    },
+    "apps/api/src/modules/notifications/email/queued-email-queue.test.ts": {
+      "name": "Queued email queue tests",
+      "description": ""
+    },
+    "apps/api/src/modules/notifications/notifications.integration.test.ts": {
+      "name": "Notifications tests",
+      "description": ""
+    },
+    "apps/api/src/modules/notifications/producer.test.ts": {
+      "name": "Producer tests",
+      "description": ""
+    },
+    "apps/api/src/modules/organizations/org-settings.integration.test.ts": {
+      "name": "Org settings tests",
+      "description": ""
+    },
+    "apps/api/src/modules/preventive/preventive.integration.test.ts": {
+      "name": "Preventive tests",
+      "description": ""
+    },
+    "apps/api/src/modules/properties/properties.integration.test.ts": {
+      "name": "Properties tests",
+      "description": ""
+    },
+    "apps/api/src/modules/reports/dashboard.integration.test.ts": {
+      "name": "Dashboard tests",
+      "description": ""
+    },
+    "apps/api/src/modules/reports/export-csv.integration.test.ts": {
+      "name": "Export CSV tests",
+      "description": ""
+    },
+    "apps/api/src/modules/reports/export-pdf.integration.test.ts": {
+      "name": "Export PDF tests",
+      "description": ""
+    },
+    "apps/api/src/modules/reports/pdf-layout.test.ts": {
+      "name": "PDF layout tests",
+      "description": ""
+    },
+    "apps/api/src/modules/roles/roles.integration.test.ts": {
+      "name": "Roles tests",
+      "description": ""
+    },
+    "apps/api/src/modules/sla/escalation.integration.test.ts": {
+      "name": "Escalation tests",
+      "description": ""
+    },
+    "apps/api/src/modules/sla/sla.integration.test.ts": {
+      "name": "Sla tests",
+      "description": ""
+    },
+    "apps/api/src/modules/vendors/vendors.integration.test.ts": {
+      "name": "Vendors tests",
+      "description": ""
+    },
+    "apps/api/src/modules/work-orders/auto-assign.test.ts": {
+      "name": "Auto assign tests",
+      "description": ""
+    },
+    "apps/api/src/modules/work-orders/work-orders.integration.test.ts": {
+      "name": "Work orders tests",
+      "description": ""
+    },
+    "apps/api/src/openapi/document.test.ts": {
+      "name": "Document tests",
+      "description": ""
+    },
+    "apps/api/src/openapi/openapi.test.ts": {
+      "name": "Openapi tests",
+      "description": ""
+    },
+    "apps/api/src/realtime/realtime.integration.test.ts": {
+      "name": "Realtime tests",
+      "description": ""
+    },
+    "apps/api/src/realtime/tickets.test.ts": {
+      "name": "Tickets tests",
+      "description": ""
+    },
+    "apps/api/src/routes/docs.test.ts": {
+      "name": "Docs tests",
+      "description": ""
+    },
+    "apps/api/src/routes/health.test.ts": {
+      "name": "Health tests",
+      "description": ""
+    },
+    "apps/api/test/harness-isolation.test.ts": {
+      "name": "Harness isolation tests",
+      "description": ""
+    },
+    "apps/api/test/harness.test.ts": {
+      "name": "Harness tests",
+      "description": ""
+    },
+    "apps/api/test/helpers/app.ts": {
+      "name": "Helpers app",
+      "description": "Exports createTestApp, agent, request, createApp."
+    },
+    "apps/api/test/helpers/database.ts": {
+      "name": "Database",
+      "description": "Exports TestDatabase, startTestDatabase."
+    },
+    "apps/api/test/helpers/fake-redis.ts": {
+      "name": "Fake redis",
+      "description": "Exports FakeRedis."
+    },
+    "apps/api/test/helpers/full-app.ts": {
+      "name": "Full app",
+      "description": "Exports FullTestApp, createFullTestApp."
+    },
+    "apps/api/test/helpers/pdf-text.ts": {
+      "name": "PDF text",
+      "description": "Exports ExtractedPdf, extractPdfText, hasShapedArabic."
+    },
+    "apps/api/test/helpers/tenant-flow.ts": {
+      "name": "Tenant flow",
+      "description": "Exports TestAgent, TenantFlow, createTenantFlow."
+    },
+    "apps/api/test/integration/route-authorization.integration.test.ts": {
+      "name": "Route authorization tests",
+      "description": ""
+    },
+    "apps/api/test/security.test.ts": {
+      "name": "Security tests",
+      "description": ""
+    },
+    "apps/web/src/app/router.test.tsx": {
+      "name": "Router tests",
+      "description": ""
+    },
+    "apps/web/src/components/domain/status-badge.test.tsx": {
+      "name": "Status badge tests",
+      "description": ""
+    },
+    "apps/web/src/components/layout/app-context-menu.test.tsx": {
+      "name": "App context menu tests",
+      "description": ""
+    },
+    "apps/web/src/components/layout/app-shell.test.tsx": {
+      "name": "App shell tests",
+      "description": ""
+    },
+    "apps/web/src/components/layout/nav-items.test.ts": {
+      "name": "Nav items tests",
+      "description": ""
+    },
+    "apps/web/src/components/layout/public-header.test.tsx": {
+      "name": "Public header tests",
+      "description": ""
+    },
+    "apps/web/src/components/layout/state-surfaces.test.tsx": {
+      "name": "State surfaces tests",
+      "description": ""
+    }
+  }
+}

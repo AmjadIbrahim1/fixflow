@@ -1,0 +1,66 @@
+{
+  "files": {
+    "apps/api/src/modules/work-orders/auto-assign.ts": {
+      "name": "Auto assign",
+      "description": "Exports AutoAssignCandidate, pickAutoAssignee."
+    },
+    "apps/api/src/modules/work-orders/routes.ts": {
+      "name": "Work orders routes",
+      "description": "Exports WorkOrderRouterOptions, createWorkOrderRouter."
+    },
+    "apps/api/src/modules/work-orders/service.ts": {
+      "name": "Service",
+      "description": "Exports WorkOrderServiceOptions, WorkOrderService."
+    }
+  },
+  "routes": {
+    "GET /organizations/:organizationId/work-orders": {
+      "name": "Get organizations work orders",
+      "description": ""
+    },
+    "GET /organizations/:organizationId/me/work-orders": {
+      "name": "Get me work orders",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/maintenance-requests/:requestId/work-orders": {
+      "name": "Create maintenance requests work orders",
+      "description": ""
+    },
+    "GET /organizations/:organizationId/work-orders/:workOrderId": {
+      "name": "Get organizations work orders",
+      "description": ""
+    },
+    "PATCH /organizations/:organizationId/work-orders/:workOrderId": {
+      "name": "Update organizations work orders",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/work-orders/:workOrderId/assign": {
+      "name": "Create work orders assign",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/work-orders/:workOrderId/unassign": {
+      "name": "Create work orders unassign",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/work-orders/:workOrderId/auto-assign": {
+      "name": "Create work orders auto assign",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/work-orders/:workOrderId/status": {
+      "name": "Create work orders status",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/work-orders/:workOrderId/tasks": {
+      "name": "Create work orders tasks",
+      "description": ""
+    },
+    "PATCH /organizations/:organizationId/work-orders/:workOrderId/tasks/:taskId": {
+      "name": "Update work orders tasks",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/work-orders/:workOrderId/logs": {
+      "name": "Create work orders logs",
+      "description": ""
+    }
+  }
+}

@@ -1,0 +1,3 @@
+# Only the scan and worksheet cache is disposable; architecture.json,
+descriptions/, graph.json and index.html are the artifact a reader opens.
+.cache/

@@ -1,0 +1,100 @@
+{
+  "files": {
+    "packages/shared/src/csv.ts": {
+      "name": "CSV",
+      "description": ""
+    },
+    "packages/shared/src/email/idempotency.ts": {
+      "name": "Idempotency",
+      "description": ""
+    },
+    "packages/shared/src/email/index.ts": {
+      "name": "Email",
+      "description": ""
+    },
+    "packages/shared/src/email/mailer.ts": {
+      "name": "Mailer",
+      "description": ""
+    },
+    "packages/shared/src/email/templates.ts": {
+      "name": "Templates",
+      "description": "Exports EMAIL_TEMPLATES, EmailTemplate, RenderableEmail, RenderedEmail, renderEmail."
+    },
+    "packages/shared/src/errors.ts": {
+      "name": "Errors",
+      "description": ""
+    },
+    "packages/shared/src/export-layout.ts": {
+      "name": "Export layout",
+      "description": "Exports REQUEST_EXPORT_COLUMNS, WORK_ORDER_EXPORT_COLUMNS, RequestExportValues, WorkOrderExportValues, requestExportCells, workOrderExportCells, +2 more."
+    },
+    "packages/shared/src/ids.ts": {
+      "name": "IDS",
+      "description": "Exports uuidv7, isUuid."
+    },
+    "packages/shared/src/index.ts": {
+      "name": "Shared",
+      "description": ""
+    },
+    "packages/shared/src/invoice-status.ts": {
+      "name": "Invoice status",
+      "description": "Exports INVOICE_STATUSES, InvoiceStatus, PAYMENT_METHODS, PaymentMethod, INVOICE_TRANSITIONS, canTransitionInvoice, +11 more."
+    },
+    "packages/shared/src/locale.ts": {
+      "name": "Locale",
+      "description": ""
+    },
+    "packages/shared/src/notification-digest.ts": {
+      "name": "Notification digest",
+      "description": ""
+    },
+    "packages/shared/src/notifications.ts": {
+      "name": "Notifications",
+      "description": ""
+    },
+    "packages/shared/src/observability.ts": {
+      "name": "Observability",
+      "description": ""
+    },
+    "packages/shared/src/organization-settings.ts": {
+      "name": "Organization settings",
+      "description": "Exports OrganizationSettings, DEFAULT_MAX_OPEN_WORK_ORDERS, MAX_OPEN_WORK_ORDERS_LIMIT, DEFAULT_ORGANIZATION_SETTINGS, isValidWorkOrderCap, readOrganizationSettings, +2 more."
+    },
+    "packages/shared/src/permissions.ts": {
+      "name": "Permissions",
+      "description": ""
+    },
+    "packages/shared/src/preventive.ts": {
+      "name": "Preventive",
+      "description": ""
+    },
+    "packages/shared/src/quote-status.ts": {
+      "name": "Quote status",
+      "description": ""
+    },
+    "packages/shared/src/realtime.ts": {
+      "name": "Realtime",
+      "description": ""
+    },
+    "packages/shared/src/reminders.ts": {
+      "name": "Reminders",
+      "description": "Exports DAY_MS, RESPONSE_TIMEOUT_MS, STALE_IN_PROGRESS_MS, RESOLUTION_REMINDER_MS, AUTO_CLOSE_MS, PENDING_UPLOAD_TTL_MS, +11 more."
+    },
+    "packages/shared/src/request-status.ts": {
+      "name": "Request status",
+      "description": "Exports REQUEST_STATUSES, RequestStatus, REQUEST_PRIORITIES, RequestPriority, RequestActor, CANCEL_REASONS, +8 more."
+    },
+    "packages/shared/src/sla.ts": {
+      "name": "Sla",
+      "description": "Exports SlaPolicyTiming, SlaClock, priorityMultiplier, computeDeadlines, pausesClock, pauseClock, +10 more."
+    },
+    "packages/shared/src/storage.ts": {
+      "name": "Storage",
+      "description": "Exports resolveStorageRoot, SignedUrl, StorageDriver, LocalStorageDriver, R2StorageOptions, R2StorageDriver, +3 more."
+    },
+    "packages/shared/src/work-order-aggregation.ts": {
+      "name": "Work order aggregation",
+      "description": "Exports WORK_ORDER_STATUSES, WorkOrderStatus, WorkOrderStatusRow, aggregateRequestStatus."
+    }
+  }
+}

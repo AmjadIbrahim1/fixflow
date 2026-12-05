@@ -1,0 +1,114 @@
+{
+  "files": {
+    "apps/api/src/modules/billing/invoice-pdf.ts": {
+      "name": "Invoice PDF",
+      "description": "Exports InvoicePdfInput, InvoicePdfDocument, renderInvoiceDocument."
+    },
+    "apps/api/src/modules/billing/routes.ts": {
+      "name": "Billing routes",
+      "description": "Exports BillingRouterOptions, createBillingRouter."
+    },
+    "apps/api/src/modules/billing/service.ts": {
+      "name": "Service",
+      "description": "Exports BillingServiceOptions, BillingService."
+    },
+    "apps/api/src/modules/vendors/routes.ts": {
+      "name": "Vendors routes",
+      "description": "Exports VendorsRouterOptions, createVendorsRouter."
+    },
+    "apps/api/src/modules/vendors/service.ts": {
+      "name": "Service",
+      "description": "Exports VendorServiceOptions, VendorService."
+    }
+  },
+  "routes": {
+    "GET /organizations/:organizationId/invoices": {
+      "name": "Get organizations invoices",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/invoices": {
+      "name": "Create organizations invoices",
+      "description": ""
+    },
+    "GET /organizations/:organizationId/invoices/:invoiceId/pdf": {
+      "name": "Get invoices pdf",
+      "description": ""
+    },
+    "GET /organizations/:organizationId/invoices/:invoiceId": {
+      "name": "Get organizations invoices",
+      "description": ""
+    },
+    "PATCH /organizations/:organizationId/invoices/:invoiceId": {
+      "name": "Update organizations invoices",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/invoices/:invoiceId/issue": {
+      "name": "Create invoices issue",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/invoices/:invoiceId/payments": {
+      "name": "Create invoices payments",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/invoices/:invoiceId/void": {
+      "name": "Create invoices void",
+      "description": ""
+    },
+    "GET /organizations/:organizationId/vendors/me/work-orders": {
+      "name": "Get me work orders",
+      "description": ""
+    },
+    "GET /organizations/:organizationId/vendors/me/work-orders/:workOrderId": {
+      "name": "Get me work orders",
+      "description": ""
+    },
+    "GET /organizations/:organizationId/vendors/me/quotes": {
+      "name": "Get me quotes",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/vendors/me/quotes": {
+      "name": "Create me quotes",
+      "description": ""
+    },
+    "GET /organizations/:organizationId/vendors/quotes": {
+      "name": "Get vendors quotes",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/vendors/quotes/:quoteId/submit": {
+      "name": "Create quotes submit",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/vendors/quotes/:quoteId/decision": {
+      "name": "Create quotes decision",
+      "description": ""
+    },
+    "GET /organizations/:organizationId/vendors": {
+      "name": "Get organizations vendors",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/vendors": {
+      "name": "Create organizations vendors",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/vendors/:vendorId/quotes": {
+      "name": "Create vendors quotes",
+      "description": ""
+    },
+    "PATCH /organizations/:organizationId/vendors/:vendorId": {
+      "name": "Update organizations vendors",
+      "description": ""
+    },
+    "DELETE /organizations/:organizationId/vendors/:vendorId": {
+      "name": "Delete organizations vendors",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/work-orders/:workOrderId/vendor": {
+      "name": "Create work orders vendor",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/work-orders/:workOrderId/vendor/unassign": {
+      "name": "Create vendor unassign",
+      "description": ""
+    }
+  }
+}

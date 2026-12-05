@@ -1,0 +1,88 @@
+{
+  "files": {
+    "packages/contracts/src/assets.ts": {
+      "name": "Assets",
+      "description": "Exports assetStatusSchema, assetSummarySchema, assetListQuerySchema, assetListResponseSchema, createAssetRequestSchema, updateAssetRequestSchema, +10 more."
+    },
+    "packages/contracts/src/attachments.ts": {
+      "name": "Attachments",
+      "description": "Exports ALLOWED_UPLOAD_TYPES, presignUploadRequestSchema, presignUploadResponseSchema, attachUploadRequestSchema, attachmentSummarySchema, attachmentUrlResponseSchema, +5 more."
+    },
+    "packages/contracts/src/auth.ts": {
+      "name": "Auth",
+      "description": "Exports emailSchema, passwordSchema, personNameSchema, localeSchema, registerRequestSchema, registerResponseSchema, +28 more."
+    },
+    "packages/contracts/src/billing.ts": {
+      "name": "Billing",
+      "description": "Exports invoiceStatusSchema, paymentMethodSchema, invoiceLineSchema, paymentSchema, invoiceSchema, invoiceDetailSchema, +23 more."
+    },
+    "packages/contracts/src/categories.ts": {
+      "name": "Categories",
+      "description": "Exports categoryPrioritySchema, CategoryNode, categoryLeafSchema, categoryBranchSchema, categoryRootSchema, categoryListResponseSchema, +8 more."
+    },
+    "packages/contracts/src/index.ts": {
+      "name": "Contracts",
+      "description": ""
+    },
+    "packages/contracts/src/invitations.ts": {
+      "name": "Invitations",
+      "description": "Exports invitationSummarySchema, invitationListResponseSchema, invitationResponseSchema, createInvitationRequestSchema, invitationPreviewRequestSchema, invitationPreviewResponseSchema, +18 more."
+    },
+    "packages/contracts/src/jobs.ts": {
+      "name": "Jobs",
+      "description": "Exports QUEUE_NAMES, QueueName, DEAD_LETTER_QUEUE, QueueJobOptions, jobOptions, emailTemplate, +5 more."
+    },
+    "packages/contracts/src/memberships.ts": {
+      "name": "Memberships",
+      "description": "Exports membershipStatusSchema, roleSummarySchema, myMembershipSchema, memberSummarySchema, memberListResponseSchema, myMembershipResponseSchema, +16 more."
+    },
+    "packages/contracts/src/notifications.ts": {
+      "name": "Notifications",
+      "description": "Exports notificationTypeSchema, notificationChannelSchema, notificationSummarySchema, NotificationSummary, notificationListQuerySchema, NotificationListQuery, +14 more."
+    },
+    "packages/contracts/src/organization-settings.ts": {
+      "name": "Organization settings",
+      "description": "Exports slugSchema, timeZoneSchema, organizationSettingsSchema, organizationSettingsResponseSchema, updateOrganizationSettingsRequestSchema, deleteOrganizationResponseSchema, +6 more."
+    },
+    "packages/contracts/src/organizations.ts": {
+      "name": "Organizations",
+      "description": "Exports organizationSummarySchema, organizationSearchQuerySchema, organizationSearchResponseSchema, createOrganizationRequestSchema, createOrganizationResponseSchema, OrganizationSummary, +4 more."
+    },
+    "packages/contracts/src/preventive.ts": {
+      "name": "Preventive",
+      "description": "Exports preventiveModeSchema, preventiveScheduleSchema, preventiveScheduleListResponseSchema, preventiveScheduleResponseSchema, preventiveRunSchema, preventiveScheduleDetailResponseSchema, +9 more."
+    },
+    "packages/contracts/src/properties.ts": {
+      "name": "Properties",
+      "description": "Exports propertySummarySchema, propertyListResponseSchema, propertyListQuerySchema, createPropertyRequestSchema, updatePropertyRequestSchema, buildingSummarySchema, +33 more."
+    },
+    "packages/contracts/src/realtime.ts": {
+      "name": "Realtime",
+      "description": "Exports realtimeTicketResponseSchema, RealtimeTicketResponse."
+    },
+    "packages/contracts/src/reports.ts": {
+      "name": "Reports",
+      "description": "Exports dashboardOpenStatuses, DashboardOpenStatus, dashboardOpenByStatusSchema, dashboardWorkloadRowSchema, dashboardTrendPointSchema, dashboardMetricsSchema, +1 more."
+    },
+    "packages/contracts/src/requests.ts": {
+      "name": "Requests",
+      "description": "Exports requestStatusSchema, requestPrioritySchema, requestSourceSchema, requestSlaBadgeSchema, requestSummarySchema, requestDetailResponseSchema, +35 more."
+    },
+    "packages/contracts/src/roles.ts": {
+      "name": "Roles",
+      "description": "Exports permissionEffectSchema, permissionKeySchema, permissionGrantSchema, roleSchema, roleListResponseSchema, roleDetailResponseSchema, +12 more."
+    },
+    "packages/contracts/src/sla.ts": {
+      "name": "Sla",
+      "description": "Exports slaStateSchema, slaBadgeSchema, slaPolicySchema, slaPolicyListResponseSchema, slaPolicyDetailResponseSchema, createSlaPolicyRequestSchema, +12 more."
+    },
+    "packages/contracts/src/vendors.ts": {
+      "name": "Vendors",
+      "description": "Exports moneyAmountSchema, positiveMoneyAmountSchema, quoteStatusSchema, vendorSchema, vendorListResponseSchema, vendorResponseSchema, +35 more."
+    },
+    "packages/contracts/src/work-orders.ts": {
+      "name": "Work orders",
+      "description": "Exports workOrderStatusSchema, workOrderAssignmentRoleSchema, workOrderStatusActionSchema, workOrderAssignmentSchema, workOrderTaskSchema, workLogSchema, +34 more."
+    }
+  }
+}

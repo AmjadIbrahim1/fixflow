@@ -1,0 +1,16 @@
+{
+  "files": {
+    "apps/worker/src/index.ts": {
+      "name": "Worker",
+      "description": "Exports createWorkerRuntime."
+    },
+    "apps/worker/src/main.ts": {
+      "name": "Worker main",
+      "description": ""
+    },
+    "apps/worker/src/processor.ts": {
+      "name": "Processor",
+      "description": "Exports JobEnvelope, JobOutcome, readTenantId, ProcessorDeps, ProcessorHandleInput, WorkerProcessor, +2 more."
+    }
+  }
+}

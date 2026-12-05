@@ -1,0 +1,164 @@
+{
+  "files": {
+    "apps/worker/src/mail/index.test.ts": {
+      "name": "Mail tests",
+      "description": ""
+    },
+    "apps/worker/src/mail/resend.test.ts": {
+      "name": "Resend tests",
+      "description": ""
+    },
+    "apps/worker/src/mail/suppressed.test.ts": {
+      "name": "Suppressed tests",
+      "description": ""
+    },
+    "apps/worker/src/preventive-sweep.test.ts": {
+      "name": "Preventive sweep tests",
+      "description": ""
+    },
+    "apps/worker/src/processor.test.ts": {
+      "name": "Processor tests",
+      "description": ""
+    },
+    "apps/worker/src/processors/cleanup.test.ts": {
+      "name": "Cleanup tests",
+      "description": ""
+    },
+    "apps/worker/src/processors/email.test.ts": {
+      "name": "Email tests",
+      "description": ""
+    },
+    "apps/worker/src/processors/exports.test.ts": {
+      "name": "Exports tests",
+      "description": ""
+    },
+    "apps/worker/src/processors/notifications.test.ts": {
+      "name": "Notifications tests",
+      "description": ""
+    },
+    "apps/worker/src/processors/reminders.test.ts": {
+      "name": "Reminders tests",
+      "description": ""
+    },
+    "apps/worker/src/realtime.test.ts": {
+      "name": "Realtime tests",
+      "description": ""
+    },
+    "apps/worker/src/reminder-sweep.test.ts": {
+      "name": "Reminder sweep tests",
+      "description": ""
+    },
+    "apps/worker/src/reporter.test.ts": {
+      "name": "Reporter tests",
+      "description": ""
+    },
+    "apps/worker/src/scan-loop.test.ts": {
+      "name": "Scan loop tests",
+      "description": ""
+    },
+    "apps/worker/src/shutdown.test.ts": {
+      "name": "Shutdown tests",
+      "description": ""
+    },
+    "apps/worker/src/tenant-purge.test.ts": {
+      "name": "Tenant purge tests",
+      "description": ""
+    },
+    "e2e/auth.spec.ts": {
+      "name": "Auth tests",
+      "description": ""
+    },
+    "e2e/global-setup.ts": {
+      "name": "Global setup",
+      "description": "Exports globalSetup."
+    },
+    "e2e/request-lifecycle.spec.ts": {
+      "name": "Request lifecycle tests",
+      "description": ""
+    },
+    "e2e/support/demo.ts": {
+      "name": "Demo",
+      "description": "Exports DEMO_PASSWORD, ACCOUNTS, uiLogin, activeTenant, findTechnicianMember, uniqueTitle."
+    },
+    "e2e/support/sessions.ts": {
+      "name": "Sessions",
+      "description": "Exports Role, STORAGE, ensureSessions."
+    },
+    "e2e/tenant-isolation.spec.ts": {
+      "name": "Tenant isolation tests",
+      "description": ""
+    },
+    "packages/contracts/src/jobs.test.ts": {
+      "name": "Jobs tests",
+      "description": ""
+    },
+    "packages/db/src/client.test.ts": {
+      "name": "Client tests",
+      "description": ""
+    },
+    "packages/db/src/database-roles.integration.test.ts": {
+      "name": "Database roles tests",
+      "description": ""
+    },
+    "packages/db/src/database-roles.test.ts": {
+      "name": "Database roles tests",
+      "description": ""
+    },
+    "packages/db/src/export-rows.test.ts": {
+      "name": "Export rows tests",
+      "description": ""
+    },
+    "packages/db/src/jobs.integration.test.ts": {
+      "name": "Jobs tests",
+      "description": ""
+    },
+    "packages/db/src/notifications.integration.test.ts": {
+      "name": "Notifications tests",
+      "description": ""
+    },
+    "packages/db/src/preventive.integration.test.ts": {
+      "name": "Preventive tests",
+      "description": ""
+    },
+    "packages/db/src/reminders.integration.test.ts": {
+      "name": "Reminders tests",
+      "description": ""
+    },
+    "packages/db/src/schema/categories.integration.test.ts": {
+      "name": "Categories tests",
+      "description": ""
+    },
+    "packages/db/src/schema/invoices.integration.test.ts": {
+      "name": "Invoices tests",
+      "description": ""
+    },
+    "packages/db/src/schema/notifications.integration.test.ts": {
+      "name": "Notifications tests",
+      "description": ""
+    },
+    "packages/db/src/schema/properties.integration.test.ts": {
+      "name": "Properties tests",
+      "description": ""
+    },
+    "packages/db/src/schema/requests.integration.test.ts": {
+      "name": "Requests tests",
+      "description": ""
+    },
+    "packages/db/src/schema/roles.integration.test.ts": {
+      "name": "Roles tests",
+      "description": ""
+    },
+    "packages/db/src/schema/schema.integration.test.ts": {
+      "name": "Schema tests",
+      "description": ""
+    },
+    "packages/db/src/schema/sla.integration.test.ts": {
+      "name": "Sla tests",
+      "description": ""
+    },
+    "packages/db/src/schema/vendors.integration.test.ts": {
+      "name": "Vendors tests",
+      "description": ""
+    }
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "files": {
+    "apps/worker/src/dead-letter.ts": {
+      "name": "Dead letter",
+      "description": "Exports DeadLetterEntry, DeadLetterSink, MemoryDeadLetterSink, DeadLetterQueuePort, BullMqDeadLetterSink, deadLetterEntry."
+    },
+    "apps/worker/src/logger.ts": {
+      "name": "Logger",
+      "description": "Exports LogFn, Logger, CreateLoggerOptions, createLogger."
+    },
+    "apps/worker/src/mail/index.ts": {
+      "name": "Mail",
+      "description": "Exports MailConfig, createMailDriver."
+    },
+    "apps/worker/src/mail/redirect.ts": {
+      "name": "Redirect",
+      "description": "Exports DevRedirectOptions, redirectMailToDevInbox."
+    },
+    "apps/worker/src/mail/resend.ts": {
+      "name": "Resend",
+      "description": "Exports ResendEmailsClient, ResendMailDriverOptions, createResendMailDriver."
+    },
+    "apps/worker/src/mail/smtp.ts": {
+      "name": "Smtp",
+      "description": "Exports SmtpMailDriverOptions, createSmtpMailDriver."
+    },
+    "apps/worker/src/mail/suppressed.ts": {
+      "name": "Suppressed",
+      "description": "Exports createSuppressedMailDriver."
+    },
+    "apps/worker/src/queues.ts": {
+      "name": "Queues",
+      "description": ""
+    },
+    "apps/worker/src/realtime.ts": {
+      "name": "Realtime",
+      "description": "Exports RealtimePublisher, CreateRealtimePublisherOptions, createRealtimePublisher."
+    },
+    "apps/worker/src/reporter.ts": {
+      "name": "Reporter",
+      "description": "Exports TelemetryTransport, ErrorReporter, SentryReporterOptions, createErrorReporter."
+    }
+  }
+}

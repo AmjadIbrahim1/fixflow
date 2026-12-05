@@ -1,0 +1,745 @@
+{
+  "$schema": "floorplan/architecture@1",
+  "audience": "developers",
+  "include": [
+    "code",
+    "config"
+  ],
+  "project": {
+    "name": "FixFlow",
+    "summary": "Multi-tenant maintenance management: a React SPA, an Express API, a BullMQ worker, and four shared packages over PostgreSQL with row-level security and Redis.",
+    "entrypoints": [
+      "apps/api/src/server.ts",
+      "apps/worker/src/main.ts",
+      "apps/web/src/main.tsx",
+      "packages/db/src/migrate.ts"
+    ]
+  },
+  "ignore": [
+    "floorplan/**",
+    ".tmp/**",
+    "packages/contracts/src/generated/**",
+    "apps/api/openapi.json",
+    "**/*.d.ts"
+  ],
+  "nodes": [
+    {
+      "id": "api",
+      "label": "API server",
+      "kind": "service",
+      "summary": "Express 5 REST API under /api/v1: sessions, every module's routes and services, OpenAPI, and the socket server.",
+      "paths": [
+        "apps/api/src"
+      ],
+      "exclude": [
+        "**/*.test.ts",
+        "**/*.integration.test.ts"
+      ]
+    },
+    {
+      "id": "api.platform",
+      "parent": "api",
+      "label": "Platform plumbing",
+      "kind": "library",
+      "summary": "App wiring, config validation, middleware, the composition root, the queue producer, storage, PDF, error reporting and the realtime channel.",
+      "paths": [
+        "apps/api/src/app.ts",
+        "apps/api/src/server.ts",
+        "apps/api/src/config",
+        "apps/api/src/routes"
+      ]
+    },
+    {
+      "id": "api.openapi",
+      "parent": "api",
+      "label": "OpenAPI document",
+      "kind": "library",
+      "summary": "One registry per module path, generated from the same Zod contracts the routes validate with.",
+      "paths": [
+        "apps/api/src/openapi"
+      ]
+    },
+    {
+      "id": "api.lib",
+      "parent": "api",
+      "label": "Library",
+      "kind": "library",
+      "summary": "The pieces every module uses: the logger with credential redaction, the Redis client, the queue producer, the tenant cache, storage, PDF, rate limiting, the error reporter and the queue-backlog probe.",
+      "paths": [
+        "apps/api/src/lib"
+      ]
+    },
+    {
+      "id": "api.middleware",
+      "parent": "api",
+      "label": "Middleware",
+      "kind": "library",
+      "summary": "The request context and its id, CORS/helmet, the Origin guard, tenant-in-body refusal, the session and permission guards, and the single error handler.",
+      "paths": [
+        "apps/api/src/middleware"
+      ]
+    },
+    {
+      "id": "api.realtime",
+      "parent": "api",
+      "label": "Realtime",
+      "kind": "feature",
+      "summary": "The Socket.IO server, its one-time ticket store, and the cross-process emitter the worker publishes through.",
+      "paths": [
+        "apps/api/src/realtime"
+      ]
+    },
+    {
+      "id": "api.auth",
+      "parent": "api",
+      "label": "Auth & sessions",
+      "kind": "feature",
+      "summary": "Register, verify, sign in, reset, email change, Redis sessions, and the tenant switch.",
+      "paths": [
+        "apps/api/src/modules/auth"
+      ]
+    },
+    {
+      "id": "api.maintenance",
+      "parent": "api",
+      "label": "Requests",
+      "kind": "feature",
+      "summary": "The maintenance request lifecycle: create with photos, comment, edit, cancel, reopen, status transitions and the timeline.",
+      "paths": [
+        "apps/api/src/modules/maintenance"
+      ]
+    },
+    {
+      "id": "api.workorders",
+      "parent": "api",
+      "label": "Work orders",
+      "kind": "feature",
+      "summary": "Splitting a request into jobs, assignment with capacity checks, checklists, work logs, and the derived request status.",
+      "paths": [
+        "apps/api/src/modules/work-orders"
+      ]
+    },
+    {
+      "id": "api.sla",
+      "parent": "api",
+      "label": "Service levels",
+      "kind": "feature",
+      "summary": "Versioned SLA policies, the clock (start/pause/resume/complete), badges, the overdue queue and the escalation ladder.",
+      "paths": [
+        "apps/api/src/modules/sla"
+      ]
+    },
+    {
+      "id": "api.org",
+      "parent": "api",
+      "label": "Organization & access",
+      "kind": "feature",
+      "summary": "Tenant creation and search, the roster, invitations, roles, and organization settings with rename and deletion.",
+      "paths": [
+        "apps/api/src/modules/organizations",
+        "apps/api/src/modules/memberships",
+        "apps/api/src/modules/invitations",
+        "apps/api/src/modules/roles"
+      ]
+    },
+    {
+      "id": "api.assets",
+      "parent": "api",
+      "label": "Properties & assets",
+      "kind": "feature",
+      "summary": "Properties, buildings, units, unit members, assets and the category tree.",
+      "paths": [
+        "apps/api/src/modules/properties",
+        "apps/api/src/modules/assets",
+        "apps/api/src/modules/categories",
+        "apps/api/src/modules/attachments"
+      ]
+    },
+    {
+      "id": "api.reports",
+      "parent": "api",
+      "label": "Dashboard & exports",
+      "kind": "feature",
+      "summary": "Dashboard metrics with a tenant cache, Arabic-aware search, CSV export (streamed or queued) and the Arabic-shaped PDF.",
+      "paths": [
+        "apps/api/src/modules/reports"
+      ]
+    },
+    {
+      "id": "api.billing",
+      "parent": "api",
+      "label": "Vendors & billing",
+      "kind": "feature",
+      "summary": "Vendors, quotes and engagements; invoices, payments, the money state machine and the immutable issued PDF.",
+      "paths": [
+        "apps/api/src/modules/billing",
+        "apps/api/src/modules/vendors"
+      ]
+    },
+    {
+      "id": "api.notifications",
+      "parent": "api",
+      "label": "Notifications",
+      "kind": "feature",
+      "summary": "The in-app inbox, the preference matrix, the email scheduler seam and the public demo sandbox.",
+      "paths": [
+        "apps/api/src/modules/notifications",
+        "apps/api/src/modules/demo"
+      ]
+    },
+    {
+      "id": "api.preventive",
+      "parent": "api",
+      "label": "Preventive plans",
+      "kind": "feature",
+      "summary": "Recurring maintenance schedules; the worker turns a due plan into a request.",
+      "paths": [
+        "apps/api/src/modules/preventive"
+      ]
+    },
+    {
+      "id": "worker",
+      "label": "Background worker",
+      "kind": "worker",
+      "summary": "BullMQ consumers and the periodic loops: email, notifications, reminders, retention, exports, the SLA scan and the demo purge.",
+      "paths": [
+        "apps/worker/src"
+      ],
+      "exclude": [
+        "**/*.test.ts"
+      ]
+    },
+    {
+      "id": "worker.processors",
+      "parent": "worker",
+      "label": "Job processors",
+      "kind": "feature",
+      "summary": "One handler per queue, each idempotent through the processed-jobs claim.",
+      "paths": [
+        "apps/worker/src/processors"
+      ]
+    },
+    {
+      "id": "worker.sweeps",
+      "parent": "worker",
+      "label": "Sweeps & loops",
+      "kind": "feature",
+      "summary": "The sixty-second SLA scan, the five-minute reminder/retention/preventive/sandbox sweep, and the scan and periodic loop helpers.",
+      "paths": [
+        "apps/worker/src/scan-loop.ts",
+        "apps/worker/src/periodic-loop.ts",
+        "apps/worker/src/reminder-sweep.ts",
+        "apps/worker/src/preventive-sweep.ts",
+        "apps/worker/src/tenant-purge.ts",
+        "apps/worker/src/runtime.ts",
+        "apps/worker/src/shutdown.ts"
+      ]
+    },
+    {
+      "id": "worker.integrations",
+      "parent": "worker",
+      "label": "Mail, queues, realtime",
+      "kind": "library",
+      "summary": "The mail drivers (SMTP, Resend, the demo no-op), the dead-letter sink, the queue contracts and the Redis realtime publisher.",
+      "paths": [
+        "apps/worker/src/mail",
+        "apps/worker/src/dead-letter.ts",
+        "apps/worker/src/queues.ts",
+        "apps/worker/src/realtime.ts",
+        "apps/worker/src/reporter.ts",
+        "apps/worker/src/logger.ts"
+      ]
+    },
+    {
+      "id": "web",
+      "label": "Web app",
+      "kind": "ui",
+      "summary": "React + Vite SPA: Arabic-first, RTL/LTR, light/dark, TanStack Query over a typed fetch client.",
+      "paths": [
+        "apps/web/src",
+        "apps/web/index.html"
+      ],
+      "exclude": [
+        "**/*.test.{ts,tsx}"
+      ]
+    },
+    {
+      "id": "web.features",
+      "parent": "web",
+      "label": "Screens",
+      "kind": "feature",
+      "summary": "One folder per screen family: auth, requests, work orders, assets, settings, billing, vendors, preventive, dashboard.",
+      "paths": [
+        "apps/web/src/features"
+      ]
+    },
+    {
+      "id": "web.shell",
+      "parent": "web",
+      "label": "App shell",
+      "kind": "feature",
+      "summary": "Router, providers, layout, sidebar, topbar, theme and language controls, error and loading surfaces.",
+      "paths": [
+        "apps/web/src/app",
+        "apps/web/src/components",
+        "apps/web/src/stores",
+        "apps/web/src/styles",
+        "apps/web/src/hooks",
+        "apps/web/src/main.tsx"
+      ]
+    },
+    {
+      "id": "web.lib",
+      "parent": "web",
+      "label": "Client library",
+      "kind": "library",
+      "summary": "The fetch wrapper with the error envelope, the query client, formatting, direction, theme, sockets and telemetry.",
+      "paths": [
+        "apps/web/src/lib",
+        "apps/web/src/i18n"
+      ]
+    },
+    {
+      "id": "db",
+      "label": "Database package",
+      "kind": "data",
+      "summary": "Drizzle schema, migrations, the tenant transaction wrapper, seeds, and every query the API and worker run.",
+      "paths": [
+        "packages/db/src",
+        "packages/db/sql"
+      ],
+      "exclude": [
+        "**/*.test.ts"
+      ]
+    },
+    {
+      "id": "db.schema",
+      "parent": "db",
+      "label": "Schema & RLS",
+      "kind": "data",
+      "summary": "43 tables: identity, tenancy, requests, work orders, SLA, notifications, billing, vendors, preventive.",
+      "paths": [
+        "packages/db/src/schema",
+        "packages/db/sql"
+      ]
+    },
+    {
+      "id": "db.migrations",
+      "parent": "db",
+      "label": "Migrations",
+      "kind": "data",
+      "summary": "The runner, the role provisioning, and 37 ordered migrations.",
+      "paths": [
+        "packages/db/src/migrate.ts",
+        "packages/db/src/database-roles.ts",
+        "packages/db/drizzle"
+      ]
+    },
+    {
+      "id": "db.seed",
+      "parent": "db",
+      "label": "Seeds",
+      "kind": "script",
+      "summary": "The demo tenant, the second organization, and the per-visitor sandbox with its expiry.",
+      "paths": [
+        "packages/db/src/seed"
+      ]
+    },
+    {
+      "id": "shared",
+      "label": "Shared domain",
+      "kind": "library",
+      "summary": "Pure logic used by every process: error codes, UUIDv7, permissions, status machines, SLA math, money, CSV, email rendering, telemetry scrub.",
+      "paths": [
+        "packages/shared/src"
+      ],
+      "exclude": [
+        "**/*.test.ts"
+      ]
+    },
+    {
+      "id": "contracts",
+      "label": "Contracts",
+      "kind": "library",
+      "summary": "Zod schemas for every request and response, the job payload contracts, and the retry policy table.",
+      "paths": [
+        "packages/contracts/src"
+      ],
+      "exclude": [
+        "**/*.test.ts",
+        "packages/contracts/src/generated/**"
+      ]
+    },
+    {
+      "id": "config",
+      "label": "Config presets",
+      "kind": "config",
+      "summary": "Shared TypeScript and ESLint presets, and the Vitest NodeNext resolver.",
+      "paths": [
+        "packages/config",
+        "**/tsconfig*.json",
+        "**/package.json",
+        "**/eslint.config.mjs",
+        "**/vitest.config.ts",
+        "**/vite.config.ts",
+        ".prettierrc.json",
+        ".npmrc",
+        "pnpm-workspace.yaml",
+        ".env.example",
+        "packages/db/drizzle.config.ts"
+      ]
+    },
+    {
+      "id": "tests",
+      "label": "Tests",
+      "kind": "test",
+      "summary": "1409 tests: unit and integration suites (Testcontainers), plus nine Playwright journeys against the seeded stack.",
+      "paths": [
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "**/*.integration.test.ts",
+        "apps/api/test",
+        "apps/web/test",
+        "packages/db/test",
+        "e2e"
+      ]
+    },
+    {
+      "id": "tools",
+      "label": "Scripts",
+      "kind": "script",
+      "summary": "One-off scripts: writing the OpenAPI document, the integration report, the Resend smoke test, the screenshot capture.",
+      "paths": [
+        "apps/api/scripts",
+        "apps/worker/scripts"
+      ]
+    },
+    {
+      "id": "infra",
+      "label": "Infrastructure",
+      "kind": "infra",
+      "summary": "Dockerfiles and the nginx entrypoint, the development and production compose profiles, CI and release workflows, Render and Vercel manifests.",
+      "paths": [
+        "infrastructure",
+        ".github",
+        "render.yaml",
+        "vercel.json",
+        "commitlint.config.mjs",
+        "lint-staged.config.mjs",
+        "playwright.config.ts",
+        ".github",
+        "render.yaml",
+        "vercel.json",
+        "playwright.config.ts",
+        "commitlint.config.mjs",
+        "lint-staged.config.mjs"
+      ]
+    },
+    {
+      "id": "postgres",
+      "label": "PostgreSQL",
+      "kind": "external",
+      "summary": "The database: domain state, row-level security, and the money columns.",
+      "packages": [
+        "npm:pg",
+        "npm:drizzle-orm",
+        "npm:testcontainers",
+        "npm:@testcontainers/postgresql"
+      ]
+    },
+    {
+      "id": "redis",
+      "label": "Redis",
+      "kind": "external",
+      "summary": "Sessions, rate limits, the BullMQ queues, realtime tickets, the tenant cache and the socket adapter channel.",
+      "packages": [
+        "npm:ioredis",
+        "npm:bullmq",
+        "npm:@socket.io/redis-adapter",
+        "npm:@socket.io/redis-emitter"
+      ]
+    },
+    {
+      "id": "resend",
+      "label": "Resend / SMTP",
+      "kind": "external",
+      "summary": "Outbound email in production (Resend) or locally (Mailpit over SMTP).",
+      "packages": [
+        "npm:resend",
+        "npm:nodemailer"
+      ]
+    },
+    {
+      "id": "storage",
+      "label": "Object storage",
+      "kind": "external",
+      "summary": "Cloudflare R2 in production, the local filesystem in development, behind one storage interface.",
+      "packages": [
+        "npm:@aws-sdk/client-s3",
+        "npm:@aws-sdk/s3-request-presigner"
+      ]
+    },
+    {
+      "id": "sentry",
+      "label": "Sentry",
+      "kind": "external",
+      "summary": "Error reporting for the API, the worker and the browser, behind one PII scrubber.",
+      "packages": [
+        "npm:@sentry/node",
+        "npm:@sentry/react"
+      ]
+    },
+    {
+      "id": "chromium",
+      "label": "Headless Chromium",
+      "kind": "external",
+      "summary": "Renders the Arabic report and invoice PDFs inside the API image.",
+      "packages": [
+        "npm:puppeteer-core"
+      ]
+    },
+    {
+      "id": "web.auth",
+      "parent": "web",
+      "label": "Auth screens",
+      "kind": "feature",
+      "summary": "Sign in, register, verify, reset, invitations, and the session context that keeps the header honest.",
+      "paths": [
+        "apps/web/src/features/auth",
+        "apps/web/src/features/landing"
+      ]
+    },
+    {
+      "id": "web.ops",
+      "parent": "web",
+      "label": "Operations screens",
+      "kind": "feature",
+      "summary": "The dashboard, the request queue and its detail, the board, the technician work list, properties, assets, notifications and the SLA queue.",
+      "paths": [
+        "apps/web/src/features/dashboard",
+        "apps/web/src/features/requests",
+        "apps/web/src/features/work-orders",
+        "apps/web/src/features/properties",
+        "apps/web/src/features/assets",
+        "apps/web/src/features/notifications",
+        "apps/web/src/features/sla"
+      ]
+    },
+    {
+      "id": "web.admin",
+      "parent": "web",
+      "label": "Admin screens",
+      "kind": "feature",
+      "summary": "Organization settings, the roster and invitations, the role matrix, vendors, preventive plans and billing.",
+      "paths": [
+        "apps/web/src/features/settings",
+        "apps/web/src/features/vendors",
+        "apps/web/src/features/preventive",
+        "apps/web/src/features/billing"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "api",
+      "to": "postgres",
+      "kind": "data",
+      "label": "every query inside withTenant",
+      "description": "The API connects as fixflow_app (NOBYPASSRLS); each service opens a transaction, sets app.current_tenant, and reads or writes."
+    },
+    {
+      "from": "worker",
+      "to": "postgres",
+      "kind": "data",
+      "label": "tenant-scoped jobs",
+      "description": "Every job runs inside withTenant; cross-tenant scans use the SELECT-only fixflow_discovery connection."
+    },
+    {
+      "from": "api",
+      "to": "redis",
+      "kind": "data",
+      "label": "sessions, limits, queues"
+    },
+    {
+      "from": "api",
+      "to": "worker",
+      "kind": "queue",
+      "label": "email · notifications · exports · reminders · cleanup",
+      "description": "The API only enqueues; the worker renders and delivers. Job ids are stable, so a retry is a no-op."
+    },
+    {
+      "from": "worker",
+      "to": "resend",
+      "kind": "call",
+      "label": "delivery",
+      "description": "SMTP (Mailpit) in development, Resend in production, and a no-op driver in demo mode."
+    },
+    {
+      "from": "api",
+      "to": "storage",
+      "kind": "call",
+      "label": "uploads and signed links"
+    },
+    {
+      "from": "api",
+      "to": "chromium",
+      "kind": "call",
+      "label": "report and invoice PDFs"
+    },
+    {
+      "from": "worker",
+      "to": "sentry",
+      "kind": "call",
+      "label": "job failures"
+    },
+    {
+      "from": "api",
+      "to": "sentry",
+      "kind": "call",
+      "label": "5xx and crashes"
+    },
+    {
+      "from": "web",
+      "to": "sentry",
+      "kind": "call",
+      "label": "render crashes and 5xx"
+    },
+    {
+      "from": "web",
+      "to": "api",
+      "kind": "http",
+      "label": "same-origin /api",
+      "description": "The SPA talks to the API through its own origin (Vite proxy in development, host rewrite in production), which keeps the session cookie first-party."
+    }
+  ],
+  "annotations": [
+    {
+      "path": "packages/db/src/tenant.ts",
+      "note": "The whole isolation model in one function: set app.current_tenant transaction-locally and meet RLS on the other side.",
+      "tags": [
+        "hotspot"
+      ]
+    },
+    {
+      "path": "apps/api/src/modules/maintenance/service.ts",
+      "note": "The request lifecycle, the SLA clock, the timeline and the notification producers all meet here.",
+      "tags": [
+        "hotspot"
+      ]
+    },
+    {
+      "path": "packages/shared/src/request-status.ts",
+      "note": "The transition table: an illegal move is a 409, and the edges that need a reason say so.",
+      "tags": [
+        "hotspot"
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "id": "raise-request",
+      "title": "A resident raises a request",
+      "description": "From a form in the browser to a row under row-level security, a notification row and a queued email.",
+      "steps": [
+        {
+          "node": "web.features",
+          "note": "The request dialog validates and posts to /api/v1/organizations/:id/maintenance-requests"
+        },
+        {
+          "node": "api.maintenance",
+          "note": "The service opens withTenant, starts the SLA clock, writes the timeline entry and the in-app notifications in one transaction"
+        },
+        {
+          "node": "db",
+          "note": "The row lands in maintenance_requests; the policy checks tenant_id on the way in"
+        },
+        {
+          "node": "redis",
+          "note": "The realtime hint is published after the commit, and the email is queued with a stable job id"
+        },
+        {
+          "node": "worker.processors",
+          "note": "The email job renders the bilingual template and delivers it"
+        }
+      ]
+    },
+    {
+      "id": "close-job",
+      "title": "A technician closes the work",
+      "description": "The technician's screen, the work order state machine, and the request status that follows from it.",
+      "steps": [
+        {
+          "node": "web.features",
+          "note": "The technician starts, ticks the checklist, logs minutes and completes"
+        },
+        {
+          "node": "api.workorders",
+          "note": "Each action is compare-and-set on version; completion recomputes the request status"
+        },
+        {
+          "node": "api.sla",
+          "note": "Completing the last open order stops the clock and records whether the deadline was met"
+        },
+        {
+          "node": "api.notifications",
+          "note": "The requester gets an in-app row; the email waits for the batch window"
+        }
+      ]
+    },
+    {
+      "id": "sla-breach",
+      "title": "An SLA breach escalates",
+      "description": "The worker's sixty-second scan, the escalation ladder, and the people it wakes up.",
+      "steps": [
+        {
+          "node": "worker.sweeps",
+          "note": "The scan lists every tenant through the discovery role and looks for clocks past their effective due date"
+        },
+        {
+          "node": "api.sla",
+          "note": "One escalation row per level, once per level, inside that tenant's transaction"
+        },
+        {
+          "node": "api.notifications",
+          "note": "In-app rows for everyone holding request.assign, plus the realtime bell"
+        },
+        {
+          "node": "worker.integrations",
+          "note": "The digest job collapses the rows into one email per window"
+        }
+      ]
+    }
+  ],
+  "tour": [
+    {
+      "node": "web",
+      "title": "Start with the app people use",
+      "note": "Arabic-first React SPA: the request queue, the board, the technician's list and the admin screens."
+    },
+    {
+      "node": "api",
+      "title": "Then the server behind it",
+      "note": "Express 5, one module per domain, every route validated by the same Zod schema that generates the OpenAPI document."
+    },
+    {
+      "node": "packages/db/src/tenant.ts",
+      "title": "This is the security model",
+      "note": "One function sets the tenant for a transaction; the database policy does the rest. Read it before anything else."
+    },
+    {
+      "node": "worker",
+      "title": "The other process",
+      "note": "Queues and loops: email, reminders, the SLA scan. It runs without the API and the API runs without it."
+    },
+    {
+      "node": "packages/shared/src/index.ts",
+      "title": "The rules both processes share",
+      "note": "Status machines, SLA math, permissions, money, CSV, email templates and the telemetry scrub live here as pure functions."
+    },
+    {
+      "node": "db.schema",
+      "title": "The schema is the specification",
+      "note": "43 tables with composite foreign keys and forced row-level security; a rule that can be a constraint is one."
+    }
+  ]
+}

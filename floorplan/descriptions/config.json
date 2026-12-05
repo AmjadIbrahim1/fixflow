@@ -1,0 +1,164 @@
+{
+  "files": {
+    ".npmrc": {
+      "name": "",
+      "description": ""
+    },
+    ".prettierrc.json": {
+      "name": ".prettierrc",
+      "description": ""
+    },
+    "apps/api/eslint.config.mjs": {
+      "name": "Eslint",
+      "description": ""
+    },
+    "apps/api/package.json": {
+      "name": "Package",
+      "description": ""
+    },
+    "apps/api/tsconfig.build.json": {
+      "name": "Tsconfig",
+      "description": ""
+    },
+    "apps/api/tsconfig.json": {
+      "name": "Tsconfig",
+      "description": ""
+    },
+    "apps/api/vitest.config.ts": {
+      "name": "Vitest",
+      "description": ""
+    },
+    "apps/web/eslint.config.mjs": {
+      "name": "Eslint",
+      "description": ""
+    },
+    "apps/web/package.json": {
+      "name": "Package",
+      "description": ""
+    },
+    "apps/web/tsconfig.json": {
+      "name": "Tsconfig",
+      "description": ""
+    },
+    "apps/web/vite.config.ts": {
+      "name": "Vite",
+      "description": ""
+    },
+    "apps/worker/eslint.config.mjs": {
+      "name": "Eslint",
+      "description": ""
+    },
+    "apps/worker/package.json": {
+      "name": "Package",
+      "description": ""
+    },
+    "apps/worker/tsconfig.build.json": {
+      "name": "Tsconfig",
+      "description": ""
+    },
+    "apps/worker/tsconfig.json": {
+      "name": "Tsconfig",
+      "description": ""
+    },
+    "apps/worker/vitest.config.ts": {
+      "name": "Vitest",
+      "description": ""
+    },
+    "package.json": {
+      "name": "Package",
+      "description": ""
+    },
+    "packages/config/eslint.config.mjs": {
+      "name": "Eslint",
+      "description": ""
+    },
+    "packages/config/eslint/lib.mjs": {
+      "name": "Eslint lib",
+      "description": ""
+    },
+    "packages/config/eslint/node.mjs": {
+      "name": "Node",
+      "description": "Exports nodeConfig, reactConfig, libConfig."
+    },
+    "packages/config/eslint/react.mjs": {
+      "name": "React",
+      "description": ""
+    },
+    "packages/config/package.json": {
+      "name": "Package",
+      "description": ""
+    },
+    "packages/config/vitest/resolver.d.mts": {
+      "name": "Resolver",
+      "description": ""
+    },
+    "packages/config/vitest/resolver.mjs": {
+      "name": "Resolver",
+      "description": "Exports nodeNextTsResolver."
+    },
+    "packages/contracts/eslint.config.mjs": {
+      "name": "Eslint",
+      "description": ""
+    },
+    "packages/contracts/package.json": {
+      "name": "Package",
+      "description": ""
+    },
+    "packages/contracts/tsconfig.build.json": {
+      "name": "Tsconfig",
+      "description": ""
+    },
+    "packages/contracts/tsconfig.json": {
+      "name": "Tsconfig",
+      "description": ""
+    },
+    "packages/contracts/vitest.config.ts": {
+      "name": "Vitest",
+      "description": ""
+    },
+    "packages/db/eslint.config.mjs": {
+      "name": "Eslint",
+      "description": ""
+    },
+    "packages/db/package.json": {
+      "name": "Package",
+      "description": ""
+    },
+    "packages/db/tsconfig.build.json": {
+      "name": "Tsconfig",
+      "description": ""
+    },
+    "packages/db/tsconfig.json": {
+      "name": "Tsconfig",
+      "description": ""
+    },
+    "packages/db/vitest.config.ts": {
+      "name": "Vitest",
+      "description": ""
+    },
+    "packages/shared/eslint.config.mjs": {
+      "name": "Eslint",
+      "description": ""
+    },
+    "packages/shared/package.json": {
+      "name": "Package",
+      "description": ""
+    },
+    "packages/shared/tsconfig.build.json": {
+      "name": "Tsconfig",
+      "description": ""
+    },
+    "packages/shared/tsconfig.json": {
+      "name": "Tsconfig",
+      "description": ""
+    },
+    "packages/shared/vitest.config.ts": {
+      "name": "Vitest",
+      "description": ""
+    },
+    "pnpm-workspace.yaml": {
+      "name": "Pnpm workspace",
+      "description": ""
+    }
+  }
+}

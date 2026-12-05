@@ -1,0 +1,16 @@
+{
+  "files": {
+    "packages/db/src/seed/index.ts": {
+      "name": "Seed",
+      "description": "Exports DEMO_TENANT_ID, DEMO_PASSWORD, DEMO_ACCOUNTS, SeedSummary, demoSummary, seedDemo."
+    },
+    "packages/db/src/seed/sandbox.ts": {
+      "name": "Sandbox",
+      "description": "Exports SANDBOX_TTL_MS, SANDBOX_REQUEST_QUOTA, SANDBOX_SLUG_PREFIX, SandboxOptions, SandboxCredentials, createSandboxTenant."
+    },
+    "packages/db/src/seed/second-organization.ts": {
+      "name": "Second organization",
+      "description": "Exports SECOND_TENANT_ID, SecondOrganizationSummary, secondOrganizationSummary, seedSecondOrganization, SECOND_ORGANIZATION_ACCOUNTS."
+    }
+  }
+}

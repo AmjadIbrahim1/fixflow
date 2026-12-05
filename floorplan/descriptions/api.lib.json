@@ -1,0 +1,80 @@
+{
+  "files": {
+    "apps/api/src/lib/async-handler.ts": {
+      "name": "Async handler",
+      "description": "Exports asyncHandler."
+    },
+    "apps/api/src/lib/cursor.ts": {
+      "name": "Cursor",
+      "description": "Exports PageCursor, DEFAULT_PAGE_SIZE, encodeCursor, decodeCursor, paginate."
+    },
+    "apps/api/src/lib/email-queue.ts": {
+      "name": "Email queue",
+      "description": "Exports EmailMessage, EmailQueue, InMemoryEmailQueue."
+    },
+    "apps/api/src/lib/image-signature.ts": {
+      "name": "Image signature",
+      "description": ""
+    },
+    "apps/api/src/lib/logger.ts": {
+      "name": "Logger",
+      "description": "Exports LogLevel, CreateLoggerOptions, createLogger, scrubCredentials."
+    },
+    "apps/api/src/lib/pdf-browser.ts": {
+      "name": "PDF browser",
+      "description": "Exports PdfPageOptions, PdfRenderer, PdfBrowserOptions, ResolveBrowserOptions, resolveBrowserExecutable, Limiter, +2 more."
+    },
+    "apps/api/src/lib/pg-errors.ts": {
+      "name": "Pg errors",
+      "description": ""
+    },
+    "apps/api/src/lib/queue-depth.ts": {
+      "name": "Queue depth",
+      "description": "Exports QueueCounts, QueueDepthSource, QueueCountsReader, createQueueDepthSource, QueueBacklogReport, measurableQueues, +1 more."
+    },
+    "apps/api/src/lib/queue.ts": {
+      "name": "Queue",
+      "description": "Exports JobQueue, createJobQueue."
+    },
+    "apps/api/src/lib/rate-limiter.ts": {
+      "name": "Rate limiter",
+      "description": "Exports RateLimitRedisClient, RateLimitOptions, RateLimitDecision, RateLimitExceededError, RateLimitUnavailableError, RateLimiter."
+    },
+    "apps/api/src/lib/redis.ts": {
+      "name": "Redis",
+      "description": "Exports createRedisClient."
+    },
+    "apps/api/src/lib/request-id.ts": {
+      "name": "Request ID",
+      "description": "Exports REQUEST_ID_HEADER, isValidRequestId, resolveRequestId."
+    },
+    "apps/api/src/lib/require-session.ts": {
+      "name": "Require session",
+      "description": "Exports requireSession."
+    },
+    "apps/api/src/lib/sentry.ts": {
+      "name": "Sentry",
+      "description": "Exports TelemetryTransport, ApiSentryOptions, ApiSentryReporter, createApiSentryReporter."
+    },
+    "apps/api/src/lib/storage.ts": {
+      "name": "Storage",
+      "description": ""
+    },
+    "apps/api/src/lib/tenant-cache.ts": {
+      "name": "Tenant cache",
+      "description": ""
+    },
+    "apps/api/src/lib/tenant-rows.ts": {
+      "name": "Tenant rows",
+      "description": "Exports notFound, conflictOn, requirePropertyInTenant."
+    },
+    "apps/api/src/lib/tenant-scope.ts": {
+      "name": "Tenant scope",
+      "description": "Exports TenantScope."
+    },
+    "apps/api/src/lib/validate.ts": {
+      "name": "Validate",
+      "description": "Exports parseBody, parseQuery, parseParam."
+    }
+  }
+}

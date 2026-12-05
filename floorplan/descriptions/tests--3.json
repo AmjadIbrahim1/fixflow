@@ -1,0 +1,164 @@
+{
+  "files": {
+    "apps/web/src/components/layout/theme-toggle.test.tsx": {
+      "name": "Theme toggle tests",
+      "description": ""
+    },
+    "apps/web/src/components/ui/dialog-focus.test.tsx": {
+      "name": "Dialog focus tests",
+      "description": ""
+    },
+    "apps/web/src/components/ui/dialog.test.tsx": {
+      "name": "Dialog tests",
+      "description": ""
+    },
+    "apps/web/src/components/ui/primitives.test.tsx": {
+      "name": "Primitives tests",
+      "description": ""
+    },
+    "apps/web/src/components/ui/smoke.test.tsx": {
+      "name": "Smoke tests",
+      "description": ""
+    },
+    "apps/web/src/features/assets/assets.test.tsx": {
+      "name": "Assets tests",
+      "description": ""
+    },
+    "apps/web/src/features/auth/auth-flow.test.tsx": {
+      "name": "Auth flow tests",
+      "description": ""
+    },
+    "apps/web/src/features/auth/form-a11y.test.tsx": {
+      "name": "Form a11y tests",
+      "description": ""
+    },
+    "apps/web/src/features/auth/session-redirect.test.tsx": {
+      "name": "Session redirect tests",
+      "description": ""
+    },
+    "apps/web/src/features/billing/billing.test.tsx": {
+      "name": "Billing tests",
+      "description": ""
+    },
+    "apps/web/src/features/dashboard/dashboard.test.tsx": {
+      "name": "Dashboard tests",
+      "description": ""
+    },
+    "apps/web/src/features/landing/landing-page.test.tsx": {
+      "name": "Landing page tests",
+      "description": ""
+    },
+    "apps/web/src/features/notifications/notifications.test.tsx": {
+      "name": "Notifications tests",
+      "description": ""
+    },
+    "apps/web/src/features/preventive/preventive.test.tsx": {
+      "name": "Preventive tests",
+      "description": ""
+    },
+    "apps/web/src/features/properties/properties.test.tsx": {
+      "name": "Properties tests",
+      "description": ""
+    },
+    "apps/web/src/features/requests/kanban/request-board.test.tsx": {
+      "name": "Request board tests",
+      "description": ""
+    },
+    "apps/web/src/features/requests/requests.test.tsx": {
+      "name": "Requests tests",
+      "description": ""
+    },
+    "apps/web/src/features/settings/members/members.test.tsx": {
+      "name": "Members tests",
+      "description": ""
+    },
+    "apps/web/src/features/settings/organization-settings.test.tsx": {
+      "name": "Organization settings tests",
+      "description": ""
+    },
+    "apps/web/src/features/settings/roles/roles.test.tsx": {
+      "name": "Roles tests",
+      "description": ""
+    },
+    "apps/web/src/features/sla/sla.test.tsx": {
+      "name": "Sla tests",
+      "description": ""
+    },
+    "apps/web/src/features/vendors/vendors.test.tsx": {
+      "name": "Vendors tests",
+      "description": ""
+    },
+    "apps/web/src/features/work-orders/work-orders.test.tsx": {
+      "name": "Work orders tests",
+      "description": ""
+    },
+    "apps/web/src/i18n/fallback.test.ts": {
+      "name": "Fallback tests",
+      "description": ""
+    },
+    "apps/web/src/i18n/index.test.ts": {
+      "name": "I18n tests",
+      "description": ""
+    },
+    "apps/web/src/i18n/locales.test.ts": {
+      "name": "Locales tests",
+      "description": ""
+    },
+    "apps/web/src/i18n/screens.test.ts": {
+      "name": "Screens tests",
+      "description": ""
+    },
+    "apps/web/src/lib/api.test.ts": {
+      "name": "API tests",
+      "description": ""
+    },
+    "apps/web/src/lib/direction.test.ts": {
+      "name": "Direction tests",
+      "description": ""
+    },
+    "apps/web/src/lib/format.test.ts": {
+      "name": "Format tests",
+      "description": ""
+    },
+    "apps/web/src/lib/query-client.test.ts": {
+      "name": "Query client tests",
+      "description": ""
+    },
+    "apps/web/src/lib/sentry.test.ts": {
+      "name": "Sentry tests",
+      "description": ""
+    },
+    "apps/web/src/lib/session-expiry.test.ts": {
+      "name": "Session expiry tests",
+      "description": ""
+    },
+    "apps/web/src/lib/socket.test.ts": {
+      "name": "Socket tests",
+      "description": ""
+    },
+    "apps/web/src/lib/theme.test.ts": {
+      "name": "Theme tests",
+      "description": ""
+    },
+    "apps/web/src/stores/theme-store.test.ts": {
+      "name": "Theme store tests",
+      "description": ""
+    },
+    "apps/web/src/styles/reduced-motion.test.ts": {
+      "name": "Reduced motion tests",
+      "description": ""
+    },
+    "apps/web/test/dev-server-binding.test.ts": {
+      "name": "Dev server binding tests",
+      "description": ""
+    },
+    "apps/web/test/setup.ts": {
+      "name": "Setup",
+      "description": ""
+    },
+    "apps/worker/src/dead-letter.test.ts": {
+      "name": "Dead letter tests",
+      "description": ""
+    }
+  }
+}

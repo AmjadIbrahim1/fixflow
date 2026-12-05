@@ -1,0 +1,58 @@
+{
+  "files": {
+    "apps/api/src/modules/demo/routes.ts": {
+      "name": "Demo routes",
+      "description": "Exports SandboxPort, createDemoRouter."
+    },
+    "apps/api/src/modules/demo/service.ts": {
+      "name": "Service",
+      "description": "Exports SandboxServiceOptions, SandboxService."
+    },
+    "apps/api/src/modules/notifications/email/queued-email-queue.ts": {
+      "name": "Queued email queue",
+      "description": "Exports QueuedEmailQueueOptions, createQueuedEmailQueue."
+    },
+    "apps/api/src/modules/notifications/producer.ts": {
+      "name": "Producer",
+      "description": "Exports NotifyInput, NotificationRef, notify, DEFAULT_BATCH_WINDOW_MS, NotificationScheduler, NotificationSchedulerOptions, +7 more."
+    },
+    "apps/api/src/modules/notifications/routes.ts": {
+      "name": "Notifications routes",
+      "description": "Exports NotificationRouterOptions, createNotificationRouter."
+    },
+    "apps/api/src/modules/notifications/service.ts": {
+      "name": "Service",
+      "description": "Exports NotificationServiceOptions, NotificationService."
+    }
+  },
+  "routes": {
+    "POST /demo/sandbox": {
+      "name": "Create demo sandbox",
+      "description": ""
+    },
+    "GET /organizations/:organizationId/me/notifications": {
+      "name": "Get me notifications",
+      "description": ""
+    },
+    "GET /organizations/:organizationId/me/notifications/unread-count": {
+      "name": "Get notifications unread count",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/me/notifications/read-all": {
+      "name": "Create notifications read all",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/me/notifications/:notificationId/read": {
+      "name": "Create notifications read",
+      "description": ""
+    },
+    "GET /organizations/:organizationId/me/notification-preferences": {
+      "name": "Get me notification preferences",
+      "description": ""
+    },
+    "PATCH /organizations/:organizationId/me/notification-preferences": {
+      "name": "Update me notification preferences",
+      "description": ""
+    }
+  }
+}

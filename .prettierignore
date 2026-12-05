@@ -14,3 +14,7 @@ docs/planning/
 
 # Playwright session cookies (local, git-ignored)
 e2e/.auth
+
+# The architecture map is a generated artifact (graph.json and a 2.9 MB self-contained page).
+floorplan/
+

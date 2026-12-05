@@ -1,0 +1,16 @@
+{
+  "files": {
+    "apps/api/scripts/integration-report.ts": {
+      "name": "Integration report",
+      "description": ""
+    },
+    "apps/api/scripts/write-openapi.ts": {
+      "name": "Write openapi",
+      "description": ""
+    },
+    "apps/worker/scripts/resend-smoke.ts": {
+      "name": "Resend smoke",
+      "description": ""
+    }
+  }
+}

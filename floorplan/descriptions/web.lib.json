@@ -1,0 +1,56 @@
+{
+  "files": {
+    "apps/web/src/i18n/index.ts": {
+      "name": "I18n",
+      "description": "Exports resources, setupI18n, changeLanguage."
+    },
+    "apps/web/src/lib/api-errors.ts": {
+      "name": "API errors",
+      "description": "Exports errorMessageKey."
+    },
+    "apps/web/src/lib/api.ts": {
+      "name": "API",
+      "description": ""
+    },
+    "apps/web/src/lib/cn.ts": {
+      "name": "Cn",
+      "description": "Exports cn."
+    },
+    "apps/web/src/lib/direction.ts": {
+      "name": "Direction",
+      "description": ""
+    },
+    "apps/web/src/lib/form-draft.ts": {
+      "name": "Form draft",
+      "description": ""
+    },
+    "apps/web/src/lib/form-errors.ts": {
+      "name": "Form errors",
+      "description": ""
+    },
+    "apps/web/src/lib/format.ts": {
+      "name": "Format",
+      "description": "Exports NumberFormatOptions, formatNumber, formatProseNumber, formatCurrency, formatDate, formatDateTime, +2 more."
+    },
+    "apps/web/src/lib/http.ts": {
+      "name": "HTTP",
+      "description": "Exports shouldRedirectOn401, api."
+    },
+    "apps/web/src/lib/query-client.ts": {
+      "name": "Query client",
+      "description": "Exports createQueryClient."
+    },
+    "apps/web/src/lib/sentry.ts": {
+      "name": "Sentry",
+      "description": "Exports WebSentryEnv, TelemetryTransport, WebFailureContext, WebSentry, readWebSentryEnv, CreateWebSentryOptions, +6 more."
+    },
+    "apps/web/src/lib/socket.ts": {
+      "name": "Socket",
+      "description": "Exports RealtimeStatus, RealtimeSocket, RealtimeSocketOptions, CreateRealtimeClientOptions, RealtimeClient, createRealtimeClient."
+    },
+    "apps/web/src/lib/theme.ts": {
+      "name": "Theme",
+      "description": ""
+    }
+  }
+}

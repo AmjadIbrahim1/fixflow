@@ -1,0 +1,70 @@
+{
+  "files": {
+    "apps/api/src/modules/maintenance/activity.ts": {
+      "name": "Activity",
+      "description": "Exports ActivityServiceOptions, recordEvent, ActivityService, isStaff, requireVisibleRequest."
+    },
+    "apps/api/src/modules/maintenance/comments.ts": {
+      "name": "Comments",
+      "description": "Exports CommentServiceOptions, CommentService."
+    },
+    "apps/api/src/modules/maintenance/routes.ts": {
+      "name": "Maintenance routes",
+      "description": "Exports MaintenanceRouterOptions, createMaintenanceRouter."
+    },
+    "apps/api/src/modules/maintenance/search.ts": {
+      "name": "Search",
+      "description": "Exports normalizeSearchQuery, findMatchingUnitIds, requestSearchCondition."
+    },
+    "apps/api/src/modules/maintenance/service.ts": {
+      "name": "Service",
+      "description": "Exports MaintenanceServiceOptions, MaintenanceService."
+    }
+  },
+  "routes": {
+    "GET /organizations/:organizationId/maintenance-requests": {
+      "name": "Get organizations maintenance requests",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/maintenance-requests": {
+      "name": "Create organizations maintenance requests",
+      "description": ""
+    },
+    "GET /organizations/:organizationId/maintenance-requests/:requestId": {
+      "name": "Get organizations maintenance requests",
+      "description": ""
+    },
+    "PATCH /organizations/:organizationId/maintenance-requests/:requestId": {
+      "name": "Update organizations maintenance requests",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/maintenance-requests/:requestId/status": {
+      "name": "Create maintenance requests status",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/maintenance-requests/:requestId/cancel": {
+      "name": "Create maintenance requests cancel",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/maintenance-requests/:requestId/reopen": {
+      "name": "Create maintenance requests reopen",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/maintenance-requests/:requestId/related": {
+      "name": "Create maintenance requests related",
+      "description": ""
+    },
+    "GET /organizations/:organizationId/maintenance-requests/:requestId/comments": {
+      "name": "Get maintenance requests comments",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/maintenance-requests/:requestId/comments": {
+      "name": "Create maintenance requests comments",
+      "description": ""
+    },
+    "GET /organizations/:organizationId/maintenance-requests/:requestId/activity": {
+      "name": "Get maintenance requests activity",
+      "description": ""
+    }
+  }
+}

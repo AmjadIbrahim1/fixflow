@@ -1,0 +1,88 @@
+{
+  "files": {
+    "apps/web/src/features/billing/billing-api.ts": {
+      "name": "Billing API",
+      "description": "Exports InvoiceStatus, PaymentMethod, PaymentRow, InvoiceDetail, InvoiceListResponse, InvoiceListQuery, +4 more."
+    },
+    "apps/web/src/features/billing/billing-page.tsx": {
+      "name": "Billing page",
+      "description": "Exports BillingPage."
+    },
+    "apps/web/src/features/billing/invoice-detail-page.tsx": {
+      "name": "Invoice detail page",
+      "description": "Exports InvoiceDetailPage."
+    },
+    "apps/web/src/features/billing/use-billing.ts": {
+      "name": "Use billing",
+      "description": "Exports useInvoices, useInvoice, useBillingMutations."
+    },
+    "apps/web/src/features/preventive/preventive-api.ts": {
+      "name": "Preventive API",
+      "description": "Exports PreventiveMode, PreventiveRunRow, PreventiveScheduleRow, CreatePreventiveScheduleInput, UpdatePreventiveScheduleInput, preventiveApi."
+    },
+    "apps/web/src/features/preventive/preventive-page.tsx": {
+      "name": "Preventive page",
+      "description": "Exports PreventivePage."
+    },
+    "apps/web/src/features/preventive/use-preventive.ts": {
+      "name": "Use preventive",
+      "description": "Exports usePreventiveSchedules, useScheduleCategories, flattenCategories, usePreventiveMutations."
+    },
+    "apps/web/src/features/settings/members/members-api.ts": {
+      "name": "Members API",
+      "description": "Exports MemberStatus, RoleRef, RoleOption, MemberRow, InvitationRow, membersApi."
+    },
+    "apps/web/src/features/settings/members/members-page.tsx": {
+      "name": "Members page",
+      "description": "Exports MembersPage."
+    },
+    "apps/web/src/features/settings/members/use-members.ts": {
+      "name": "Use members",
+      "description": "Exports useMembers, useRoleOptions, useInvitations, useMemberMutations."
+    },
+    "apps/web/src/features/settings/organization-settings-page.tsx": {
+      "name": "Organization settings page",
+      "description": "Exports OrganizationSettingsPage."
+    },
+    "apps/web/src/features/settings/roles/permission-matrix.tsx": {
+      "name": "Permission matrix",
+      "description": "Exports PermissionMatrixProps, PermissionMatrix."
+    },
+    "apps/web/src/features/settings/roles/roles-api.ts": {
+      "name": "Roles API",
+      "description": "Exports PermissionPosition, RoleGrant, RoleRow, RoleListResponse, CreateRoleInput, UpdateRoleInput, +1 more."
+    },
+    "apps/web/src/features/settings/roles/roles-page.tsx": {
+      "name": "Roles page",
+      "description": "Exports RolesPage."
+    },
+    "apps/web/src/features/settings/roles/use-roles.ts": {
+      "name": "Use roles",
+      "description": "Exports useRoles, useRoleMutations."
+    },
+    "apps/web/src/features/settings/settings-api.ts": {
+      "name": "Settings API",
+      "description": "Exports OrganizationLocale, OrganizationSettingsRow, OrganizationSettingsInput, DeleteOrganizationResult, settingsApi."
+    },
+    "apps/web/src/features/settings/settings-page.tsx": {
+      "name": "Settings page",
+      "description": "Exports SettingsPage."
+    },
+    "apps/web/src/features/settings/use-settings.ts": {
+      "name": "Use settings",
+      "description": "Exports useOrganizationSettings, useOrganizationSettingsMutations."
+    },
+    "apps/web/src/features/vendors/use-vendors.ts": {
+      "name": "Use vendors",
+      "description": "Exports useVendors, usePendingQuotes, useVendorMutations."
+    },
+    "apps/web/src/features/vendors/vendors-api.ts": {
+      "name": "Vendors API",
+      "description": "Exports QuoteStatus, VendorRow, QuoteRow, CreateVendorInput, UpdateVendorInput, vendorsApi."
+    },
+    "apps/web/src/features/vendors/vendors-page.tsx": {
+      "name": "Vendors page",
+      "description": "Exports VendorsPage."
+    }
+  }
+}

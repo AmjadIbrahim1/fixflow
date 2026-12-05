@@ -1,0 +1,8 @@
+{
+  "files": {
+    "apps/web/src/features/misc/not-found-page.tsx": {
+      "name": "Not found page",
+      "description": "Exports NotFoundPage."
+    }
+  }
+}

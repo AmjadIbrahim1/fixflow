@@ -1,0 +1,34 @@
+{
+  "files": {
+    "apps/api/src/modules/preventive/routes.ts": {
+      "name": "Preventive routes",
+      "description": "Exports PreventiveRouterOptions, createPreventiveRouter."
+    },
+    "apps/api/src/modules/preventive/service.ts": {
+      "name": "Service",
+      "description": "Exports PreventiveServiceOptions, PreventiveService."
+    }
+  },
+  "routes": {
+    "GET /organizations/:organizationId/preventive-schedules": {
+      "name": "Get organizations preventive schedules",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/preventive-schedules": {
+      "name": "Create organizations preventive schedules",
+      "description": ""
+    },
+    "GET /organizations/:organizationId/preventive-schedules/:scheduleId": {
+      "name": "Get organizations preventive schedules",
+      "description": ""
+    },
+    "PATCH /organizations/:organizationId/preventive-schedules/:scheduleId": {
+      "name": "Update organizations preventive schedules",
+      "description": ""
+    },
+    "DELETE /organizations/:organizationId/preventive-schedules/:scheduleId": {
+      "name": "Delete organizations preventive schedules",
+      "description": ""
+    }
+  }
+}

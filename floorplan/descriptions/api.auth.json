@@ -1,0 +1,70 @@
+{
+  "files": {
+    "apps/api/src/modules/auth/password.ts": {
+      "name": "Password",
+      "description": "Exports hashPassword, verifyPassword, assertPasswordStrength."
+    },
+    "apps/api/src/modules/auth/routes.ts": {
+      "name": "Auth routes",
+      "description": "Exports AuthRouterOptions, createAuthRouter."
+    },
+    "apps/api/src/modules/auth/service.ts": {
+      "name": "Service",
+      "description": "Exports LoginContext, PasswordResetContext, LoginOutcome, MeSession, AuthServiceOptions, AuthService, +1 more."
+    },
+    "apps/api/src/modules/auth/session-cookie.ts": {
+      "name": "Session cookie",
+      "description": "Exports SessionCookieOptions, SessionCookie."
+    },
+    "apps/api/src/modules/auth/session-store.ts": {
+      "name": "Session store",
+      "description": "Exports SESSION_TTL_SECONDS, SESSION_TOUCH_INTERVAL_MS, SessionRedisClient, CreateSessionInput, Session, SessionStoreOptions, +2 more."
+    }
+  },
+  "routes": {
+    "POST /register": {
+      "name": "Create register",
+      "description": ""
+    },
+    "POST /verify-email": {
+      "name": "Create verify email",
+      "description": ""
+    },
+    "POST /resend-verification": {
+      "name": "Create resend verification",
+      "description": ""
+    },
+    "POST /login": {
+      "name": "Create login",
+      "description": ""
+    },
+    "POST /logout": {
+      "name": "Create logout",
+      "description": ""
+    },
+    "GET /me": {
+      "name": "Get me",
+      "description": ""
+    },
+    "POST /session/tenant": {
+      "name": "Create session tenant",
+      "description": ""
+    },
+    "POST /forgot-password": {
+      "name": "Create forgot password",
+      "description": ""
+    },
+    "POST /reset-password": {
+      "name": "Create reset password",
+      "description": ""
+    },
+    "POST /change-email": {
+      "name": "Create change email",
+      "description": ""
+    },
+    "POST /change-email/confirm": {
+      "name": "Create change email confirm",
+      "description": ""
+    }
+  }
+}

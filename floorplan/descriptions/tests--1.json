@@ -1,0 +1,164 @@
+{
+  "files": {
+    "apps/api/src/app.test.ts": {
+      "name": "API app tests",
+      "description": ""
+    },
+    "apps/api/src/config/env.security.test.ts": {
+      "name": "Env tests",
+      "description": ""
+    },
+    "apps/api/src/config/env.test.ts": {
+      "name": "Env tests",
+      "description": ""
+    },
+    "apps/api/src/lib/cursor.test.ts": {
+      "name": "Cursor tests",
+      "description": ""
+    },
+    "apps/api/src/lib/image-signature.test.ts": {
+      "name": "Image signature tests",
+      "description": ""
+    },
+    "apps/api/src/lib/logger.test.ts": {
+      "name": "Logger tests",
+      "description": ""
+    },
+    "apps/api/src/lib/pdf-browser.test.ts": {
+      "name": "PDF browser tests",
+      "description": ""
+    },
+    "apps/api/src/lib/queue-depth.test.ts": {
+      "name": "Queue depth tests",
+      "description": ""
+    },
+    "apps/api/src/lib/rate-limiter.test.ts": {
+      "name": "Rate limiter tests",
+      "description": ""
+    },
+    "apps/api/src/lib/request-id.test.ts": {
+      "name": "Request ID tests",
+      "description": ""
+    },
+    "apps/api/src/lib/sentry.test.ts": {
+      "name": "Sentry tests",
+      "description": ""
+    },
+    "apps/api/src/lib/tenant-cache.test.ts": {
+      "name": "Tenant cache tests",
+      "description": ""
+    },
+    "apps/api/src/middleware/csrf.test.ts": {
+      "name": "Csrf tests",
+      "description": ""
+    },
+    "apps/api/src/middleware/error-handler.test.ts": {
+      "name": "Error handler tests",
+      "description": ""
+    },
+    "apps/api/src/middleware/request-id-logging.test.ts": {
+      "name": "Request ID logging tests",
+      "description": ""
+    },
+    "apps/api/src/middleware/request-id-middleware.test.ts": {
+      "name": "Request ID middleware tests",
+      "description": ""
+    },
+    "apps/api/src/middleware/require-permission.integration.test.ts": {
+      "name": "Require permission tests",
+      "description": ""
+    },
+    "apps/api/src/middleware/require-permission.test.ts": {
+      "name": "Require permission tests",
+      "description": ""
+    },
+    "apps/api/src/middleware/security.test.ts": {
+      "name": "Security tests",
+      "description": ""
+    },
+    "apps/api/src/middleware/tenant-in-body.test.ts": {
+      "name": "Tenant in body tests",
+      "description": ""
+    },
+    "apps/api/src/modules/assets/assets.integration.test.ts": {
+      "name": "Assets tests",
+      "description": ""
+    },
+    "apps/api/src/modules/attachments/attachments.integration.test.ts": {
+      "name": "Attachments tests",
+      "description": ""
+    },
+    "apps/api/src/modules/auth/email-change.integration.test.ts": {
+      "name": "Email change tests",
+      "description": ""
+    },
+    "apps/api/src/modules/auth/reset.integration.test.ts": {
+      "name": "Reset tests",
+      "description": ""
+    },
+    "apps/api/src/modules/auth/routes.integration.test.ts": {
+      "name": "Routes tests",
+      "description": ""
+    },
+    "apps/api/src/modules/auth/service.integration.test.ts": {
+      "name": "Service tests",
+      "description": ""
+    },
+    "apps/api/src/modules/auth/session-cookie.test.ts": {
+      "name": "Session cookie tests",
+      "description": ""
+    },
+    "apps/api/src/modules/auth/session-store.test.ts": {
+      "name": "Session store tests",
+      "description": ""
+    },
+    "apps/api/src/modules/auth/switch-tenant.integration.test.ts": {
+      "name": "Switch tenant tests",
+      "description": ""
+    },
+    "apps/api/src/modules/billing/billing.integration.test.ts": {
+      "name": "Billing tests",
+      "description": ""
+    },
+    "apps/api/src/modules/categories/categories.integration.test.ts": {
+      "name": "Categories tests",
+      "description": ""
+    },
+    "apps/api/src/modules/demo/demo.integration.test.ts": {
+      "name": "Demo tests",
+      "description": ""
+    },
+    "apps/api/src/modules/demo/demo.test.ts": {
+      "name": "Demo tests",
+      "description": ""
+    },
+    "apps/api/src/modules/invitations/invitations.integration.test.ts": {
+      "name": "Invitations tests",
+      "description": ""
+    },
+    "apps/api/src/modules/invitations/routes.integration.test.ts": {
+      "name": "Routes tests",
+      "description": ""
+    },
+    "apps/api/src/modules/maintenance/comments.integration.test.ts": {
+      "name": "Comments tests",
+      "description": ""
+    },
+    "apps/api/src/modules/maintenance/integrity.integration.test.ts": {
+      "name": "Integrity tests",
+      "description": ""
+    },
+    "apps/api/src/modules/maintenance/requests.integration.test.ts": {
+      "name": "Requests tests",
+      "description": ""
+    },
+    "apps/api/src/modules/maintenance/search.integration.test.ts": {
+      "name": "Search tests",
+      "description": ""
+    },
+    "apps/api/src/modules/memberships/members.integration.test.ts": {
+      "name": "Members tests",
+      "description": ""
+    }
+  }
+}

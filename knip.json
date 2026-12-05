@@ -7,5 +7,6 @@
   },
   "ignoreIssues": {
     "packages/shared/src/reminders.ts": ["duplicates"]
-  }
+  },
+  "ignore": ["floorplan/**"]
 }

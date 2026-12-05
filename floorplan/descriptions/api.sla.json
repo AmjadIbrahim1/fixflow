@@ -1,0 +1,38 @@
+{
+  "files": {
+    "apps/api/src/modules/sla/routes.ts": {
+      "name": "Sla routes",
+      "description": "Exports SlaRouterOptions, createSlaRouter."
+    },
+    "apps/api/src/modules/sla/scan.ts": {
+      "name": "Scan",
+      "description": "Exports runSlaScan."
+    },
+    "apps/api/src/modules/sla/service.ts": {
+      "name": "Service",
+      "description": "Exports StartClockInput, startClock, applyRequestStatus, restartClockForReopen, badgeFor, badgesFor, +3 more."
+    }
+  },
+  "routes": {
+    "GET /organizations/:organizationId/sla/policies": {
+      "name": "Get sla policies",
+      "description": ""
+    },
+    "GET /organizations/:organizationId/sla/policies/:policyId": {
+      "name": "Get sla policies",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/sla/policies": {
+      "name": "Create sla policies",
+      "description": ""
+    },
+    "POST /organizations/:organizationId/sla/policies/:policyId/versions": {
+      "name": "Create policies versions",
+      "description": ""
+    },
+    "GET /organizations/:organizationId/sla/overdue": {
+      "name": "Get sla overdue",
+      "description": ""
+    }
+  }
+}

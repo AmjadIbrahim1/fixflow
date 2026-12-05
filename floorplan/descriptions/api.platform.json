@@ -1,0 +1,54 @@
+{
+  "files": {
+    "apps/api/src/app.ts": {
+      "name": "App factory",
+      "description": "Builds the Express app in a load-bearing order (context, security, routes, 404, error handler) with every dependency injected, so tests mount it without infrastructure."
+    },
+    "apps/api/src/config/env.ts": {
+      "name": "Environment schema",
+      "description": "One Zod schema for every variable the API reads; fails fast with a readable list, and refuses a published placeholder session secret."
+    },
+    "apps/api/src/config/index.ts": {
+      "name": "Config loader",
+      "description": "Loads .env in development only, then parses it through the schema; production reads the platform environment."
+    },
+    "apps/api/src/routes/api.ts": {
+      "name": "API router",
+      "description": "Mounts each module under /api/v1 in an order that keeps the shared prefixes working, and answers a loud 500 for a module that was never wired."
+    },
+    "apps/api/src/routes/docs.ts": {
+      "name": "Docs router",
+      "description": "Serves the generated OpenAPI document and the Swagger UI page."
+    },
+    "apps/api/src/routes/health.ts": {
+      "name": "Health probes",
+      "description": "Liveness, readiness (database and Redis), and the queue-backlog probe that answers 503 before a dead worker becomes a user complaint."
+    },
+    "apps/api/src/server.ts": {
+      "name": "Composition root",
+      "description": "The process entrypoint: validates config, builds every service and connection, wires sockets, starts listening, and shuts down cleanly on SIGTERM."
+    }
+  },
+  "routes": {
+    "POST /echo": {
+      "name": "Create echo",
+      "description": ""
+    },
+    "GET /openapi.json": {
+      "name": "Get openapi",
+      "description": ""
+    },
+    "GET /health/live": {
+      "name": "Get health live",
+      "description": ""
+    },
+    "GET /health/ready": {
+      "name": "Get health ready",
+      "description": ""
+    },
+    "GET /health/queues": {
+      "name": "Get health queues",
+      "description": ""
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "files": {
+    "packages/db/drizzle/0040_billing_cascade_guards.sql": {
+      "name": "0040 billing cascade guards",
+      "description": ""
+    },
+    "packages/db/src/database-roles.ts": {
+      "name": "Database roles",
+      "description": "Exports DEVELOPMENT_ROLE_PASSWORD, DatabaseRoleOptions, quoteLiteral, databaseRoleStatements, applyDatabaseRoles."
+    },
+    "packages/db/src/migrate.ts": {
+      "name": "Migrate",
+      "description": ""
+    }
+  }
+}

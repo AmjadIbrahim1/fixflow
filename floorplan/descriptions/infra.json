@@ -1,0 +1,44 @@
+{
+  "files": {
+    ".github/workflows/ci.yml": {
+      "name": "CI",
+      "description": ""
+    },
+    ".github/workflows/release.yml": {
+      "name": "Release",
+      "description": ""
+    },
+    "commitlint.config.mjs": {
+      "name": "Commitlint",
+      "description": ""
+    },
+    "infrastructure/compose/docker-compose.prod.yml": {
+      "name": "Docker compose",
+      "description": ""
+    },
+    "infrastructure/compose/docker-compose.yml": {
+      "name": "Docker compose",
+      "description": ""
+    },
+    "infrastructure/docker/web-entrypoint.sh": {
+      "name": "Web entrypoint",
+      "description": ""
+    },
+    "lint-staged.config.mjs": {
+      "name": "Lint staged",
+      "description": ""
+    },
+    "playwright.config.ts": {
+      "name": "Playwright",
+      "description": ""
+    },
+    "render.yaml": {
+      "name": "Render",
+      "description": ""
+    },
+    "vercel.json": {
+      "name": "Vercel",
+      "description": ""
+    }
+  }
+}
