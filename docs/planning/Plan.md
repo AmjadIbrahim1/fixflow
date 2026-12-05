@@ -1244,6 +1244,7 @@ its tests:
 - **Files:** `README.md`, `docs/{architecture,api,database,deployment,decisions,ar}/**`
 - **Deliverable:** README (what/why, stack, screenshots, live demo + credentials, local run in 5 commands, test commands, limitations stated honestly); ADRs 0001–0006 (modular monolith, PostgreSQL + Drizzle, multi-tenant shared schema, RLS and tenant context, sessions over JWT, REST + OpenAPI); ERD (Mermaid); tenant-isolation explainer; API conventions; Arabic quick-start in `docs/ar/`.
 - **Verify:** a fresh clone → README steps → app runs, exactly as written (perform it literally).
+- **Status:** ✅ done 2026-12-05 — README rewritten against what exists (dashboard, exports, PDF, admin, billing, preventive, vendors, realtime, observability, sandbox) with **six screenshots** from the seeded tenant and an explicit "not built" list (no public demo URL, no gateway, no audit log, no calendar, no custom domain, no multi-org switch); `docs/decisions/` **0001–0006**, `docs/database/erd.md` (three Mermaid diagrams), `docs/architecture/tenancy.md`, `docs/api/conventions.md`, `docs/ar/quick-start.md`. **Verify performed literally** from a `git clone` into a clean directory: `pnpm install` → `pnpm db:migrate` (roles, bootstrap SQL, migrations, roles re-applied) → `pnpm db:seed` (2 organizations, 10 accounts) → `pnpm dev` → `/health/ready` **200**, web **200**, `POST /api/v1/auth/login` **200** through the Vite proxy, `memberships/me` **200** `org_admin @ nile-facilities`. **It found two shipped defects** — `db:seed` failed on an unbuilt `@fixflow/shared`, and `pnpm dev` raced the dependency builds; both fixed by a `build:deps` chain (shared → contracts → db) run first by `dev`, `db:migrate`, `db:seed` (`f0f994f`). `project.md` §48.
 
 ### P13-T8 — Architecture map
 
@@ -1308,7 +1309,7 @@ Live demo URL returns 200; login with demo credentials works; one full request l
 | P10 Admin, vendors, preventive | ✅ done & verified                                                                                                                                      | 2026-12-03       |
 | P11 Billing                    | ✅ done & verified                                                                                                                                      | 2026-12-03       |
 | P12 Testing & quality          | ✅ done & verified (T1–T5; hosted run 47525377385 green)                                                                                                | 2026-12-05       |
-| P13 DevOps & demo              | 🟨 in progress (T1 Dockerfiles ✅; T2 compose profile ✅; T3 image publish ✅; T4 deployment config ✅; T5 observability ✅; T6 seed + sandbox ✅; T7–T8 pending) | —                |
+| P13 DevOps & demo              | 🟨 in progress (T1 Dockerfiles ✅; T2 compose profile ✅; T3 image publish ✅; T4 deployment config ✅; T5 observability ✅; T6 seed + sandbox ✅; T7 docs ✅; T8 pending) | —                |
 
 Status legend: ⬜ not started · 🟨 in progress · ✅ done & verified · ⛔ blocked (note why in `project.md`).
 
