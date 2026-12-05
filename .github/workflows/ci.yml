@@ -52,6 +52,14 @@ jobs:
       - name: Typecheck
         run: pnpm -r typecheck
 
+      - name: Generate the OpenAPI document
+        # `apps/api/openapi.json` is a build artifact, deliberately not committed
+        # (see `.gitignore` and `src/openapi/document.test.ts`). The API suite reads
+        # the written file, so a clean checkout has to produce it first — the same
+        # command a client generator would run. It needs the shared packages, which
+        # the step above already built.
+        run: pnpm generate:api
+
       - name: Unit tests with coverage gate
         # Sequential on purpose: the db and api suites each boot PostgreSQL
         # containers, and running both at once starves the jsdom suites of CPU

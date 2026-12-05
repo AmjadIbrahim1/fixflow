@@ -9,17 +9,22 @@ same ref.
 Mark **all five** job names as required status checks in the repository's branch protection (or
 ruleset) for `main`:
 
-| Required check name                          | What it proves                                                                | Run it locally                                                                 |
-| -------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `Quality · format, lint, typecheck, unit`    | Prettier, ESLint, TypeScript, and the whole Vitest suite with the 80% floor   | `pnpm format:check && pnpm -r lint && pnpm -r typecheck && pnpm test:coverage` |
-| `Integration · Postgres + Redis`             | The API integration suite and its per-module count, against migrated services | `pnpm infra:up && pnpm db:migrate && pnpm -C apps/api test:integration:report` |
-| `Build · all packages and apps`              | Every workspace package and app compiles/emits                                | `pnpm -r build`                                                                |
-| `Knip · unused files, exports, dependencies` | No dead files, exports, types, or install-only dependencies                   | `pnpm knip`                                                                    |
-| `E2E · seeded Chromium smoke`                | The seven browser journeys, against a real seeded stack                       | see below                                                                      |
+| Required check name                          | What it proves                                                                | Run it locally                                                                                      |
+| -------------------------------------------- | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `Quality · format, lint, typecheck, unit`    | Prettier, ESLint, TypeScript, and the whole Vitest suite with the 80% floor   | `pnpm format:check && pnpm -r lint && pnpm -r typecheck && pnpm generate:api && pnpm test:coverage` |
+| `Integration · Postgres + Redis`             | The API integration suite and its per-module count, against migrated services | `pnpm infra:up && pnpm db:migrate && pnpm -C apps/api test:integration:report`                      |
+| `Build · all packages and apps`              | Every workspace package and app compiles/emits                                | `pnpm -r build`                                                                                     |
+| `Knip · unused files, exports, dependencies` | No dead files, exports, types, or install-only dependencies                   | `pnpm knip`                                                                                         |
+| `E2E · seeded Chromium smoke`                | The seven browser journeys, against a real seeded stack                       | see below                                                                                           |
 
 The quality job uploads every package's coverage report as the `coverage` artifact. The E2E job
 uploads the Playwright trace, screenshots, and report as `playwright-artifacts` when it fails, and
 prints the API/worker/web logs in the job output.
+
+`pnpm generate:api` is a required step of the quality job, not an optional pre-step:
+`apps/api/openapi.json` is git-ignored, and `src/openapi/document.test.ts` deliberately reads the
+written file instead of regenerating it. Without that step a clean checkout fails five document
+tests — exactly what the first hosted run found on 2026-12-05.
 
 ## E2E job
 
