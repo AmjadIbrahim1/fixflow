@@ -103,6 +103,11 @@ from git.
    discovery tables). It refuses the documented development password when
    `NODE_ENV=production`.
 
+   > Neon's owner is a member of `neon_superuser`, which can create a
+   > `BYPASSRLS` role. If your provider refuses that attribute to the migration
+   > role, create `fixflow_discovery` with a superuser first: the migration fails
+   > closed rather than deploying a worker whose scans silently return nothing.
+
 5. Verify the roles:
 
    ```sh
