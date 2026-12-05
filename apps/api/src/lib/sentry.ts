@@ -62,6 +62,14 @@ export interface ApiSentryOptions {
   /** Errors only by default; tracing is a separate budget decision. */
   tracesSampleRate?: number;
   /**
+   * Tags attached to every event from this process.
+   *
+   * Demo mode passes `{ demo: 'true' }` so a sandbox visitor's errors are
+   * filterable in one click — a portfolio demo's noise must not look like the
+   * real deployment's (edgeCases Q100).
+   */
+  tags?: Record<string, string> | undefined;
+  /**
    * Test seam: a transport that records envelopes instead of POSTing them.
    *
    * The alternative — asserting on a mocked SDK — would prove that this module
@@ -120,6 +128,7 @@ export function createApiSentryReporter(options: ApiSentryOptions): ApiSentryRep
       dsn,
       environment: options.environment,
       ...(options.release === undefined ? {} : { release: options.release }),
+      ...(options.tags === undefined ? {} : { initialScope: { tags: options.tags } }),
       tracesSampleRate: options.tracesSampleRate ?? 0,
       ...(options.transport === undefined ? {} : { transport: options.transport }),
       /**

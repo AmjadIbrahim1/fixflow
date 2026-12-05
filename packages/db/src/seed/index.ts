@@ -12,6 +12,12 @@ import { nextInvoiceNumber, nextRequestCode } from '../index.js';
 import * as schema from '../schema/index.js';
 import { withTenant } from '../tenant.js';
 
+import {
+  SECOND_ORGANIZATION_ACCOUNTS,
+  seedSecondOrganization,
+  secondOrganizationSummary,
+} from './second-organization.js';
+
 import type { Database } from '../tenant.js';
 
 /**
@@ -171,6 +177,8 @@ const CATEGORIES = [
 export interface SeedSummary {
   tenantId: string;
   organizationSlug: string;
+  /** How many demo organizations exist: 1 before P13-T6, 2 after it. */
+  organizations: number;
   accounts: number;
   memberships: number;
   roles: number;
@@ -251,6 +259,10 @@ async function tenantExists(db: Database): Promise<boolean> {
 
 /** Counts that must be identical after a second run. */
 export async function demoSummary(db: Database): Promise<SeedSummary> {
+  // Read outside the tenant context: the isolation policy would hide every row of
+  // the second organization from a transaction scoped to the first.
+  const second = await secondOrganizationSummary(db);
+
   return withTenant(db, DEMO_TENANT_ID, async (tx) => {
     const [organization] = await tx
       .select({ slug: schema.organizations.slug })
@@ -338,6 +350,10 @@ export async function demoSummary(db: Database): Promise<SeedSummary> {
       quotes: quotes.length,
       invoices: invoices.length,
       slaPolicies: slaPolicies.length,
+      // The second organization lives in `second-organization.ts`; its accounts
+      // are the only probe that can say whether it exists without a second
+      // cross-tenant read.
+      organizations: second.accounts > 0 ? 2 : 1,
       created: false,
     };
   });
@@ -1005,6 +1021,15 @@ export async function seedDemo(db: Database): Promise<SeedSummary> {
     ]);
   });
 
+  /**
+   * The second organization (P13-T6).
+   *
+   * Created after the first tenant commits, and given the same password hash: the
+   * product's isolation claim is only demonstrable with two tenants, and the
+   * plan asked for two.
+   */
+  await seedSecondOrganization(db, passwordHash);
+
   return { ...(await demoSummary(db)), created: true };
 }
 
@@ -1040,6 +1065,16 @@ async function main(): Promise<void> {
     // eslint-disable-next-line no-console
     console.log(`\npassword for every account: ${DEMO_PASSWORD}`);
     for (const account of DEMO_ACCOUNTS) {
+      // eslint-disable-next-line no-console
+      console.log(`  ${account.role.padEnd(12)} ${account.email}`);
+    }
+
+    // The second organization's accounts are part of the demo credentials a
+    // reviewer needs (P13-T6), and a list that omits half the logins is how a
+    // reviewer concludes the second tenant does not exist.
+    // eslint-disable-next-line no-console
+    console.log(`\nsecond organization (${SECOND_ORGANIZATION_ACCOUNTS.length} accounts):`);
+    for (const account of SECOND_ORGANIZATION_ACCOUNTS) {
       // eslint-disable-next-line no-console
       console.log(`  ${account.role.padEnd(12)} ${account.email}`);
     }

@@ -133,7 +133,8 @@ The five required checks, their job names, local equivalents, and the E2E setup 
 [`docs/ci.md`](docs/ci.md).
 
 Errors, request ids, the PII scrub, and the two alerts are documented in
-[`docs/observability.md`](docs/observability.md).
+[`docs/observability.md`](docs/observability.md). Demo credentials, both demo
+organizations, and the expiring sandbox are in [`docs/demo.md`](docs/demo.md).
 
 The database suites start a disposable PostgreSQL container (Testcontainers) and apply the **product's
 own** migrations and bootstrap SQL, so a suite cannot pass against a schema nothing deploys.

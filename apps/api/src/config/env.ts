@@ -169,6 +169,13 @@ const envSchema = z
     QUEUE_BACKLOG_ALERT_THRESHOLD: z.coerce.number().int().min(1).default(500),
 
     DEMO_MODE: booleanish.default(false),
+    /**
+     * Requests one sandbox tenant may create (P13-T6 / edge Q100).
+     *
+     * Applied only while `DEMO_MODE` is on: a real deployment has no quota, and
+     * the check would be one extra count per request for no benefit.
+     */
+    SANDBOX_REQUEST_QUOTA: z.coerce.number().int().min(1).max(1_000).default(25),
   })
   .superRefine((env, ctx) => {
     if (env.STORAGE_DRIVER !== 'r2') return;

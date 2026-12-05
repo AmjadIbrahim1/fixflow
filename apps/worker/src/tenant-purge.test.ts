@@ -100,4 +100,22 @@ describe('tenant purge', () => {
     expect(purge).not.toHaveBeenCalled();
     expect(result).toEqual({ expired: 1, objects: 0, purged: [], postponed: ['tenant-a'] });
   });
+
+  it('names the rule in the log, because two purges run each sweep', async () => {
+    // The deletion grace window (P10-T3) and an expired sandbox (P13-T6) share
+    // this code; without the label an operator cannot tell which one emptied a
+    // tenant, and the sandbox runs unattended every five minutes.
+    const log = vi.fn();
+    await runTenantPurge({
+      store: store({ listExpired: async () => ['sandbox-1'], purge: async (ids) => [...ids] }),
+      now: () => NOW,
+      log,
+      label: 'sandbox',
+    });
+
+    const purgedLine = log.mock.calls.find(
+      ([message]) => message === 'purged expired organizations',
+    );
+    expect(purgedLine?.[1]).toMatchObject({ ids: ['sandbox-1'], label: 'sandbox' });
+  });
 });

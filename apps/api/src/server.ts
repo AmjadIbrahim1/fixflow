@@ -23,6 +23,7 @@ import { SessionCookie } from './modules/auth/session-cookie.js';
 import { SessionStore } from './modules/auth/session-store.js';
 import { BillingService } from './modules/billing/service.js';
 import { CategoryService } from './modules/categories/service.js';
+import { SandboxService } from './modules/demo/service.js';
 import { InvitationService } from './modules/invitations/service.js';
 import { ActivityService } from './modules/maintenance/activity.js';
 import { CommentService } from './modules/maintenance/comments.js';
@@ -79,6 +80,17 @@ const RESET_WINDOW_MS = 15 * 60 * 1000;
  */
 const REQUEST_CREATE_LIMIT = 5;
 const REQUEST_CREATE_WINDOW_MS = 60 * 1000;
+
+/**
+ * Sandboxes one address may start per hour (P13-T6 / edge Q100).
+ *
+ * Three, not three hundred: the abuse this stops is a script filling the database
+ * with tenants, while a person showing the demo to a colleague reloads a page a
+ * couple of times. The budget is per address and per hour, and it is separate
+ * from the login limiter so a demo visitor cannot spend a real account's budget.
+ */
+const SANDBOX_CREATE_LIMIT = 3;
+const SANDBOX_WINDOW_MS = 60 * 60 * 1000;
 
 interface Infrastructure {
   dependencies: ApiDependencies;
@@ -205,6 +217,8 @@ function buildInfrastructure(
       limit: REQUEST_CREATE_LIMIT,
       windowMs: REQUEST_CREATE_WINDOW_MS,
     }),
+    // Sandbox only: a demo tenant has an allowance, a real one does not (Q100).
+    ...(env.DEMO_MODE ? { requestQuota: env.SANDBOX_REQUEST_QUOTA } : {}),
     // The email half of a notification is debounced; the in-app row was
     // already written inside the mutation's transaction.
     notifications: notificationScheduler,
@@ -387,6 +401,22 @@ function buildInfrastructure(
       activity: new ActivityService({ db }),
       maintenance,
       realtimeTickets,
+      /**
+       * The sandbox demo (P13-T6). Constructed always, enabled only in demo mode:
+       * a deployment that turns `DEMO_MODE` off must answer `404` for
+       * `/demo/sandbox`, and an unauthenticated route that creates tenants is not
+       * something to leave reachable by accident.
+       */
+      demo: new SandboxService({
+        db,
+        enabled: env.DEMO_MODE,
+        limiter: new RateLimiter(redis, {
+          name: 'demo.sandbox',
+          limit: SANDBOX_CREATE_LIMIT,
+          windowMs: SANDBOX_WINDOW_MS,
+        }),
+        requestQuota: env.SANDBOX_REQUEST_QUOTA,
+      }),
       auth: new AuthService({
         db,
         emailQueue,
@@ -437,6 +467,8 @@ function main(): void {
     environment: env.SENTRY_ENVIRONMENT,
     release: env.RELEASE_VERSION,
     tracesSampleRate: env.SENTRY_TRACES_SAMPLE_RATE,
+    // A demo visitor's errors are tagged so they never look like production's.
+    ...(env.DEMO_MODE ? { tags: { demo: 'true' } } : {}),
   });
   logger.info(
     {

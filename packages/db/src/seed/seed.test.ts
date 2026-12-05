@@ -6,6 +6,12 @@ import { startTestDatabase, type TestDatabase } from '../../test/helpers/databas
 import * as schema from '../schema/index.js';
 import { withTenant } from '../tenant.js';
 
+import {
+  SECOND_ORGANIZATION_ACCOUNTS,
+  SECOND_TENANT_ID,
+  secondOrganizationSummary,
+} from './second-organization.js';
+
 import { DEMO_ACCOUNTS, DEMO_PASSWORD, DEMO_TENANT_ID, demoSummary, seedDemo } from './index.js';
 
 /**
@@ -38,6 +44,7 @@ describe('seedDemo', () => {
     expect(summary).toMatchObject({
       tenantId: DEMO_TENANT_ID,
       organizationSlug: 'nile-facilities',
+      organizations: 2,
       accounts: DEMO_ACCOUNTS.length,
       memberships: DEMO_ACCOUNTS.length,
       roles: 6,
@@ -83,7 +90,8 @@ describe('seedDemo', () => {
           permission: schema.rolePermissions.permissionKey,
         })
         .from(schema.rolePermissions)
-        .innerJoin(schema.roles, eq(schema.roles.id, schema.rolePermissions.roleId)),
+        .innerJoin(schema.roles, eq(schema.roles.id, schema.rolePermissions.roleId))
+        .where(eq(schema.rolePermissions.tenantId, DEMO_TENANT_ID)),
     );
 
     const admin = grants.filter((row) => row.systemKey === 'org_admin');
@@ -110,7 +118,8 @@ describe('seedDemo', () => {
           startedAt: schema.slaInstances.startedAt,
           resolutionDueAt: schema.slaInstances.resolutionDueAt,
         })
-        .from(schema.slaInstances),
+        .from(schema.slaInstances)
+        .where(eq(schema.slaInstances.tenantId, DEMO_TENANT_ID)),
     );
 
     expect(instances).toHaveLength(3);
@@ -129,6 +138,7 @@ describe('seedDemo', () => {
       tx
         .select({ code: schema.maintenanceRequests.code })
         .from(schema.maintenanceRequests)
+        .where(eq(schema.maintenanceRequests.tenantId, DEMO_TENANT_ID))
         .orderBy(schema.maintenanceRequests.code),
     );
 
@@ -159,15 +169,57 @@ describe('seedDemo', () => {
           userId: schema.organizationMembers.userId,
           status: schema.organizationMembers.status,
         })
-        .from(schema.organizationMembers),
+        .from(schema.organizationMembers)
+        .where(eq(schema.organizationMembers.tenantId, DEMO_TENANT_ID)),
     );
 
     const links = await withTenant(testDb.db, DEMO_TENANT_ID, async (tx) =>
-      tx.select({ relation: schema.unitMembers.relation }).from(schema.unitMembers),
+      tx
+        .select({ relation: schema.unitMembers.relation })
+        .from(schema.unitMembers)
+        .where(eq(schema.unitMembers.tenantId, DEMO_TENANT_ID)),
     );
 
     expect(links).toHaveLength(1);
     expect(links[0]?.relation).toBe('owner');
     expect(members.filter((row) => row.status === 'pending')).toHaveLength(1);
+  });
+
+  it('creates a second organization with its own resident and request', async () => {
+    const second = await secondOrganizationSummary(testDb.db);
+
+    expect(second).toMatchObject({
+      tenantId: SECOND_TENANT_ID,
+      organizationSlug: 'maadi-gardens',
+      accounts: SECOND_ORGANIZATION_ACCOUNTS.length,
+      requests: 1,
+    });
+
+    /**
+     * The two tenants hold different rows.
+     *
+     * This is a data assertion, not the isolation proof: the test container's
+     * connection is a superuser, which bypasses RLS, so "tenant A cannot read
+     * tenant B" is asserted in the dedicated RLS suite against the runtime role.
+     * What the seed has to get right is that two separate workspaces exist.
+     */
+    const firstTenantRequestCodes = await withTenant(testDb.db, DEMO_TENANT_ID, async (tx) =>
+      tx
+        .select({ code: schema.maintenanceRequests.code })
+        .from(schema.maintenanceRequests)
+        .where(eq(schema.maintenanceRequests.tenantId, DEMO_TENANT_ID))
+        .orderBy(schema.maintenanceRequests.code),
+    );
+    const secondTenantRequestCodes = await withTenant(testDb.db, SECOND_TENANT_ID, async (tx) =>
+      tx
+        .select({ code: schema.maintenanceRequests.code })
+        .from(schema.maintenanceRequests)
+        .where(eq(schema.maintenanceRequests.tenantId, SECOND_TENANT_ID)),
+    );
+
+    expect(firstTenantRequestCodes).toHaveLength(5);
+    // Its own counter starts at one: a second tenant must not inherit the first's
+    // numbering, which is per tenant by design.
+    expect(secondTenantRequestCodes.map((row) => row.code)).toEqual(['REQ-000001']);
   });
 });

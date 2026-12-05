@@ -108,6 +108,16 @@ export const ERROR_CODES = {
   /** A tenant names its roles, and two roles with the same name are unreachable. */
   ROLE_NAME_TAKEN: 409,
 
+  // demo sandbox (P13-T6)
+  /**
+   * A sandbox tenant has spent its request allowance (edge Q100).
+   *
+   * `429` and a code of its own rather than `RATE_LIMITED`: the request is
+   * allowed, the *workspace* is spent, and the UI can say "this demo is full"
+   * instead of "slow down", which would be wrong advice.
+   */
+  DEMO_QUOTA_EXCEEDED: 429,
+
   // files
   INVALID_FILE_TYPE: 400,
   FILE_TOO_LARGE: 413,

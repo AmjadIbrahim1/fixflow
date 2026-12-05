@@ -146,6 +146,15 @@ export interface MaintenanceServiceOptions {
   /** Per-member ceiling on request creation (edgeCases Q39). */
   createLimiter?: RateLimiter;
   /**
+   * Requests one tenant may ever hold, for a sandbox demo (P13-T6 / edge Q100).
+   *
+   * Per **tenant**, not per deployment: one visitor's hundred requests must not
+   * spend another visitor's quota, and the sandbox tenant's own settings carry
+   * the number. Absent in a normal deployment, which is why the check never runs
+   * outside demo mode.
+   */
+  requestQuota?: number | undefined;
+  /**
    * Queues the batched notification email (P8-T3).
    *
    * Optional so a service built for a unit test does not need a queue: without it
@@ -184,6 +193,7 @@ export interface MaintenanceServiceOptions {
 export class MaintenanceService {
   private readonly db: Database;
   private readonly createLimiter: RateLimiter | undefined;
+  private readonly requestQuota: number | undefined;
   private readonly notifications: NotificationScheduler | undefined;
   private readonly realtime: RealtimeEmitter | undefined;
   private readonly dashboardCache: TenantCache | undefined;
@@ -192,6 +202,7 @@ export class MaintenanceService {
   constructor(options: MaintenanceServiceOptions) {
     this.db = options.db;
     this.createLimiter = options.createLimiter;
+    this.requestQuota = options.requestQuota;
     this.notifications = options.notifications;
     this.realtime = options.realtime;
     this.dashboardCache = options.dashboardCache;
@@ -211,6 +222,28 @@ export class MaintenanceService {
     };
 
     const detail = await withTenant(this.db, scope.tenantId, async (tx) => {
+      /**
+       * Sandbox quota (P13-T6 / edge Q100), inside the transaction that writes
+       * the request so the count and the insert cannot disagree.
+       *
+       * `429` rather than `403`: the caller is allowed to create requests — they
+       * have simply spent a demo allowance — and the response says so with a
+       * stable code the UI can translate.
+       */
+      if (this.requestQuota !== undefined) {
+        const [row] = await tx
+          .select({ value: sql<number>`count(*)::int` })
+          .from(maintenanceRequests)
+          .where(eq(maintenanceRequests.tenantId, scope.tenantId));
+
+        if ((row?.value ?? 0) >= this.requestQuota) {
+          throw AppError.fromCode(
+            'DEMO_QUOTA_EXCEEDED',
+            `This demo workspace has used its ${this.requestQuota} requests.`,
+          );
+        }
+      }
+
       await requireProperty(tx, scope.tenantId, input.propertyId);
 
       if (input.unitId !== undefined) {

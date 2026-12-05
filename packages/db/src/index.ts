@@ -37,6 +37,7 @@ export {
   findOrphanInvoiceCandidates,
   listActiveTenantIds,
   listExpiredOrganizationIds,
+  listExpiredSandboxOrganizationIds,
   purgeDeletedAttachments,
   purgeExpiredOrganizations,
   purgeOrganizations,

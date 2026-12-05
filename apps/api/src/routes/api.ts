@@ -10,6 +10,7 @@ import {
 import { createAuthRouter } from '../modules/auth/routes.js';
 import { createBillingRouter } from '../modules/billing/routes.js';
 import { createCategoriesRouter } from '../modules/categories/routes.js';
+import { createDemoRouter, type SandboxPort } from '../modules/demo/routes.js';
 import {
   createOrganizationInvitationsRouter,
   createPublicInvitationsRouter,
@@ -105,6 +106,12 @@ export interface ApiDependencies {
   preventive?: PreventiveService;
   /** Invoices, payments, and the issue snapshot (P11-T2). */
   billing?: BillingService;
+  /**
+   * The sandbox demo (P13-T6). Mounted as `POST /demo/sandbox`, without a session
+   * guard: the visitor has no account yet. Absent on a deployment that does not
+   * run a demo, and the route then answers 404.
+   */
+  demo?: SandboxPort;
   /** One-time socket tickets (P8-T4). Mounted as `POST /realtime/ticket`. */
   realtimeTickets?: RealtimeTicketStore;
   /** Required alongside the modules: their routes set and clear the session cookie. */
@@ -167,7 +174,16 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
     vendors,
     preventive,
     billing,
+    demo,
   } = dependencies;
+
+  /**
+   * The sandbox (P13-T6). Public on purpose: the visitor has no session, and the
+   * service is what refuses when demo mode is off.
+   */
+  if (demo !== undefined) {
+    router.use('/demo', createDemoRouter(demo));
+  }
 
   // Signed download links are opened by an `<img>`, which carries no session
   // cookie, so this router verifies the HMAC on the URL instead of the session.

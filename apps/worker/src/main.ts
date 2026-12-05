@@ -4,6 +4,7 @@ import {
   findReminderTargets,
   listActiveTenantIds,
   listExpiredOrganizationIds,
+  listExpiredSandboxOrganizationIds,
   memberRecipient,
   openDatabase,
   purgeOrganizations,
@@ -32,6 +33,7 @@ import { z } from 'zod';
 import { BullMqDeadLetterSink } from './dead-letter.js';
 import { createLogger } from './logger.js';
 import { createMailDriver } from './mail/index.js';
+import { createSuppressedMailDriver } from './mail/suppressed.js';
 import { startPeriodicLoop } from './periodic-loop.js';
 import { runPreventiveSweep } from './preventive-sweep.js';
 import { createCleanupProcessor } from './processors/cleanup.js';
@@ -296,11 +298,7 @@ async function main(): Promise<void> {
    * but nothing leaves the process.
    */
   const mailer: MailDriver = env.DEMO_MODE
-    ? {
-        async send(mail) {
-          log('email suppressed in demo mode', { to: mail.to });
-        },
-      }
+    ? createSuppressedMailDriver(log)
     : createMailDriver({
         driver: env.MAIL_DRIVER,
         from: env.MAIL_FROM,
@@ -721,6 +719,27 @@ async function main(): Promise<void> {
         log,
         store: {
           listExpired: (at) => listExpiredOrganizationIds(discoveryDatabase.db, at),
+          storageKeys: (tenantId) =>
+            withTenant(appDatabase.db, tenantId, (tx) => tenantStorageKeys(tx, tenantId)),
+          deleteObject: (key) => storage.delete(key),
+          purge: (ids) => purgeOrganizations(ownerDatabase.db, ids),
+        },
+      });
+
+      /**
+       * Sandbox expiry (P13-T6 / edge Q99).
+       *
+       * A visitor's tenant lives for six hours and then has to disappear on its
+       * own — nobody is going to ask. Same ordering as the grace purge above
+       * (objects, then rows) because the rule is the same: the rows are the only
+       * index of where the bytes live. `label` keeps the two log lines apart.
+       */
+      await runTenantPurge({
+        now: () => now,
+        log,
+        label: 'sandbox',
+        store: {
+          listExpired: (at) => listExpiredSandboxOrganizationIds(discoveryDatabase.db, at),
           storageKeys: (tenantId) =>
             withTenant(appDatabase.db, tenantId, (tx) => tenantStorageKeys(tx, tenantId)),
           deleteObject: (key) => storage.delete(key),

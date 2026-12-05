@@ -34,6 +34,15 @@ export interface TenantPurgeOptions {
   store: TenantPurgeStore;
   now?: () => Date;
   log?: LogFn;
+  /**
+   * Names the rule being applied, for the log line.
+   *
+   * Two purges run each sweep — a tenant past its deletion grace window, and an
+   * expired sandbox (P13-T6) — and they share every line of this code. Without a
+   * label an operator sees "purged organizations" twice and cannot tell which
+   * rule emptied which tenant.
+   */
+  label?: string;
 }
 
 export interface TenantPurgeResult {
@@ -49,6 +58,7 @@ export interface TenantPurgeResult {
 
 export async function runTenantPurge(options: TenantPurgeOptions): Promise<TenantPurgeResult> {
   const now = options.now?.() ?? new Date();
+  const label = options.label ?? 'tenant';
   const expired = await options.store.listExpired(now);
 
   const result: TenantPurgeResult = {
@@ -72,6 +82,7 @@ export async function runTenantPurge(options: TenantPurgeOptions): Promise<Tenan
       result.postponed.push(tenantId);
       options.log?.('tenant purge postponed: storage could not be emptied', {
         tenantId,
+        label,
         error: error instanceof Error ? error.message : String(error),
       });
     }
@@ -82,10 +93,11 @@ export async function runTenantPurge(options: TenantPurgeOptions): Promise<Tenan
   result.purged = await options.store.purge(ready);
 
   if (result.purged.length > 0 || result.objects > 0) {
-    options.log?.('purged organizations past their grace window', {
+    options.log?.('purged expired organizations', {
       count: result.purged.length,
       ids: result.purged,
       objects: result.objects,
+      label,
       ...(result.postponed.length > 0 ? { postponed: result.postponed } : {}),
     });
   }

@@ -145,6 +145,36 @@ export async function listExpiredOrganizationIds(ownerDb: Database, now: Date): 
 }
 
 /**
+ * The sandbox tenants whose expiry has passed (P13-T6, edge Q99).
+ *
+ * Read from `organizations.settings.sandbox.expiresAt` rather than from a column
+ * or a second table: the demo expiry is demo configuration, and adding a column
+ * would put a deployment concern in the tenant schema. `organizations` is one of
+ * the five tables the cross-tenant discovery role may `SELECT`, so the worker can
+ * find them without `BYPASSRLS`.
+ *
+ * A malformed setting (no `expiresAt`) is not expired: this sweep must never
+ * delete a tenant because a JSON key is missing.
+ */
+export async function listExpiredSandboxOrganizationIds(
+  ownerDb: Database,
+  now: Date,
+): Promise<string[]> {
+  const rows = await ownerDb
+    .select({ id: organizations.id })
+    .from(organizations)
+    .where(
+      and(
+        isNull(organizations.deletedAt),
+        sql`${organizations.settings} -> 'sandbox' ->> 'expiresAt' is not null`,
+        sql`(${organizations.settings} -> 'sandbox' ->> 'expiresAt')::timestamptz <= ${now}`,
+      ),
+    );
+
+  return rows.map((row) => row.id);
+}
+
+/**
  * Every object key one tenant owns, for the purge to delete.
  *
  * Runs inside `withTenant`: the keys live in a tenant-owned table, and a

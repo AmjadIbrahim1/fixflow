@@ -27,46 +27,47 @@ The demo tenant comes from the seed (P13-T6): `admin@nile.demo` /
 creation. Everything in the "Secret" column must come from the provider, never
 from git.
 
-| Variable                        | Local / CI                   | Production demo                               | Secret  |
-| ------------------------------- | ---------------------------- | --------------------------------------------- | ------- |
-| `NODE_ENV`                      | `development` / `test`       | `production`                                  | no      |
-| `LOG_LEVEL`                     | `debug` / `warn`             | `info`                                        | no      |
-| `API_PORT` / `PORT`             | `4000`                       | `4000`                                        | no      |
-| `DATABASE_URL`                  | `…@127.0.0.1:5433/fixflow`   | Neon **direct** owner URL, `?sslmode=require` | **yes** |
-| `DATABASE_URL_APP`              | `fixflow_app@127.0.0.1:5433` | Neon **pooled** URL for `fixflow_app`         | **yes** |
-| `DATABASE_URL_DISCOVERY`        | empty (falls back)           | Neon **pooled** URL for `fixflow_discovery`   | **yes** |
-| `APP_ROLE_PASSWORD`             | `fixflow_dev_password`       | generated, strong                             | **yes** |
-| `DISCOVERY_ROLE_PASSWORD`       | empty                        | generated, strong                             | **yes** |
-| `PGSSLMODE`                     | `disable`                    | (in the URLs)                                 | no      |
-| `REDIS_URL`                     | `redis://127.0.0.1:6379`     | Upstash `rediss://default:…`                  | **yes** |
-| `SESSION_SECRET`                | 32+ chars                    | Render `generateValue` (worker copies it)     | **yes** |
-| `API_PUBLIC_URL`                | `http://127.0.0.1:4000`      | Render `RENDER_EXTERNAL_URL`                  | no      |
-| `WEB_PUBLIC_URL`                | `http://127.0.0.1:5173`      | Vercel production URL                         | no      |
-| `CORS_ORIGINS`                  | `http://127.0.0.1:5173`      | Vercel production URL                         | no      |
-| `TRUST_PROXY_HOPS`              | `0`                          | `1` (Render terminates TLS)                   | no      |
-| `STORAGE_DRIVER`                | `local`                      | `r2`                                          | no      |
-| `STORAGE_LOCAL_DIR`             | `./uploads`                  | unused with R2                                | no      |
-| `R2_ACCOUNT_ID`                 | empty                        | Cloudflare account id                         | **yes** |
-| `R2_ACCESS_KEY_ID`              | empty                        | R2 token key id                               | **yes** |
-| `R2_SECRET_ACCESS_KEY`          | empty                        | R2 token secret                               | **yes** |
-| `R2_BUCKET`                     | empty                        | `fixflow-uploads`                             | no      |
-| `PDF_BROWSER_PATH`              | empty                        | `/usr/bin/chromium`                           | no      |
-| `PDF_MAX_CONCURRENCY`           | `2`                          | `2`                                           | no      |
-| `MAIL_DRIVER`                   | `smtp`                       | `resend`                                      | no      |
-| `MAIL_FROM`                     | `FixFlow Dev <…>`            | verified Resend sender                        | no      |
-| `SMTP_*`                        | Mailpit                      | unused                                        | —       |
-| `RESEND_API_KEY`                | empty                        | Resend API key                                | **yes** |
-| `DEV_TEST_EMAIL`                | empty                        | empty                                         | no      |
-| `WORKER_CONCURRENCY`            | `5`                          | `5`                                           | no      |
-| `SENTRY_DSN`                    | empty                        | project DSN (empty = telemetry off)           | **yes** |
-| `SENTRY_ENVIRONMENT`            | `development`                | `production`                                  | no      |
-| `SENTRY_TRACES_SAMPLE_RATE`     | `0`                          | `0` (errors only)                             | no      |
-| `RELEASE_VERSION`               | empty                        | the published image tag (`0.2.0`)             | no      |
-| `QUEUE_BACKLOG_ALERT_THRESHOLD` | `500`                        | `500` (the `/health/queues` 503 point)        | no      |
-| `VITE_SENTRY_DSN`               | empty                        | web project DSN (Vercel, **build-time**)      | no      |
-| `VITE_SENTRY_ENVIRONMENT`       | build mode                   | `production` (Vercel, build-time)             | no      |
-| `VITE_RELEASE_VERSION`          | empty                        | web release tag (Vercel, build-time)          | no      |
-| `DEMO_MODE`                     | `false`                      | `false` (or `true` to suppress all mail)      | no      |
+| Variable                        | Local / CI                   | Production demo                                 | Secret  |
+| ------------------------------- | ---------------------------- | ----------------------------------------------- | ------- |
+| `NODE_ENV`                      | `development` / `test`       | `production`                                    | no      |
+| `LOG_LEVEL`                     | `debug` / `warn`             | `info`                                          | no      |
+| `API_PORT` / `PORT`             | `4000`                       | `4000`                                          | no      |
+| `DATABASE_URL`                  | `…@127.0.0.1:5433/fixflow`   | Neon **direct** owner URL, `?sslmode=require`   | **yes** |
+| `DATABASE_URL_APP`              | `fixflow_app@127.0.0.1:5433` | Neon **pooled** URL for `fixflow_app`           | **yes** |
+| `DATABASE_URL_DISCOVERY`        | empty (falls back)           | Neon **pooled** URL for `fixflow_discovery`     | **yes** |
+| `APP_ROLE_PASSWORD`             | `fixflow_dev_password`       | generated, strong                               | **yes** |
+| `DISCOVERY_ROLE_PASSWORD`       | empty                        | generated, strong                               | **yes** |
+| `PGSSLMODE`                     | `disable`                    | (in the URLs)                                   | no      |
+| `REDIS_URL`                     | `redis://127.0.0.1:6379`     | Upstash `rediss://default:…`                    | **yes** |
+| `SESSION_SECRET`                | 32+ chars                    | Render `generateValue` (worker copies it)       | **yes** |
+| `API_PUBLIC_URL`                | `http://127.0.0.1:4000`      | Render `RENDER_EXTERNAL_URL`                    | no      |
+| `WEB_PUBLIC_URL`                | `http://127.0.0.1:5173`      | Vercel production URL                           | no      |
+| `CORS_ORIGINS`                  | `http://127.0.0.1:5173`      | Vercel production URL                           | no      |
+| `TRUST_PROXY_HOPS`              | `0`                          | `1` (Render terminates TLS)                     | no      |
+| `STORAGE_DRIVER`                | `local`                      | `r2`                                            | no      |
+| `STORAGE_LOCAL_DIR`             | `./uploads`                  | unused with R2                                  | no      |
+| `R2_ACCOUNT_ID`                 | empty                        | Cloudflare account id                           | **yes** |
+| `R2_ACCESS_KEY_ID`              | empty                        | R2 token key id                                 | **yes** |
+| `R2_SECRET_ACCESS_KEY`          | empty                        | R2 token secret                                 | **yes** |
+| `R2_BUCKET`                     | empty                        | `fixflow-uploads`                               | no      |
+| `PDF_BROWSER_PATH`              | empty                        | `/usr/bin/chromium`                             | no      |
+| `PDF_MAX_CONCURRENCY`           | `2`                          | `2`                                             | no      |
+| `MAIL_DRIVER`                   | `smtp`                       | `resend`                                        | no      |
+| `MAIL_FROM`                     | `FixFlow Dev <…>`            | verified Resend sender                          | no      |
+| `SMTP_*`                        | Mailpit                      | unused                                          | —       |
+| `RESEND_API_KEY`                | empty                        | Resend API key                                  | **yes** |
+| `DEV_TEST_EMAIL`                | empty                        | empty                                           | no      |
+| `WORKER_CONCURRENCY`            | `5`                          | `5`                                             | no      |
+| `SENTRY_DSN`                    | empty                        | project DSN (empty = telemetry off)             | **yes** |
+| `SENTRY_ENVIRONMENT`            | `development`                | `production`                                    | no      |
+| `SENTRY_TRACES_SAMPLE_RATE`     | `0`                          | `0` (errors only)                               | no      |
+| `RELEASE_VERSION`               | empty                        | the published image tag (`0.2.0`)               | no      |
+| `QUEUE_BACKLOG_ALERT_THRESHOLD` | `500`                        | `500` (the `/health/queues` 503 point)          | no      |
+| `VITE_SENTRY_DSN`               | empty                        | web project DSN (Vercel, **build-time**)        | no      |
+| `VITE_SENTRY_ENVIRONMENT`       | build mode                   | `production` (Vercel, build-time)               | no      |
+| `VITE_RELEASE_VERSION`          | empty                        | web release tag (Vercel, build-time)            | no      |
+| `DEMO_MODE`                     | `false`                      | `true` for a public sandbox demo (docs/demo.md) | no      |
+| `SANDBOX_REQUEST_QUOTA`         | `25`                         | `25` (requests one sandbox tenant may create)   | no      |
 
 ---
 
@@ -395,8 +396,11 @@ clean-account run should not need any step that is not written here.
   are account settings created from `docs/observability.md` §4.
 - **Realtime over Vercel** uses polling (see above); the compose profile keeps
   websockets.
-- **Sandbox mode** (per-visitor tenants, quotas, mail suppression) is still
-  P13-T6, not part of this deployment.
+- **Sandbox mode** is implemented (P13-T6): `DEMO_MODE=true` exposes
+  `POST /api/v1/demo/sandbox`, suppresses outbound mail, applies a per-tenant
+  request quota, and purges the tenant six hours later. See
+  [`docs/demo.md`](../demo.md). It is **off** in the compose profile and on Render
+  until the owner flips the flag.
 - **The demo seed creates one organization**, not the two the original P13-T6
   plan asked for.
 - Branch protection's five required check names (P12-T5) are a repository

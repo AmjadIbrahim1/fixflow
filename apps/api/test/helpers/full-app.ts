@@ -8,6 +8,7 @@ import { SessionCookie } from '../../src/modules/auth/session-cookie.js';
 import { SessionStore } from '../../src/modules/auth/session-store.js';
 import { BillingService } from '../../src/modules/billing/service.js';
 import { CategoryService } from '../../src/modules/categories/service.js';
+import { SandboxService } from '../../src/modules/demo/service.js';
 import { InvitationService } from '../../src/modules/invitations/service.js';
 import { ActivityService } from '../../src/modules/maintenance/activity.js';
 import { CommentService } from '../../src/modules/maintenance/comments.js';
@@ -108,6 +109,13 @@ export function createFullTestApp(db: Database): FullTestApp {
     comments: new CommentService({ db }),
     activity: new ActivityService({ db }),
     maintenance,
+    /**
+     * The sandbox is enabled in the full test app so the demo route exists for the
+     * route-authorization sweep — it is the one public, state-creating route, and
+     * a sweep that never sees it would be silent about the one that needs a
+     * deliberate review.
+     */
+    demo: new SandboxService({ db, enabled: true }),
     sessionCookie: new SessionCookie({
       name: 'ff_session',
       secret: SESSION_SECRET,
