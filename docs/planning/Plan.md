@@ -1222,6 +1222,7 @@ its tests:
 - **Files:** `render.yaml` (api + worker), `vercel.json` (web + `/api` rewrite), `docs/deployment/production-demo.md`
 - **Deliverable:** Neon Postgres (with `fixflow_app` role created by a documented script), Upstash Redis, R2 bucket + CORS, Resend domain, Sentry projects; migrations run as a release command, never at boot; documented env matrix per environment.
 - **Verify:** follow the doc from scratch on a clean account (or a dry-run checklist) with every command's expected output recorded.
+- **Status:** ✅ done 2026-12-05 — `render.yaml` (API web service from `ghcr.io/amjadibrahim1/fixflow-api:0.2.0` with `healthCheckPath: /health/ready` and migrations in `preDeployCommand`; worker from the same tag; every secret `sync: false`), `vercel.json` (Vite build + same-origin `/api` and `/socket.io` rewrites), and `docs/deployment/production-demo.md` (Neon, Upstash, R2 + CORS, Resend, Sentry projects, Render, Vercel, env matrix, expected outputs). **Two prerequisites were implemented because the stack is not deployable without them:** (1) `R2StorageDriver` — S3-compatible put/get/exists/delete, async SigV4 presigned URLs, content types, and a `createStorageDriver` factory shared by API and worker; `STORAGE_DRIVER=r2` is now accepted only with all four R2 values. (2) `fixflow_discovery` — `LOGIN BYPASSRLS` with `SELECT` on exactly `organizations`, `work_orders`, `work_order_assignments`, `maintenance_requests`, `sla_instances` (no `users`/`auth_tokens`, no writes); the worker uses `DATABASE_URL_DISCOVERY` for discovery and the owner connection only for purge. **Verified:** R2 driver against a real S3 server (S3Mock) — put/get/presign/delete and a presigned GET 200 with the same body; discovery-role suite **22 passed**; shared **178 tests**; full local **1327 tests / 165 files**; `render.yaml` validated against Render's JSON schema; release **v0.2.0** ([run 47553247711](https://github.com/AmjadIbrahim1/fixflow/actions/runs/47553247711)) green ×3 with `0.2.0`/`0.2`/`sha-49b04ae` tags resolving and pulling; the GHCR API answers `/health/ready` 200 and the worker starts; CI [47553242562](https://github.com/AmjadIbrahim1/fixflow/actions/runs/47553242562) green. **Dry run:** no Neon/Upstash/Cloudflare/Resend/Render/Vercel billing account was available here, so the provider-side path is the recorded checklist with every expected output (the plan allows this); the parts that could be executed were. **Still open (not this task):** Sentry SDK wiring (P13-T5), Vercel realtime is polling-only, sandbox mode (P13-T6), and the one-org seed.
 
 ### P13-T5 — Sentry and observability
 
@@ -1291,22 +1292,22 @@ Live demo URL returns 200; login with demo credentials works; one full request l
 
 ## 7. Progress Tracker
 
-| Phase                          | Status                                                                                                                            | Exit verified on |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
-| P0 Monorepo & tooling          | ✅ done & verified                                                                                                                | 2026-11-26       |
-| P1 Backend foundation          | ✅ done & verified                                                                                                                | 2026-11-26       |
-| P2 Frontend foundation         | ✅ done & verified                                                                                                                | 2026-11-26       |
-| P3 Auth & RLS spine            | ✅ done & verified                                                                                                                | 2026-11-27       |
-| P4 Properties & assets         | ✅ done & verified                                                                                                                | 2026-11-28       |
-| P5 Requests slice              | ✅ done & verified                                                                                                                | 2026-11-28       |
-| P6 Work orders & technician    | ✅ done & verified                                                                                                                | 2026-11-28       |
-| P7 SLA engine                  | ✅ done & verified                                                                                                                | 2026-11-29       |
-| P8 Notifications & realtime    | ✅ done & verified                                                                                                                | 2026-11-30       |
-| P9 Dashboard, reports, search  | ✅ done & verified                                                                                                                | 2026-12-01       |
-| P10 Admin, vendors, preventive | ✅ done & verified                                                                                                                | 2026-12-03       |
-| P11 Billing                    | ✅ done & verified                                                                                                                | 2026-12-03       |
-| P12 Testing & quality          | ✅ done & verified (T1–T5; hosted run 47525377385 green)                                                                          | 2026-12-05       |
-| P13 DevOps & demo              | 🟨 in progress (T1 Dockerfiles ✅; T2 compose profile ✅; T3 image publish ✅; T6 seed ✅, sandbox pending; T4–T5, T7–T8 pending) | —                |
+| Phase                          | Status                                                                                                                                                  | Exit verified on |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| P0 Monorepo & tooling          | ✅ done & verified                                                                                                                                      | 2026-11-26       |
+| P1 Backend foundation          | ✅ done & verified                                                                                                                                      | 2026-11-26       |
+| P2 Frontend foundation         | ✅ done & verified                                                                                                                                      | 2026-11-26       |
+| P3 Auth & RLS spine            | ✅ done & verified                                                                                                                                      | 2026-11-27       |
+| P4 Properties & assets         | ✅ done & verified                                                                                                                                      | 2026-11-28       |
+| P5 Requests slice              | ✅ done & verified                                                                                                                                      | 2026-11-28       |
+| P6 Work orders & technician    | ✅ done & verified                                                                                                                                      | 2026-11-28       |
+| P7 SLA engine                  | ✅ done & verified                                                                                                                                      | 2026-11-29       |
+| P8 Notifications & realtime    | ✅ done & verified                                                                                                                                      | 2026-11-30       |
+| P9 Dashboard, reports, search  | ✅ done & verified                                                                                                                                      | 2026-12-01       |
+| P10 Admin, vendors, preventive | ✅ done & verified                                                                                                                                      | 2026-12-03       |
+| P11 Billing                    | ✅ done & verified                                                                                                                                      | 2026-12-03       |
+| P12 Testing & quality          | ✅ done & verified (T1–T5; hosted run 47525377385 green)                                                                                                | 2026-12-05       |
+| P13 DevOps & demo              | 🟨 in progress (T1 Dockerfiles ✅; T2 compose profile ✅; T3 image publish ✅; T4 deployment config ✅; T6 seed ✅, sandbox pending; T5, T7–T8 pending) | —                |
 
 Status legend: ⬜ not started · 🟨 in progress · ✅ done & verified · ⛔ blocked (note why in `project.md`).
 
