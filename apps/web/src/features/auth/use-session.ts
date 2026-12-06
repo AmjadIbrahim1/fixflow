@@ -1,4 +1,4 @@
-﻿import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { authApi, type Me, type MyMembership } from './auth-api';
 
@@ -109,4 +109,19 @@ export function useLogout() {
  */
 export function useRegister() {
   return useMutation({ mutationFn: authApi.register });
+}
+
+/**
+ * Whether this deployment is a demo (P13-T12).
+ *
+ * Cached for the life of the tab: the answer is a deployment fact, not state
+ * that changes while somebody fills in a form.
+ */
+export function useDemoStatus() {
+  return useQuery({
+    queryKey: ['demo-status'],
+    queryFn: authApi.demoStatus,
+    staleTime: Infinity,
+    retry: false,
+  });
 }

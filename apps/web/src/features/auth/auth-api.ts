@@ -66,9 +66,22 @@ export const authApi = {
   logout: () => api.post<void>('/auth/logout'),
 
   register: (input: RegisterInput) =>
-    api.post<{ userId: string; requiresEmailVerification: true }>('/auth/register', {
+    api.post<{ userId: string; requiresEmailVerification: boolean }>('/auth/register', {
       body: input,
     }),
+
+  /**
+   * Whether this deployment is a demo (P13-T12).
+   *
+   * `404` is the ordinary answer outside demo mode: the route is mounted only
+   * when the server's demo surface is on, so a real deployment never sees it. Any
+   * failure means "no demo note" rather than an error screen — the note is
+   * cosmetic, and registration still works either way.
+   */
+  demoStatus: () =>
+    api
+      .get<{ demoMode: boolean }>('/demo/status')
+      .catch((): { demoMode: boolean } => ({ demoMode: false })),
 
   verifyEmail: (token: string) =>
     api.post<{ verified: true }>('/auth/verify-email', { body: { token } }),

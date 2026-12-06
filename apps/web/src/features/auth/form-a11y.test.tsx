@@ -85,8 +85,13 @@ describe('registration form validation', () => {
       expect(describedBy.split(' ')).toContain(screen.getByText(message).id);
     }
 
-    // Validation is a client concern: nothing reached the network.
-    expect(fetchSpy).not.toHaveBeenCalled();
+    // Validation is a client concern: no registration reached the network. The
+    // screen does ask one unrelated question on mount (`/demo/status`, P13-T12), so
+    // the assertion is about the submit, not about `fetch` in general.
+    const registrationCalls = fetchSpy.mock.calls.filter(([input]) =>
+      String(input).includes('/auth/register'),
+    );
+    expect(registrationCalls).toHaveLength(0);
   });
 
   it('clears the error of the field that was fixed and leaves the others alone', async () => {
@@ -111,12 +116,20 @@ describe('registration form validation', () => {
 
   it('reports a server refusal in the interface language, keeping what was typed', async () => {
     const user = userEvent.setup();
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(
+    // A fresh response per call: the register screen also asks `/demo/status` on
+    // mount, and one shared body cannot be read twice (2026-12-06).
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input).includes('/demo/status')) {
+        return new Response(JSON.stringify({ error: { code: 'NOT_FOUND' } }), {
+          status: 404,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(
         JSON.stringify({ error: { code: 'EMAIL_TAKEN', message: 'هذا البريد مستخدم' } }),
         { status: 409, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
+      );
+    });
 
     renderRegister();
 

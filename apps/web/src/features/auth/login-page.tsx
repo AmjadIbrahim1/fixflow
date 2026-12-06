@@ -6,7 +6,7 @@ import { Navigate, useNavigate, useSearchParams } from 'react-router';
 import { z } from 'zod';
 
 import { AuthInput, PasswordInput, SubmitButton } from './auth-fields';
-import { AuthLayout, BackToSite, FormError } from './auth-layout';
+import { AuthLayout, AuthNotice, BackToSite, FormError } from './auth-layout';
 import { useSessionState } from './session-context';
 import { useLogin } from './use-session';
 
@@ -85,6 +85,12 @@ export default function LoginPage() {
         noValidate
       >
         <FormError messageKey={login.error ? errorMessageKey(login.error) : null} />
+
+        {/* A demo sign-up creates a ready account and lands here (P13-T12), so
+            this is the only confirmation the person ever sees. */}
+        {params.get('created') === '1' && login.error === null ? (
+          <AuthNotice tone="success">{t('auth.accountCreated')}</AuthNotice>
+        ) : null}
 
         <Field
           label={t('auth.email')}

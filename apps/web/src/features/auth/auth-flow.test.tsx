@@ -56,12 +56,22 @@ interface Stub {
 
 /** Routes by path suffix so the order of calls does not matter. */
 function mockFetch(routes: Record<string, Stub | (() => Stub)>): void {
+  /**
+   * `/demo/status` is asked by the register screen on mount (P13-T12). Every test
+   * that does not care about that note gets the production answer — 404, no demo —
+   * so the only tests that see it are the ones that ask for it.
+   */
+  const all: Record<string, Stub | (() => Stub)> = {
+    '/demo/status': { status: 404, body: { error: { code: 'NOT_FOUND' } } },
+    ...routes,
+  };
+
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const url = String(input);
-    const match = Object.keys(routes).find((path) => url.includes(path));
+    const match = Object.keys(all).find((path) => url.includes(path));
     if (match === undefined) throw new Error(`unexpected request: ${url}`);
 
-    const entry = routes[match];
+    const entry = all[match];
     if (entry === undefined) throw new Error(`unexpected request: ${url}`);
     const stub = typeof entry === 'function' ? entry() : entry;
     return new Response(stub.body === undefined ? null : JSON.stringify(stub.body), {
@@ -164,6 +174,63 @@ describe('registration', () => {
     expect(
       await screen.findByText(/we sent a confirmation link to mona@example\.test/i),
     ).toBeInTheDocument();
+  });
+
+  /**
+   * The demo path (P13-T12, 2026-12-06). A visitor with no mailbox must be able to
+   * finish, and must be told why before they type.
+   */
+  describe('demo deployment', () => {
+    it('says on the form that no email is needed', async () => {
+      mockFetch({ '/demo/status': { status: 200, body: { demoMode: true } } });
+
+      renderAt(<RegisterPage />, '/register');
+
+      expect(await screen.findByTestId('demo-note')).toHaveTextContent(
+        /without the Resend email step/i,
+      );
+    });
+
+    it('shows no note when the server is not a demo', async () => {
+      mockFetch({});
+
+      renderAt(<RegisterPage />, '/register');
+
+      // The 404 default from `mockFetch`: the note must not be a promise the
+      // deployment cannot keep.
+      await waitFor(() => {
+        expect(screen.queryByTestId('demo-note')).toBeNull();
+      });
+    });
+
+    it('goes straight to sign-in when the account came back verified', async () => {
+      mockFetch({
+        '/demo/status': { status: 200, body: { demoMode: true } },
+        '/auth/register': {
+          status: 201,
+          body: { userId: me.id, requiresEmailVerification: false },
+        },
+      });
+
+      renderAt(<RegisterPage />, '/register');
+
+      await userEvent.type(screen.getByLabelText(/name/i), 'Mona');
+      await userEvent.type(screen.getByLabelText(/email/i), 'mona@example.test');
+      await userEvent.type(screen.getByLabelText(/password/i), 'correct horse battery');
+      await userEvent.click(screen.getByRole('button', { name: /create account/i }));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('location')).toHaveTextContent('/login?created=1');
+      });
+    });
+
+    it('confirms the new account on the sign-in screen', async () => {
+      mockFetch({});
+
+      renderAt(<LoginPage />, '/login?created=1&email=mona%40example.test');
+
+      expect(await screen.findByText('Your account is ready. Sign in now.')).toBeInTheDocument();
+    });
   });
 });
 

@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Mail, User } from 'lucide-react';
+import { Info, Mail, User } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useNavigate } from 'react-router';
@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { AuthInput, PasswordInput, SubmitButton } from './auth-fields';
 import { AuthLayout, BackToSite, FormError } from './auth-layout';
 import { useSessionState } from './session-context';
-import { useRegister } from './use-session';
+import { useDemoStatus, useRegister } from './use-session';
 
 import { Field } from '@/components/ui/primitives';
 import { errorMessageKey } from '@/lib/api-errors';
@@ -32,13 +32,20 @@ type RegisterValues = z.infer<typeof schema>;
  * address is confirmed, so the honest next screen is "check your inbox". The
  * email travels in the query string (not a secret) so the resend button on that
  * screen knows where to send.
+ *
+ * A demo deployment is the exception (P13-T12): there the account comes back
+ * already verified, no message is queued, and the note on this screen says so
+ * before anybody types. Which screen to show is decided by the server's answer,
+ * never by guessing from the build.
  */
 export default function RegisterPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const language = useLanguageStore((state) => state.language);
   const registerUser = useRegister();
+  const demo = useDemoStatus();
   const session = useSessionState();
+  const demoMode = demo.data?.demoMode === true;
 
   const {
     register,
@@ -52,8 +59,18 @@ export default function RegisterPage() {
   const onSubmit = handleSubmit(async (values) => {
     registerUser.reset();
     try {
-      await registerUser.mutateAsync({ ...values, locale: language });
-      await navigate(`/verify-email?sent=1&email=${encodeURIComponent(values.email)}`, {
+      const created = await registerUser.mutateAsync({ ...values, locale: language });
+
+      if (created.requiresEmailVerification) {
+        await navigate(`/verify-email?sent=1&email=${encodeURIComponent(values.email)}`, {
+          replace: true,
+        });
+        return;
+      }
+
+      // No inbox in this loop: the account is ready, so the next step is the
+      // sign-in form rather than a screen asking for a link that was never sent.
+      await navigate(`/login?created=1&email=${encodeURIComponent(values.email)}`, {
         replace: true,
       });
     } catch {
@@ -81,6 +98,16 @@ export default function RegisterPage() {
         noValidate
       >
         <FormError messageKey={registerUser.error ? errorMessageKey(registerUser.error) : null} />
+
+        {demoMode ? (
+          <p
+            data-testid="demo-note"
+            className="flex items-start gap-2 rounded-md border border-[var(--color-border)] bg-[var(--color-surface-muted)] p-3 text-xs leading-relaxed text-[var(--color-ink-muted)]"
+          >
+            <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
+            <span>{t('auth.demoNoEmailNote')}</span>
+          </p>
+        ) : null}
 
         <Field
           label={t('auth.name')}

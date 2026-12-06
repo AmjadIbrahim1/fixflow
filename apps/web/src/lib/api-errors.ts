@@ -33,6 +33,14 @@ const CODE_KEYS: Record<string, string> = {
   ORGANIZATION_DELETED: 'auth.errors.organizationDeleted',
   FORBIDDEN: 'auth.errors.forbidden',
   RATE_LIMITED: 'auth.errors.rateLimited',
+  /**
+   * The CSRF origin guard's refusal (2026-12-06).
+   *
+   * It used to fall through to `errors.generic`, which is how "open the app at
+   * the LAN address instead of 127.0.0.1" presented itself as "something went
+   * wrong, try again" — an unfixable message for a fixable cause.
+   */
+  CSRF_ORIGIN_REJECTED: 'auth.errors.originRejected',
   NETWORK_ERROR: 'auth.errors.network',
   VALIDATION_ERROR: 'auth.errors.validation',
 

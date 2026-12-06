@@ -58,12 +58,25 @@ function renderAt(ui: React.ReactElement, path: string) {
 }
 
 function mockSession(status: number, body?: unknown): void {
-  vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-    new Response(body === undefined ? null : JSON.stringify(body), {
+  /**
+   * A **fresh** `Response` per call (2026-12-06): a response body can be read once,
+   * and the register screen now asks two questions on mount (`/auth/me` and
+   * `/demo/status`). One shared object made the second reader fail with "Body is
+   * unusable", which looked like a session that never resolved.
+   */
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const url = String(input);
+    if (url.includes('/demo/status')) {
+      return new Response(JSON.stringify({ error: { code: 'NOT_FOUND' } }), {
+        status: 404,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    return new Response(body === undefined ? null : JSON.stringify(body), {
       status,
       headers: { 'Content-Type': 'application/json' },
-    }),
-  );
+    });
+  });
 }
 
 beforeEach(() => {

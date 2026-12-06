@@ -1,4 +1,4 @@
-﻿{
+{
   "app": {
     "name": "FixFlow",
     "tagline": "Maintenance operations"
@@ -245,6 +245,8 @@
     "noAccount": "No account yet?",
     "haveAccount": "Already have an account?",
     "signUp": "Create account",
+    "accountCreated": "Your account is ready. Sign in now.",
+    "demoNoEmailNote": "You can create an account without the Resend email step because this project is a demo, so you can try the whole site. Resend is really wired in, but a test account on Resend can only mail its owner's address until a domain is verified — so this account is created already confirmed and waits for no message.",
     "signIn": "Sign in",
     "signOut": "Sign out",
     "pendingTitle": "Your account is awaiting approval",
@@ -324,7 +326,8 @@
       "lastAdmin": "The last organization admin cannot be removed.",
       "forbidden": "You do not have permission for this action.",
       "organizationDeleted": "This organization has been deleted. Its content will be purged when the grace window closes.",
-      "rateLimited": "Too many attempts. Wait a moment and try again."
+      "rateLimited": "Too many attempts. Wait a moment and try again.",
+      "originRejected": "The request was refused because this site's address is not on the server's allowed list. Open the app at the address in WEB_PUBLIC_URL, or add your address to CORS_ORIGINS."
     },
     "invitation": {
       "title": "Join {{organization}}",
