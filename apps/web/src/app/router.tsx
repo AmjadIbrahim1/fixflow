@@ -3,12 +3,10 @@ import { createBrowserRouter, Navigate, type RouteObject } from 'react-router';
 
 import { RootLayout } from './root-layout';
 
-import { AppShell } from '@/components/layout/app-shell';
 import { LoadingScreen } from '@/components/layout/loading-screen';
 import { RouteError } from '@/components/layout/route-error';
 import { RequireActiveMembership } from '@/features/auth/require-auth';
 import { NotFoundPage } from '@/features/misc/not-found-page';
-import { NotificationBell } from '@/features/notifications/notification-bell';
 
 /**
  * Route-level code splitting.
@@ -18,6 +16,15 @@ import { NotificationBell } from '@/features/notifications/notification-bell';
  * boundaries stay eager: they must render even when a chunk fails to load.
  */
 const LandingPage = lazy(() => import('@/features/landing/landing-page'));
+const AppShell = lazy(() =>
+  import('@/components/layout/app-shell').then((module) => ({ default: module.AppShell })),
+);
+const NotificationBell = lazy(() =>
+  import('@/features/notifications/notification-bell').then((module) => ({
+    default: module.NotificationBell,
+  })),
+);
+
 const LoginPage = lazy(() => import('@/features/auth/login-page'));
 const RegisterPage = lazy(() => import('@/features/auth/register-page'));
 const VerifyEmailPage = lazy(() => import('@/features/auth/verify-email-page'));
@@ -124,7 +131,13 @@ export const routes: RouteObject[] = [
         path: '/app',
         element: (
           <RequireActiveMembership>
-            <AppShell notifications={<NotificationBell />} />
+            <AppShell
+              notifications={
+                <Suspense fallback={null}>
+                  <NotificationBell />
+                </Suspense>
+              }
+            />
           </RequireActiveMembership>
         ),
         errorElement: <RouteError />,

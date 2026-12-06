@@ -160,7 +160,10 @@ export default function LandingPage() {
                 asChild
                 className="group h-11 gap-2 px-6 shadow-[0_18px_40px_-22px_oklch(0.55_0.2_260/0.9)] transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[0_22px_46px_-20px_oklch(0.55_0.2_260/0.85)]"
               >
-                <a href="/app/dashboard">
+                {/* A public page should not send a crawler into a redirect chain:
+                    an anonymous visitor goes to sign-in, a signed-in one straight to
+                    the dashboard (2026-12-06, SEO audit finding). */}
+                <a href={session.status === 'authenticated' ? '/app/dashboard' : '/login'}>
                   {t('landing.ctaPrimary')}
                   <Forward aria-hidden="true" className={arrowMotion} />
                 </a>

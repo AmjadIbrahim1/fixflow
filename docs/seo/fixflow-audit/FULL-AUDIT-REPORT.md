@@ -3,6 +3,26 @@
 **Audited:** `http://127.0.0.1:5173/` (the only public surface: the landing page) · **Date:** 2026-12-06
 **Health score: 45 / 100** — the product has a clean technical foundation and almost no search surface.
 
+## Remediation status (2026-12-06)
+
+The findings in this report were **implemented**, not re-described. Every number
+below was measured on the production build; the full before/after table, including
+the Lighthouse runs and the raw HTTP responses, is in
+[BEFORE-AFTER.md](BEFORE-AFTER.md).
+
+| Finding                                                 | State now                                                                                                                    | Where                        |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| `/robots.txt` and `/sitemap.xml` returned the SPA shell | **fixed** — real files emitted at build, correct content types, `Sitemap:` line only when the origin is known                | `apps/web/seo/plugin.ts`     |
+| No sitemap                                              | **fixed** — one public URL, no auth screens, no localhost, generated from `SEO_SITE_URL`                                     | `apps/web/seo/plugin.ts`     |
+| No canonical                                            | **fixed** — absolute canonical when the origin is set, omitted with a warning when it is not                                 | `apps/web/seo/plugin.ts`     |
+| No Open Graph / Twitter card                            | **fixed** — both, per page, with a relative image only when there is no origin                                               | `apps/web/seo/plugin.ts`     |
+| No structured data                                      | **fixed** — `Organization`, `WebSite`, `SoftwareApplication`; no price, rating or review                                     | `apps/web/seo/plugin.ts`     |
+| Raw HTML had no h1, copy or links                       | **fixed** — the landing route is prerendered into `dist/index.html` at build                                                 | `apps/web/seo/prerender.mjs` |
+| A public call to action pointed into a guarded route    | **fixed** — anonymous visitor goes to `/login`                                                                               | `landing-page.tsx`           |
+| LCP 5.4 s / 870 KiB                                     | **improved** — 1.1 s on the same server, 0.6 s on a compressing one; entry chunk 736 → 514 KiB                               | `vite.config.ts`, `main.tsx` |
+| hreflang                                                | **not added, deliberately** — the two languages share one URL, so a hreflang pair would point at addresses that do not exist | —                            |
+| Duplicate code, project conventions                     | unchanged by this task (tracked in `project.md` §54)                                                                         | —                            |
+
 ## Executive verdict
 
 FixFlow's public page is well-built and almost invisible. The markup that ships today is correct as

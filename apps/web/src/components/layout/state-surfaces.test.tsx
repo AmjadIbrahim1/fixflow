@@ -27,8 +27,9 @@ vi.mock('react-router', async (importOriginal) => {
 });
 
 // The boundary reports a crash through the telemetry seam; the assertion is that
-// it reports the right things, not that Sentry is reachable from a test.
-vi.mock('@/lib/sentry', () => ({ captureException }));
+// it reports the right things, not that Sentry is reachable from a test. The
+// boundary talks to the crash-reporter seam (2026-12-06), not to the SDK module.
+vi.mock('@/lib/crash-reporter', () => ({ captureCrash: captureException }));
 
 const i18n = i18next.createInstance();
 await i18n.use(initReactI18next).init({

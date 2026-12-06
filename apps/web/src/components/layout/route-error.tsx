@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { isRouteErrorResponse, useRouteError } from 'react-router';
 
 import { Button } from '@/components/ui/button';
-import { captureException } from '@/lib/sentry';
+import { captureCrash } from '@/lib/crash-reporter';
 
 /**
  * Route-level error boundary.
@@ -29,7 +29,7 @@ export function RouteError() {
 
     const requestId = (error as { requestId?: unknown } | null)?.requestId;
 
-    captureException(error, {
+    captureCrash(error, {
       route: window.location.pathname,
       ...(typeof requestId === 'string' ? { requestId } : {}),
     });

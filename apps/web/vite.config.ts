@@ -2,7 +2,9 @@ import { fileURLToPath, URL } from 'node:url';
 
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
+
+import { seoPlugin } from './seo/plugin';
 
 /**
  * Vite configuration.
@@ -14,8 +16,21 @@ import { defineConfig } from 'vite';
  * production host rewrite. Without it, every authenticated request would fail
  * locally with a cookie the browser silently drops.
  */
-export default defineConfig({
-  plugins: [react(), tailwindcss()],
+/**
+ * The public origin used in canonical URLs, Open Graph tags and the sitemap.
+ *
+ * Read from the environment (or the repository `.env`) and **never defaulted**: a
+ * canonical pointing at a guessed domain is a worse signal than none, so the SEO
+ * plugin warns and omits the absolute URLs when this is missing. Set it in the
+ * deployment build: `SEO_SITE_URL=https://your.domain`.
+ */
+function seoOptions(mode: string): { siteUrl: string | undefined } {
+  const env = loadEnv(mode, process.cwd(), '');
+  return { siteUrl: process.env['SEO_SITE_URL'] ?? env['SEO_SITE_URL'] };
+}
+
+export default defineConfig(({ mode }) => ({
+  plugins: [react(), tailwindcss(), seoPlugin(seoOptions(mode))],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
@@ -67,6 +82,36 @@ export default defineConfig({
     // Vercel/most hosts serve from a subpath-agnostic root; keep assets
     // relative so a deploy under any prefix works without a rebuild.
     assetsDir: 'assets',
+    rollupOptions: {
+      output: {
+        /**
+         * Vendor chunks, split by what a visitor actually needs (2026-12-06).
+         *
+         * Before this, Rollup hoisted every module shared by two lazy routes into
+         * the **entry** chunk — the socket client, the Sentry-free icon set, the
+         * table library — so the landing page downloaded code that only the
+         * dashboard uses. Naming the groups here lets each lazy route pull its own
+         * dependency at the moment it needs it, while React and the router stay in
+         * the entry because the first paint cannot happen without them.
+         */
+        manualChunks(id: string) {
+          // An app module first: the reporter is reached only through a dynamic
+          // import, and Rollup merged it back into the entry when it had no chunk
+          // of its own — which put the whole Sentry SDK on the landing page.
+          if (id.includes('/src/lib/sentry.ts')) return 'sentry-reporter';
+          if (!id.includes('node_modules')) return undefined;
+          // Only the groups that must not be hoisted are named. Everything else
+          // returns `undefined` so Rollup keeps splitting by real dependency:
+          // naming a catch-all "vendor" chunk collected the chart library (207
+          // modules) into it, and the entry imported that chunk for `clsx`.
+          if (id.includes('@sentry')) return 'sentry';
+          if (/(socket\.io|engine\.io)/.test(id)) return 'realtime';
+          if (id.includes('lucide-react')) return 'icons';
+          if (id.includes('i18next')) return 'i18n';
+          return undefined;
+        },
+      },
+    },
   },
   test: {
     environment: 'jsdom',
@@ -90,4 +135,4 @@ export default defineConfig({
      */
     testTimeout: 20_000,
   },
-});
+}));

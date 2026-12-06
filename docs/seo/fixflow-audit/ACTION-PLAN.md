@@ -2,15 +2,23 @@
 
 Budget: one engineer, evenings. Ordered by what unblocks the next thing, not by category.
 
+## Status (2026-12-06)
+
+**Closed:** items 1, 3, 4, 5, 6, 8, 9 and 7 (bundle split) — see [BEFORE-AFTER.md](BEFORE-AFTER.md).
+**Still open, with the reason:** item 2 needs a host that serves the two files as
+static assets (proved on `vite preview`; no deployment available), and item 10
+(audience sections) plus hreflang are content/product decisions, not code — hreflang
+would need per-language URLs that do not exist.
+
 ## Quick wins (Days 1–7)
 
-| #   | Action                                                                                                                               | Priority | Surface      | Effort | Unblocks / depends on                         | Verify or falsify                                                                                   | Leading indicator                               |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------ | -------- | ------------ | ------ | --------------------------------------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| 1   | Copy `fixes/robots.txt` and `fixes/sitemap.xml` into `apps/web/public/`                                                              | Critical | Codebase/CMS | Low    | Nothing                                       | `curl -sI /robots.txt` → `text/plain`; body starts with `User-agent:`; `/sitemap.xml` parses as XML | A crawler receives a rule set instead of a page |
-| 2   | Return 404 — not the shell — for a missing static file (`/robots.txt`, `/manifest.webmanifest`) on the host                          | High     | Hosting/DNS  | Low    | Depends on 1 for the two files that now exist | Request a path with an unknown extension and check the status                                       | No HTML 200 for non-page paths                  |
-| 3   | Add canonical, `og:title`, `og:description`, `og:image`, `og:url`, `twitter:card` to `apps/web/index.html` (`fixes/meta-block.html`) | High     | Codebase/CMS | Low    | Needs the final public URL                    | View source: exactly one canonical, absolute                                                        | Shared links render a card                      |
-| 4   | Add the `Organization` + `SoftwareApplication` JSON-LD graph (`fixes/structured-data.json`)                                          | High     | Codebase/CMS | Low    | Needs the final URL and logo                  | Rich Results test: two entities, no errors                                                          | The entity is machine-readable                  |
-| 5   | Publish `fixes/llms.txt` at `/llms.txt`                                                                                              | Medium   | Codebase/CMS | Low    | Nothing                                       | `GET /llms.txt` → `text/plain`                                                                      | Assistants have a quotable summary              |
+| #    | Action                                                                                                                                      | Priority | Surface      | Effort | Unblocks / depends on                         | Verify or falsify                                                                                   | Leading indicator                               |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------ | ------ | --------------------------------------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| 1 ✅ | **Done**: generated at build by `apps/web/seo/plugin.ts` — real files, correct content types, `Sitemap:` line only when the origin is known | Critical | Codebase/CMS | Low    | Nothing                                       | `curl -sI /robots.txt` → `text/plain`; body starts with `User-agent:`; `/sitemap.xml` parses as XML | A crawler receives a rule set instead of a page |
+| 2    | Return 404 — not the shell — for a missing static file (`/robots.txt`, `/manifest.webmanifest`) on the host                                 | High     | Hosting/DNS  | Low    | Depends on 1 for the two files that now exist | Request a path with an unknown extension and check the status                                       | No HTML 200 for non-page paths                  |
+| 3 ✅ | **Done**: injected at build from `SEO_SITE_URL`; absolute when known, omitted with a warning when not                                       | High     | Codebase/CMS | Low    | Needs the final public URL                    | View source: exactly one canonical, absolute                                                        | Shared links render a card                      |
+| 4 ✅ | **Done**: `Organization` + `WebSite` + `SoftwareApplication`, no price or rating                                                            | High     | Codebase/CMS | Low    | Needs the final URL and logo                  | Rich Results test: two entities, no errors                                                          | The entity is machine-readable                  |
+| 5    | Publish `fixes/llms.txt` at `/llms.txt`                                                                                                     | Medium   | Codebase/CMS | Low    | Nothing                                       | `GET /llms.txt` → `text/plain`                                                                      | Assistants have a quotable summary              |
 
 ## Strategic investments (Weeks 2–8)
 

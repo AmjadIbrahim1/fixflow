@@ -1,6 +1,13 @@
 import { scrubSentryEvent } from '@fixflow/shared';
 import * as Sentry from '@sentry/react';
 
+import { readWebSentryEnv, type WebFailureContext, type WebSentryEnv } from './sentry-env';
+
+// Re-exported so `import { readWebSentryEnv } from '@/lib/sentry'` keeps working;
+// `main.tsx` reads the env from `sentry-env` directly, which imports no SDK.
+export { readWebSentryEnv };
+export type { WebFailureContext, WebSentryEnv };
+
 /**
  * Browser error reporting (P13-T5).
  *
@@ -21,18 +28,6 @@ import * as Sentry from '@sentry/react';
  * the API and the worker apply, so the three cannot disagree.
  */
 
-/** What the build knew about telemetry. */
-export interface WebSentryEnv {
-  /** Absent or empty disables reporting. */
-  dsn?: string | undefined;
-  /** `production`, `preview`, `development`: the Sentry environment dimension. */
-  environment: string;
-  /** Tagged on every event so a regression is attributable to a release. */
-  release?: string | undefined;
-  /** Errors only by default. */
-  tracesSampleRate?: number;
-}
-
 /**
  * The slice of the SDK's transport contract this module needs.
  *
@@ -49,45 +44,11 @@ export interface TelemetryTransport {
 type TelemetryTransportFactory = (options: unknown) => TelemetryTransport;
 
 /** What a failed API call knows about itself. */
-export interface WebFailureContext {
-  /** The API's correlation id, present on a 5xx envelope. */
-  requestId?: string;
-  /** The route the failure happened on, so the event has a place. */
-  route?: string;
-  /** The HTTP status, when the failure was a response rather than a crash. */
-  status?: number;
-}
-
 export interface WebSentry {
   readonly enabled: boolean;
   captureException(error: unknown, context?: WebFailureContext): void;
   /** Flushes buffered events. Guards `beforeunload`. */
   close(timeoutMs?: number): Promise<void>;
-}
-
-function stringValue(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined;
-  const trimmed = value.trim();
-  return trimmed === '' ? undefined : trimmed;
-}
-
-/** Reads the build-time values, treating an empty string as absent. */
-export function readWebSentryEnv(): WebSentryEnv {
-  const env = import.meta.env;
-
-  const dsn = stringValue(env['VITE_SENTRY_DSN']);
-  const release = stringValue(env['VITE_RELEASE_VERSION']);
-
-  const rawRate = env['VITE_SENTRY_TRACES_SAMPLE_RATE'];
-  const parsedRate = typeof rawRate === 'string' ? Number(rawRate) : Number.NaN;
-  const tracesSampleRate = Number.isFinite(parsedRate) ? Math.min(1, Math.max(0, parsedRate)) : 0;
-
-  return {
-    ...(dsn === undefined ? {} : { dsn }),
-    environment: stringValue(env['VITE_SENTRY_ENVIRONMENT']) ?? env.MODE,
-    ...(release === undefined ? {} : { release }),
-    tracesSampleRate,
-  };
 }
 
 /** A reporter that does nothing. The default until `setupSentry` runs. */
@@ -218,11 +179,6 @@ export function setupSentry(env: WebSentryEnv, options: CreateWebSentryOptions =
 /** Reports a crash. A no-op until `setupSentry` has run. */
 export function captureException(error: unknown, context?: WebFailureContext): void {
   current.captureException(error, context);
-}
-
-/** Flushes buffered events before the page unloads. */
-export function closeSentry(): Promise<void> {
-  return current.close();
 }
 
 /** Restores the disabled reporter. Used by tests so state cannot leak. */

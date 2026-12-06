@@ -106,7 +106,7 @@ describe('landing page content', () => {
 });
 
 describe('landing calls to action', () => {
-  it('sends the primary call to action to the app and the secondary to sign-in', async () => {
+  it('sends both calls to action to a public screen for an anonymous visitor', async () => {
     await i18n.changeLanguage('en');
     renderLanding();
 
@@ -124,7 +124,10 @@ describe('landing calls to action', () => {
 
     // Real hrefs, not buttons with an onClick: these are navigations, and a link
     // is what makes them openable in a new tab and visible in the status bar.
-    expect(primary).toHaveAttribute('href', '/app/dashboard');
+    // A public page must not send a crawler into a guarded route (SEO audit,
+    // 2026-12-06): the hero's primary call to action is `/login` until a session
+    // exists, and the sign-in page forwards a signed-in visitor on to the app.
+    expect(primary).toHaveAttribute('href', '/login');
     expect(secondary).toHaveAttribute('href', '/login');
   });
 
