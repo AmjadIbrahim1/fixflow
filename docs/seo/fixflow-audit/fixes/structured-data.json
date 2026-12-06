@@ -1,0 +1,25 @@
+﻿{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://app.fixflow.example/#organization",
+      "name": "FixFlow",
+      "url": "https://app.fixflow.example/",
+      "logo": "https://app.fixflow.example/fixflow-logo.png",
+      "description": "منصة متكاملة لإدارة الصيانة والتشغيل.",
+      "sameAs": ["https://github.com/AmjadIbrahim1/fixflow"]
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://app.fixflow.example/#app",
+      "name": "FixFlow",
+      "applicationCategory": "BusinessApplication",
+      "operatingSystem": "Web",
+      "url": "https://app.fixflow.example/",
+      "inLanguage": ["ar", "en"],
+      "publisher": { "@id": "https://app.fixflow.example/#organization" },
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EGP" }
+    }
+  ]
+}

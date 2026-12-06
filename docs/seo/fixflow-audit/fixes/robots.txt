@@ -1,0 +1,16 @@
+﻿# FixFlow — robots.txt
+# Copy to apps/web/public/robots.txt so Vite serves it as a file.
+User-agent: *
+Allow: /
+Disallow: /app/
+Disallow: /api/
+Disallow: /login
+Disallow: /register
+Disallow: /forgot-password
+Disallow: /reset-password
+Disallow: /verify-email
+Disallow: /join
+Disallow: /pending
+Disallow: /accept-invitation
+
+Sitemap: https://app.fixflow.example/sitemap.xml

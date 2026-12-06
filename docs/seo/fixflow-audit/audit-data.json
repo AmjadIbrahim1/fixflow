@@ -1,0 +1,341 @@
+{
+  "audit_meta": {
+    "tool": "Claude SEO (tt-a1i/archify-adjacent plugin: AgriciDaniel/claude-seo) — seo-audit skill",
+    "url": "http://127.0.0.1:5173/",
+    "audit_date": "2026-12-06",
+    "pages_crawled": 1,
+    "html_pages": 1,
+    "sitemap_urls": 0,
+    "data_sources": [
+      "page_checks.py --file (raw HTML captured with an HTTP GET)",
+      "page_checks.py --file (DOM rendered by Chromium, 99,207 bytes)",
+      "HTTP probes: /robots.txt, /sitemap.xml, /manifest.webmanifest, /favicon.ico",
+      "Code inspection: apps/web/index.html, src/app/router.tsx, src/i18n/**",
+      "Lighthouse 12 (local Chromium) against the production build on a static server, and against the Vite dev server"
+    ],
+    "unavailable": [
+      "No public deployment: the crawl_site.py and render_page.py stages refuse a loopback host (url_safety), so the crawl stage ran on the two saved HTML captures instead",
+      "Backlinks (Moz, Bing, Common Crawl): no API credentials",
+      "Competitor snapshot and keyword volumes: not measured, no data source",
+      "Google Search Console / CrUX / GA4: no API credentials (Lighthouse lab data was measured locally instead)"
+    ]
+  },
+  "summary": {
+    "health_score": 45,
+    "business_type": "B2B SaaS (maintenance management) — Arabic-first, Egypt",
+    "top_findings": [
+      "robots.txt and sitemap.xml answer 200 with the SPA's HTML shell instead of the file, so every crawler is told 'here is a page' when it asked for a rule set",
+      "The landing page is a client-rendered single page: the HTML a crawler receives contains no h1, no body copy and no links; only a JS-capable renderer sees the content",
+      "No canonical, no Open Graph, no Twitter card, no JSON-LD anywhere in the app",
+      "Arabic and English are both supported but there is no hreflang and no per-language URL, so the two versions cannot rank separately",
+      "Largest Contentful Paint 5.4 s on the production build (target 2.5 s), with 870 KiB of JavaScript for one page"
+    ],
+    "quick_wins": [
+      "Ship a real robots.txt and sitemap.xml in apps/web/public (Vite copies public/ verbatim)",
+      "Add canonical + og:title/og:description/og:image/twitter:card to apps/web/index.html",
+      "Add Organization + SoftwareApplication JSON-LD to the landing page",
+      "Return 404 (not the shell) for /robots.txt, /sitemap.xml and /manifest.webmanifest when the files are absent"
+    ]
+  },
+  "categories": [
+    {
+      "name": "Technical SEO",
+      "score": 35,
+      "weight": 22,
+      "what_works": [
+        "lang and dir are set on <html> before first paint, with a real CSP-free inline theme script",
+        "UTF-8 declared in markup; single title; viewport present; no heading-level skips",
+        "The app is a SPA behind one origin with a first-party /api proxy, so there is no third-party cookie or CORS problem for crawlers"
+      ],
+      "findings": [
+        {
+          "title": "robots.txt returns the application HTML with 200",
+          "severity": "Critical",
+          "description": "GET /robots.txt answers 200 and 2,691 bytes of index.html (the Vite dev server's SPA fallback). A crawler parsing it as a rule set finds no directives; a crawler that trusts the 200 records a page. /sitemap.xml and /manifest.webmanifest behave identically.",
+          "recommendation": "Add apps/web/public/robots.txt and apps/web/public/sitemap.xml so Vite serves them as files, and make the dev server and the host return 404 for unknown extensions instead of index.html.",
+          "effort": "Low",
+          "surface": "Codebase/CMS",
+          "verify_check": "curl -sI /robots.txt returns text/plain and a body starting with 'User-agent:', and /sitemap.xml parses as XML"
+        },
+        {
+          "title": "No sitemap",
+          "severity": "High",
+          "description": "There is no sitemap.xml in apps/web/public and no route that generates one. With one indexable URL today the loss is small; the moment /login, /register and the marketing sections are meant to rank, nothing declares them.",
+          "recommendation": "Generate sitemap.xml at build time from the public route table (landing, login, register, forgot-password) and reference it from robots.txt.",
+          "effort": "Low",
+          "surface": "Codebase/CMS",
+          "verify_check": "The sitemap lists every route in the public branch of src/app/router.tsx and nothing behind RequireAuth"
+        },
+        {
+          "title": "No canonical URL",
+          "severity": "Medium",
+          "description": "page_checks.py reports canonical_status 'missing'. The same landing page is reachable at 127.0.0.1:5173, localhost:5173 and the LAN address, and will be reachable at more than one host name after deployment (www and apex are the usual pair).",
+          "recommendation": "Emit <link rel=\"canonical\" href=\"{{WEB_PUBLIC_URL}}/\"> from the app shell so every host name names one page.",
+          "effort": "Low",
+          "surface": "Codebase/CMS",
+          "verify_check": "Every HTML response carries exactly one canonical and it is absolute"
+        },
+        {
+          "title": "The page has no meta robots directive and no X-Robots-Tag",
+          "severity": "Low",
+          "description": "Absence is not a problem on the public pages, but it leaves the team no switch for the authenticated shell: /app/* is currently indexable in principle, and it renders an empty shell to a crawler.",
+          "recommendation": "Serve X-Robots-Tag: noindex on /app/* and keep the public routes explicitly indexable.",
+          "effort": "Low",
+          "surface": "Hosting/DNS",
+          "verify_check": "curl -sI on an /app route shows X-Robots-Tag: noindex"
+        }
+      ]
+    },
+    {
+      "name": "Content Quality",
+      "score": 45,
+      "weight": 23,
+      "what_works": [
+        "The copy is specific to the product (requests, work orders, SLA, invoices) rather than generic SaaS filler",
+        "Arabic and English are both complete; the same content exists in two languages"
+      ],
+      "findings": [
+        {
+          "title": "100 words of visible text on the landing page",
+          "severity": "Medium",
+          "description": "page_checks.py counts 100 words of visible body text after rendering. The landing answers 'what is this' but not the questions a buyer arrives with (who it is for, what it costs, how it compares).",
+          "recommendation": "Add a section per audience (property manager, compound operator, facilities team) with 120-200 words each, and a short FAQ block whose questions match real search phrasing in Arabic.",
+          "effort": "Medium",
+          "surface": "Codebase/CMS",
+          "verify_check": "Rendered word count above 400 and an FAQ block whose questions appear in the keyword list"
+        },
+        {
+          "title": "Title terms do not appear in the body",
+          "severity": "Medium",
+          "description": "0% of the title's significant terms ('fixflow', 'إدارة', 'الصيانة', 'عمليات') are found in the visible text; description relevance is 0.31. The title promises a phrase the page never says back.",
+          "recommendation": "Open the first paragraph with the phrase the title uses, in the reader's words: e.g. 'إدارة عمليات الصيانة…' in the hero sub-heading.",
+          "effort": "Low",
+          "surface": "Codebase/CMS",
+          "verify_check": "page_checks.py reports title_relevance above 0.6"
+        }
+      ]
+    },
+    {
+      "name": "On-Page SEO",
+      "score": 70,
+      "weight": 20,
+      "what_works": [
+        "Title is 30 characters, one h1, description 96 characters — all inside the usual limits",
+        "Exactly one h1 and no skipped heading levels in the rendered DOM",
+        "The public links (/login, /) have visible text; no generic 'click here' anchors"
+      ],
+      "findings": [
+        {
+          "title": "Content exists only after JavaScript runs",
+          "severity": "High",
+          "description": "The raw response is 2,691 bytes of shell: no h1, no paragraph, no internal link. Google's renderer will eventually see the page, but social unfurlers, Bing's first pass and most AI crawlers will not.",
+          "recommendation": "Serve the landing copy in the static markup (prerender that one route at build time, e.g. vite-plugin-prerender or a static index.html for '/'), keeping the SPA for the app routes.",
+          "effort": "Medium",
+          "surface": "Codebase/CMS",
+          "verify_check": "curl of / contains the hero text and at least one <h1> without executing JavaScript"
+        },
+        {
+          "title": "A public page links into the authenticated app",
+          "severity": "Info",
+          "description": "The landing page's primary call to action href is /app/dashboard, which redirects an anonymous visitor to /login. A crawler follows it into a guarded route and spends budget on a redirect chain.",
+          "recommendation": "Point the call to action at /login (with ?next= if a destination matters) so the crawl reaches a page that renders for a stranger.",
+          "effort": "Low",
+          "surface": "Codebase/CMS",
+          "verify_check": "No anchor on a public route resolves to a path behind RequireAuth"
+        }
+      ]
+    },
+    {
+      "name": "Schema / Structured Data",
+      "score": 0,
+      "weight": 10,
+      "what_works": [],
+      "findings": [
+        {
+          "title": "No structured data at all",
+          "severity": "High",
+          "description": "jsonld_blocks is 0 on both captures. The product has a name, a category and an Egyptian market; none of that is declared in a form a search engine or an assistant can read.",
+          "recommendation": "Add Organization (name, url, logo, sameAs) and SoftwareApplication (name, applicationCategory 'BusinessApplication', operatingSystem 'Web', offers with price 0 for the demo) as a single @graph in the landing page.",
+          "effort": "Low",
+          "surface": "Codebase/CMS",
+          "verify_check": "The Rich Results test reports both entities with no errors"
+        }
+      ]
+    },
+    {
+      "name": "AI Search Readiness",
+      "score": 25,
+      "weight": 10,
+      "what_works": [
+        "The product copy is concrete and quotable, which is what an assistant needs to cite it"
+      ],
+      "findings": [
+        {
+          "title": "No llms.txt and no machine-readable summary",
+          "severity": "Medium",
+          "description": "There is no /llms.txt, no /llms-full.txt and no structured entity data, so an assistant answering 'what is FixFlow' has only scraped prose to work from.",
+          "recommendation": "Publish a short /llms.txt (product name, one paragraph, the canonical URL, the demo login) and keep it in step with the landing copy.",
+          "effort": "Low",
+          "surface": "Codebase/CMS",
+          "verify_check": "GET /llms.txt returns text/plain with the product paragraph and the canonical URL"
+        },
+        {
+          "title": "robots.txt is HTML, so there is no policy for AI crawlers",
+          "severity": "Medium",
+          "description": "Because robots.txt is the SPA shell, no bot — search or AI — receives an allow/disallow decision. This is the same defect as the Technical finding; it matters twice.",
+          "recommendation": "Ship the real robots.txt and state the policy for AI crawlers explicitly rather than by accident.",
+          "effort": "Low",
+          "surface": "Codebase/CMS",
+          "verify_check": "robots.txt contains the intended groups and a Sitemap: line"
+        }
+      ]
+    },
+    {
+      "name": "Images",
+      "score": 70,
+      "weight": 5,
+      "what_works": [
+        "The showcase image is served as WebP (31.8 KB) with a large PNG fallback in the same folder",
+        "Exactly one image on the page; no missing alt attributes and no images without dimensions"
+      ],
+      "findings": [
+        {
+          "title": "The showcase image has an empty alt",
+          "severity": "Low",
+          "description": "The product screenshot carries alt=\"\". If it is decorative that is correct; if it shows the dashboard, the product loses its only chance to describe the interface in text.",
+          "recommendation": "Give the screenshot a descriptive alt in both languages ('لوحة مؤشرات FixFlow…'), or keep it empty if the copy beside it already says the same thing.",
+          "effort": "Low",
+          "surface": "Codebase/CMS",
+          "verify_check": "The rendered image has either a meaningful alt or is explicitly decorative (role=\"presentation\")"
+        }
+      ]
+    },
+    {
+      "name": "Performance (CWV)",
+      "score": 68,
+      "weight": 10,
+      "what_works": [
+        "Cumulative layout shift measured 0 on both runs: the shell reserves its space before the bundle paints",
+        "Total blocking time 40 ms on the production build — the main thread is not the problem",
+        "No render-blocking resource: the built HTML loads one module script"
+      ],
+      "findings": [
+        {
+          "title": "Largest Contentful Paint 5.4 s against a 2.5 s target",
+          "severity": "High",
+          "description": "Lighthouse 12 (lab, local static server, no compression and no HTTP/2) measured FCP 4.9 s / LCP 5.4 s / Speed Index 4.9 s on the production build, performance score 68. The Vite dev server scores 52 with FCP 17.3 s, which is a development artefact and is reported separately so it is not mistaken for the deployed number.",
+          "recommendation": "Split the landing route out of the app entry chunk so a visitor downloads the marketing page and not the dashboard, and preload the hero image. On the host, enable compression and HTTP/2 before re-measuring; a lab score on a local server is a floor, not the deployed truth.",
+          "effort": "Medium",
+          "surface": "Codebase/CMS",
+          "verify_check": "Re-run Lighthouse against the deployed host: LCP below 2.5 s at p75 and the entry chunk under 200 KiB gzipped"
+        },
+        {
+          "title": "870 KiB of JavaScript for one landing page",
+          "severity": "Medium",
+          "description": "The built page transfers 870 KiB in total; the entry bundle is 734 KiB minified (235 KiB gzipped) because the router imports every feature behind lazy() but the shared vendor chunk still carries the whole app shell, chart library and i18n catalogue.",
+          "recommendation": "Route-level splitting is already in place; the remaining weight is the vendor chunk. Consider a smaller chart dependency on the public bundle and a separate manualChunk for the dashboard.",
+          "effort": "Medium",
+          "surface": "Codebase/CMS",
+          "verify_check": "The landing page loads no chunk that the dashboard needs"
+        }
+      ]
+    }
+  ],
+  "keyword_opportunities": {
+    "data_source": "none measured",
+    "note": "No keyword tool and no credentials were available. The queries below are candidates derived from the product's own vocabulary, not measured volumes, and must be validated before being treated as a plan.",
+    "items": []
+  },
+  "paa_and_questions": {
+    "data_source": "none measured",
+    "items": []
+  },
+  "content_gaps": [],
+  "ai_readiness": {
+    "summary": "No llms.txt, no structured data, and a robots.txt that is an HTML page. An assistant can still read the rendered copy; it cannot verify an entity.",
+    "score": 25,
+    "citability_score": 40,
+    "agentic_fraction": "not measured",
+    "llms_txt": "absent",
+    "crawlers": {}
+  },
+  "limitations": [
+    "One page: there is no public site to crawl and the plugin's crawler refuses a loopback host by design, so the two captures (raw and rendered) stand in for a crawl.",
+    "No performance data: PageSpeed, CrUX and field CWV need a public URL and/or Google credentials.",
+    "No backlinks, competitor or keyword-volume data: no API credentials in this environment.",
+    "Category scores are judgements from the evidence listed in each category, not the output of a scoring model.",
+    "The site was in development mode (Vite dev server); some HTTP behaviour (content type, headers, SPA fallback for unknown extensions) is that server's and must be re-measured against the deployed host."
+  ],
+  "recheck": {
+    "target_date": "2027-01-06",
+    "checks": [
+      "curl -sI /robots.txt returns text/plain with a User-agent line",
+      "/sitemap.xml parses as XML and lists only public routes",
+      "curl of / returns the hero copy and one h1 without JavaScript",
+      "canonical, og:* and twitter:* present exactly once",
+      "JSON-LD graph validates in the Rich Results test",
+      "/llms.txt returns text/plain"
+    ]
+  },
+  "action_plan": {
+    "phases": [
+      {
+        "name": "Phase 1: Critical Fixes",
+        "timeframe": "Week 1",
+        "items": [
+          "Ship apps/web/public/robots.txt and sitemap.xml (stop serving the shell for those paths)",
+          "Add canonical + Open Graph + Twitter meta to apps/web/index.html",
+          "Add Organization + SoftwareApplication JSON-LD"
+        ]
+      },
+      {
+        "name": "Phase 2: High-Impact Improvements",
+        "timeframe": "Weeks 2-3",
+        "items": [
+          "Prerender the landing route so the copy and h1 exist in the raw HTML",
+          "X-Robots-Tag: noindex on /app/*",
+          "Point the landing call to action at /login instead of /app/dashboard"
+        ]
+      },
+      {
+        "name": "Phase 3: Content & Authority",
+        "timeframe": "Month 2",
+        "items": [
+          "One audience section and one FAQ block per role (property manager, compound, facilities)",
+          "hreflang and per-language URLs once English has its own address",
+          "Publish /llms.txt"
+        ]
+      },
+      {
+        "name": "Phase 4: Monitoring & Iteration",
+        "timeframe": "Ongoing",
+        "items": [
+          "Re-run this audit against the deployed host every month and diff the scores",
+          "Add Search Console once the domain exists; track impressions before clicks"
+        ]
+      }
+    ]
+  },
+  "artifacts": {
+    "findings_dir": "raw/",
+    "screenshots_dir": "screenshots/",
+    "fixes_dir": "fixes/"
+  },
+  "meta": {
+    "auditor": "Claude SEO seo-audit, run by the FixFlow agent",
+    "skill_version": "plugin clone of 2026-12-06",
+    "language": "en (report), product copy in ar/en"
+  },
+  "assistant_visibility": {
+    "tested_date": "2026-12-06",
+    "recheck_date": "2027-01-06",
+    "method": "none — no live assistant query was run",
+    "disclaimer": "Not measured. No search or assistant API was available, so nothing here claims how an assistant currently answers about FixFlow.",
+    "queries": []
+  },
+  "fix_kit": {
+    "fixes_dir": "fixes/",
+    "unconfirmed_facts": [],
+    "files": []
+  }
+}

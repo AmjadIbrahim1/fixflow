@@ -1,0 +1,34 @@
+{
+  "lighthouse-dist": {
+    "target": "production build (local static server, no compression/HTTP2)",
+    "url": "http://127.0.0.1:5180/",
+    "lighthouse_version": "12.8.2",
+    "form_factor": "mobile",
+    "performance_score": 68,
+    "metrics": {
+      "first_contentful_paint": "4.9 s",
+      "largest_contentful_paint": "5.4 s",
+      "total_blocking_time": "40 ms",
+      "cumulative_layout_shift": "0",
+      "speed_index": "4.9 s",
+      "total_byte_weight": "Total size was 870 KiB"
+    },
+    "note": "Full JSON report was produced during the audit and is deliberately not committed (1 MB each); re-run with: npx -y lighthouse@12 <url> --only-categories=performance --output=json"
+  },
+  "lighthouse-landing": {
+    "target": "Vite dev server (development artefact, kept for contrast)",
+    "url": "http://127.0.0.1:5173/",
+    "lighthouse_version": "12.8.2",
+    "form_factor": "mobile",
+    "performance_score": 52,
+    "metrics": {
+      "first_contentful_paint": "17.3 s",
+      "largest_contentful_paint": "33.4 s",
+      "total_blocking_time": "210 ms",
+      "cumulative_layout_shift": "0",
+      "speed_index": "17.3 s",
+      "total_byte_weight": "Total size was 5,618 KiB"
+    },
+    "note": "Full JSON report was produced during the audit and is deliberately not committed (1 MB each); re-run with: npx -y lighthouse@12 <url> --only-categories=performance --output=json"
+  }
+}

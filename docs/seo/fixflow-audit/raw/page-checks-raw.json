@@ -1,0 +1,120 @@
+﻿{
+  "url": "https://app.fixflow.example/",
+  "source": "file",
+  "status_code": null,
+  "headers_available": false,
+  "facts": {
+    "title": "FixFlow \u2014 \u0625\u062f\u0627\u0631\u0629 \u0639\u0645\u0644\u064a\u0627\u062a \u0627\u0644\u0635\u064a\u0627\u0646\u0629",
+    "title_length": 30,
+    "title_count": 1,
+    "meta_description": "FixFlow \u2014 \u0645\u0646\u0635\u0629 \u0645\u062a\u0643\u0627\u0645\u0644\u0629 \u0644\u0625\u062f\u0627\u0631\u0629 \u0627\u0644\u0635\u064a\u0627\u0646\u0629 \u0648\u0627\u0644\u062a\u0634\u063a\u064a\u0644: \u0628\u0644\u0627\u063a\u0627\u062a\u060c \u0623\u0648\u0627\u0645\u0631 \u0639\u0645\u0644\u060c \u0627\u062a\u0641\u0627\u0642\u064a\u0627\u062a \u0645\u0633\u062a\u0648\u0649 \u062e\u062f\u0645\u0629\u060c \u0648\u062a\u0642\u0627\u0631\u064a\u0631.",
+    "meta_description_length": 96,
+    "h1": [],
+    "h1_count": 0,
+    "heading_level_skips": 0,
+    "template_heading_level_skips": 0,
+    "canonical": null,
+    "canonical_status": "missing",
+    "canonical_note": null,
+    "meta_robots": null,
+    "x_robots_tag": null,
+    "x_robots_other_agents": [],
+    "hreflang_count": 0,
+    "lang": "ar",
+    "has_doctype": true,
+    "meta_charset": "utf-8",
+    "header_charset": null,
+    "has_viewport": true,
+    "images": {
+      "total": 0,
+      "missing_alt": 0,
+      "empty_alt": 0,
+      "missing_dimensions": 0,
+      "first_image_lazy": false
+    },
+    "links": {
+      "total": 0,
+      "without_text": 0,
+      "generic_anchor": 0,
+      "http_on_https": 0
+    },
+    "mixed_content": 0,
+    "url": {
+      "length": 28,
+      "query_params": []
+    },
+    "html_bytes": 2691,
+    "dom": {
+      "nodes": 16,
+      "max_depth": 3,
+      "max_children": 11,
+      "widest_element": "head"
+    },
+    "open_graph": {},
+    "jsonld_blocks": 0,
+    "jsonld_invalid": 0,
+    "word_count": 0,
+    "words_measured": true,
+    "title_relevance": 0.0,
+    "description_relevance": 0.0
+  },
+  "findings": [
+    {
+      "id": "missing-h1",
+      "severity": "Medium",
+      "message": "No H1 heading was found on the page.",
+      "evidence": "no H1 element with text"
+    },
+    {
+      "id": "missing-canonical",
+      "severity": "Medium",
+      "message": "The page has no canonical link. Search engines then choose the preferred URL themselves.",
+      "evidence": "no <link rel=\"canonical\"> with an href"
+    },
+    {
+      "id": "missing-open-graph",
+      "severity": "Medium",
+      "message": "The page has neither og:title nor og:image, so shared links show no title or preview image.",
+      "evidence": "no og:title and no og:image"
+    },
+    {
+      "id": "thin-content",
+      "severity": "Medium",
+      "message": "The page has fewer than 200 words of visible body text. Google has no minimum word count, so this is not a ranking rule. Check that the page fully answers what a visitor came for.",
+      "evidence": "0 words of visible body text"
+    }
+  ],
+  "not_checked": [
+    {
+      "id": "noindex-header",
+      "reason": "no response headers were supplied"
+    },
+    {
+      "id": "charset-mismatch",
+      "reason": "no response headers were supplied"
+    }
+  ],
+  "thresholds": {
+    "title_min_chars": 30,
+    "title_max_chars": 60,
+    "meta_description_min_chars": 120,
+    "meta_description_max_chars": 160,
+    "url_max_chars": 100,
+    "html_max_bytes": 2000000,
+    "thin_content_min_words": 200,
+    "dom_max_depth": 32,
+    "dom_max_children": 60,
+    "title_relevance_min": 0.3,
+    "description_relevance_min": 0.2,
+    "relevance_min_words": 50,
+    "evidence_max_chars": 200
+  },
+  "summary": {
+    "Critical": 0,
+    "High": 0,
+    "Medium": 4,
+    "Low": 0,
+    "total": 4,
+    "checks_run": 45
+  }
+}

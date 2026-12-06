@@ -1,0 +1,15 @@
+﻿# FixFlow
+
+> Multi-tenant maintenance management for property managers, residential compounds and office
+> buildings, built for the Egyptian market. A resident files a request with photos, a manager
+> triages and assigns it, a technician executes it against an SLA, and the manager reads the
+> result on a dashboard. Arabic-first (RTL) with full English support.
+
+- Product: FixFlow — إدارة عمليات الصيانة
+- Canonical: https://app.fixflow.example/
+- Languages: ar (default), en
+- Demo: https://app.fixflow.example/login (credentials in the repository's docs/demo.md)
+- Source: https://github.com/AmjadIbrahim1/fixflow
+- What it does: maintenance requests, work orders, SLA policies with escalation, dashboard and
+  exports (CSV/PDF), roles and permissions, vendors and quotes, preventive maintenance, invoices.
+- What it does not do: no payment gateway, no audit log yet, no calendar view.
