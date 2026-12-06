@@ -6,7 +6,7 @@ import { createOrganization } from '../test/factories.js';
 import { startTestDatabase, type TestDatabase } from '../test/helpers/database.js';
 
 import { createDatabase } from './client.js';
-import { claimProcessedJob, pruneProcessedJobs } from './jobs.js';
+import { claimProcessedJob, pruneProcessedJobs, tenantPresentForWork } from './jobs.js';
 import { processedJobs } from './schema/jobs.js';
 import { withTenant, withoutTenant } from './tenant.js';
 
@@ -175,5 +175,87 @@ describe('processed job claims', () => {
 
     expect(visibleToTenant).toHaveLength(0);
     expect(visibleGlobally).toHaveLength(1);
+  });
+
+  /**
+   * P13-T10. Queued work for a tenant that has been purged is the case that made
+   * the worker dead-letter jobs that could never have run: the claim's foreign key
+   * rejects a tenant that is gone. These cases pin the three facts the runner now
+   * relies on — the answer is true while the tenant lives, false once it is gone,
+   * and the lock is what makes the answer stable against a concurrent purge.
+   */
+  describe('tenant presence', () => {
+    it('is true while the tenant exists', async () => {
+      const org = await createOrganization(ownerDb);
+
+      const present = await withTenant(appDb, org.id, (tx) => tenantPresentForWork(tx, org.id));
+
+      expect(present).toBe(true);
+    });
+
+    it('is false once the tenant has been purged', async () => {
+      const org = await createOrganization(ownerDb);
+      await ownerDb.execute(sql`delete from organizations where id = ${org.id}::uuid`);
+
+      const present = await withTenant(appDb, org.id, (tx) => tenantPresentForWork(tx, org.id));
+
+      expect(present).toBe(false);
+    });
+
+    it('fails the claim itself once the tenant is gone, which is the bug the check prevents', async () => {
+      const org = await createOrganization(ownerDb);
+      await ownerDb.execute(sql`delete from organizations where id = ${org.id}::uuid`);
+
+      // This is the shape of the real incident: cleanup for a purged sandbox
+      // tenant died on the claim's foreign key, three attempts and a dead letter.
+      await expect(
+        withTenant(appDb, org.id, (tx) =>
+          claimProcessedJob(tx, { tenantId: org.id, queue: 'cleanup', jobId: 'orphan-job' }),
+        ),
+      ).rejects.toThrow(/foreign key/i);
+    });
+
+    it('holds the row so a concurrent purge waits for the claim transaction', async () => {
+      const org = await createOrganization(ownerDb);
+
+      let release: () => void = () => {};
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let checked: () => void = () => {};
+      const checkedOnce = new Promise<void>((resolve) => {
+        checked = resolve;
+      });
+
+      // A job's transaction, paused between the presence check and the claim.
+      const jobTx = withTenant(appDb, org.id, async (tx) => {
+        expect(await tenantPresentForWork(tx, org.id)).toBe(true);
+        checked();
+        await held;
+        return claimProcessedJob(tx, { tenantId: org.id, queue: 'cleanup', jobId: 'locked' });
+      });
+
+      await checkedOnce;
+
+      // The purge is a plain delete. It must not be able to run while the job
+      // holds the row, or the claim would fail after the check said yes.
+      const purger = await tdb.pool.connect();
+      try {
+        await purger.query("set lock_timeout = '400ms'");
+        await expect(
+          purger.query('delete from organizations where id = $1', [org.id]),
+        ).rejects.toThrow(/lock timeout|canceling statement/i);
+      } finally {
+        purger.release();
+      }
+
+      release();
+      await expect(jobTx).resolves.toBe(true);
+
+      // After the claim commits, the purge proceeds and takes the claim with it.
+      await ownerDb.execute(sql`delete from organizations where id = ${org.id}::uuid`);
+      const orphaned = await withTenant(appDb, org.id, (tx) => tenantPresentForWork(tx, org.id));
+      expect(orphaned).toBe(false);
+    });
   });
 });

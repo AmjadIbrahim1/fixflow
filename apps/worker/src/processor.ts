@@ -1,4 +1,4 @@
-import { claimProcessedJob, withTenant, withoutTenant } from '@fixflow/db';
+import { claimProcessedJob, tenantPresentForWork, withTenant, withoutTenant } from '@fixflow/db';
 
 import { deadLetterEntry, type DeadLetterSink } from './dead-letter.js';
 import { jobPayloads, type JobPayload, type QueueName } from './queues.js';
@@ -17,13 +17,17 @@ import type { z } from 'zod';
  *  1. **Validate.** A payload that does not parse can never succeed. Retrying a
  *     malformed job is three attempts spent to reach the same answer, so the job
  *     is parked in the dead-letter queue immediately and reported once.
- *  2. **Claim, then work, in one transaction.** The claim row and the side effect
+ *  2. **Confirm the tenant still exists.** A tenant-scoped job whose organization
+ *     has been purged has nothing left to act for, and the claim itself would fail
+ *     on `processed_jobs.tenant_id`'s foreign key. That is a finished state, not a
+ *     fault, so the job returns `orphaned` without claiming, retrying or parking.
+ *  3. **Claim, then work, in one transaction.** The claim row and the side effect
  *     commit together or not at all. A retry after a crash either finds the claim
  *     (the work committed; do nothing) or does not (the work rolled back; do it
  *     again). This is why the claim cannot be a separate `insert` before the
  *     transaction: a claim that survives a crash without the work would make the
  *     job unretryable and the work permanently undone.
- *  3. **Fail loudly.** Anything thrown after the claim rolls the claim back and is
+ *  4. **Fail loudly.** Anything thrown after the claim rolls the claim back and is
  *     rethrown, so BullMQ's own retry policy applies (exponential backoff, then
  *     the dead-letter path in `runtime.ts` for the final attempt).
  */
@@ -45,8 +49,15 @@ export interface JobEnvelope {
  * `done` and `duplicate` are both successes — the distinction exists so a
  * duplicate is visible in the logs rather than indistinguishable from work that
  * actually ran, which is how double-send bugs hide.
+ *
+ * `orphaned` is the third success, and it is deliberately not called
+ * `duplicate`: the work never ran, and no claim exists to prove it. It means the
+ * tenant the job acts for was purged before the job got its turn. Planning
+ * decisions for such a tenant are moot, and the state is final, so the job must
+ * not be retried (the tenant will never come back) and must not be dead-lettered
+ * (nothing is broken).
  */
-export type JobOutcome = 'done' | 'duplicate' | 'dead-letter';
+export type JobOutcome = 'done' | 'duplicate' | 'orphaned' | 'dead-letter';
 
 /** A payload that failed validation: a producer bug, never a transient fault. */
 class InvalidJobPayloadError extends Error {
@@ -105,6 +116,11 @@ export interface ProcessorDeps {
    * exercise duplicate handling without a transaction.
    */
   claim?: (tx: Transaction, input: ClaimInput) => Promise<boolean>;
+  /**
+   * Tenant-existence check. Defaults to the database lookup that locks the row;
+   * replaced in tests that run without Postgres.
+   */
+  tenantExists?: (tx: Transaction, tenantId: string) => Promise<boolean>;
 }
 
 interface ClaimInput {
@@ -211,8 +227,27 @@ export async function runJob(
   const payload = parsed.data as JobPayload<QueueName>;
   const tenantId = readTenantId(payload);
   const claim = deps.claim ?? claimProcessedJob;
+  const tenantExists = deps.tenantExists ?? tenantPresentForWork;
 
   const work = async (tx: Transaction): Promise<JobOutcome> => {
+    /**
+     * A purged tenant is a finished job, not a failure (P13-T10).
+     *
+     * The check runs before the claim on purpose. The claim's own foreign key
+     * would reject a tenant that is gone, and that rejection is indistinguishable
+     * from a real database fault once it reaches BullMQ: three retries, an error
+     * report, then a dead letter for work whose subject no longer exists. Asking
+     * first turns it into one log line and a clean completion.
+     */
+    if (tenantId !== null && !(await tenantExists(tx, tenantId))) {
+      deps.log('job skipped: its tenant no longer exists', {
+        queue: spec.queue,
+        jobId: job.id,
+        tenantId,
+      });
+      return 'orphaned';
+    }
+
     const claimed = await claim(tx, { tenantId, queue: spec.queue, jobId: job.id as string });
 
     if (!claimed) {

@@ -30,6 +30,9 @@ function makeDeps(overrides: Partial<ProcessorDeps> = {}): ProcessorDeps & {
     db: {} as Database,
     deadLetter,
     reporter: { report: vi.fn(), close: () => Promise.resolve() },
+    // Most jobs here act for a tenant that exists; the tests that care replace
+    // this. Without it the default would reach for Postgres.
+    tenantExists: vi.fn().mockResolvedValue(true),
     log: (message, detail) => {
       logged.push({ message, ...(detail === undefined ? {} : { detail }) });
     },
@@ -184,5 +187,116 @@ describe('runJob', () => {
     expect(outcome).toBe('dead-letter');
     expect(handle).not.toHaveBeenCalled();
     expect(deps.deadLetter.entries[0]?.reason).toContain('no id');
+  });
+
+  /**
+   * P13-T10. A tenant that has been purged leaves queued jobs behind, and the
+   * claim's foreign key turns each of them into a retry storm that ends in the
+   * dead-letter queue. The runner now answers that question first.
+   */
+  describe('a job whose tenant was purged', () => {
+    const cleanup = (overrides: Partial<ProcessorDeps> = {}) =>
+      makeDeps({
+        claim: vi.fn().mockResolvedValue(true),
+        tenantExists: vi.fn().mockResolvedValue(false),
+        ...overrides,
+      });
+
+    const cleanupJob = (id = 'job-purged') =>
+      job({ tenantId: TENANT_ID, retentionDays: 30 }, { id, name: 'prune' });
+
+    it('returns a final, successful skip instead of failing', async () => {
+      const handle = vi.fn();
+      const spec = defineProcessor({ queue: 'cleanup', name: 'prune', handle });
+      const deps = cleanup();
+
+      const outcome = await runJob(spec, cleanupJob(), deps);
+
+      expect(outcome).toBe('orphaned');
+      // The work is never attempted: there is no tenant to do it for.
+      expect(handle).not.toHaveBeenCalled();
+      // No claim is attempted either, which is the bug this replaces an
+      // exception for: the claim would violate processed_jobs' foreign key.
+      expect(deps.claim).not.toHaveBeenCalled();
+    });
+
+    it('neither reports an error nor dead-letters it', async () => {
+      const spec = defineProcessor({ queue: 'cleanup', name: 'prune', handle: vi.fn() });
+      const deps = cleanup();
+
+      await runJob(spec, cleanupJob(), deps);
+
+      expect(deps.reporter.report).not.toHaveBeenCalled();
+      expect(deps.deadLetter.entries).toHaveLength(0);
+      expect(deps.logged.map((line) => line.message)).toContain(
+        'job skipped: its tenant no longer exists',
+      );
+    });
+
+    it('stays skipped when the same job is delivered again, and under concurrency', async () => {
+      const handle = vi.fn();
+      const spec = defineProcessor({ queue: 'cleanup', name: 'prune', handle });
+      const deps = cleanup();
+
+      const first = await runJob(spec, cleanupJob(), deps);
+      const redelivered = await runJob(spec, cleanupJob(), deps);
+
+      // Two workers can dequeue the same stalled job at the same moment.
+      const [left, right] = await Promise.all([
+        runJob(spec, cleanupJob('job-contended'), deps),
+        runJob(spec, cleanupJob('job-contended'), deps),
+      ]);
+
+      expect([first, redelivered, left, right]).toEqual([
+        'orphaned',
+        'orphaned',
+        'orphaned',
+        'orphaned',
+      ]);
+      expect(handle).not.toHaveBeenCalled();
+      expect(deps.claim).not.toHaveBeenCalled();
+      expect(deps.deadLetter.entries).toHaveLength(0);
+    });
+
+    it('leaves the global auth-email queue alone, which has no tenant at all', async () => {
+      const handle = vi.fn();
+      const spec = defineProcessor({ queue: 'email', name: 'send', handle });
+      const tenantExists = vi.fn().mockResolvedValue(false);
+      const deps = makeDeps({ claim: vi.fn().mockResolvedValue(true), tenantExists });
+
+      const outcome = await runJob(
+        spec,
+        job({
+          tenantId: null,
+          to: 'resident@example.com',
+          template: 'verify-email',
+          locale: 'ar',
+          data: {},
+        }),
+        deps,
+      );
+
+      // A tenantless job is not a job for a purged tenant: nothing to ask about.
+      expect(outcome).toBe('done');
+      expect(handle).toHaveBeenCalledTimes(1);
+      expect(tenantExists).not.toHaveBeenCalled();
+    });
+
+    it('rethrows a failure of the check itself, which is not a purged tenant', async () => {
+      const handle = vi.fn();
+      const spec = defineProcessor({ queue: 'cleanup', name: 'prune', handle });
+      const deps = makeDeps({
+        claim: vi.fn().mockResolvedValue(true),
+        tenantExists: vi.fn().mockRejectedValue(new Error('connection terminated')),
+      });
+
+      await expect(runJob(spec, cleanupJob(), deps)).rejects.toThrow('connection terminated');
+
+      // A database that cannot answer is reported and retried, never mistaken for
+      // a deleted tenant.
+      expect(handle).not.toHaveBeenCalled();
+      expect(deps.reporter.report).toHaveBeenCalledTimes(1);
+      expect(deps.deadLetter.entries).toHaveLength(0);
+    });
   });
 });

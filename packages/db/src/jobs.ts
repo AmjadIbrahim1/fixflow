@@ -1,5 +1,6 @@
-import { lt } from 'drizzle-orm';
+import { lt, sql } from 'drizzle-orm';
 
+import { rowsOf } from './rows.js';
 import { processedJobs } from './schema/jobs.js';
 
 import type { Transaction } from './tenant.js';
@@ -62,4 +63,34 @@ export async function pruneProcessedJobs(tx: Transaction, cutoff: Date): Promise
     .returning({ id: processedJobs.id });
 
   return deleted.length;
+}
+
+/**
+ * Answers whether the tenant a job acts for still exists, and locks its row until
+ * the caller's transaction ends.
+ *
+ * **Why the job runner asks.** `processed_jobs.tenant_id` references
+ * `organizations(id)` with `on delete cascade`, so claiming a job for a tenant
+ * that has already been purged raises a foreign-key violation. That is not a
+ * transient fault and it is not the job's fault: there is no tenant left to act
+ * for, no retry can make one appear, and BullMQ would spend every attempt before
+ * dead-lettering a job that could never have worked. `runJob` calls this before
+ * the claim and treats a missing tenant as a finished, idempotent skip instead.
+ *
+ * **Why `for key share`.** Without the lock this would be a check-then-insert
+ * race: the purge deletes the row between the check and the claim, and the claim
+ * fails anyway. The key-share lock conflicts with that `delete`, so the purge
+ * waits for this transaction to commit (or, if it already committed, this query
+ * sees no row). Either way exactly one of the two answers is stable.
+ *
+ * The read runs inside a tenant transaction, so the `organizations` isolation
+ * policy — `id = current_setting('app.current_tenant')` — admits the row, and a
+ * job can only ever ask about its own tenant.
+ */
+export async function tenantPresentForWork(tx: Transaction, tenantId: string): Promise<boolean> {
+  const result = await tx.execute(sql`
+    select id from organizations where id = ${tenantId}::uuid for key share
+  `);
+
+  return rowsOf<{ id: string }>(result).length > 0;
 }
