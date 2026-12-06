@@ -183,6 +183,39 @@ node .agents/skills/floorplan/scripts/open.mjs .      # serve it at 127.0.0.1:43
 
 ---
 
+## Architecture diagnosis
+
+The `archify` skill ([`.agents/skills/archify/`](.agents/skills/archify/SKILL.md), upstream
+[tt-a1i/archify](https://github.com/tt-a1i/archify)) reads the working tree with the bundled
+TypeScript parser and produces a **source-backed diagnosis**: an interactive Atlas of the module
+dependency graph, detected cycles, configured layer checks, complexity hotspots, and a copy-ready task
+for every finding.
+
+Its report is `.archify/<run>/analysis/repo.analysis.html`; the run performed in this workspace
+analysed **361 files** (192 more were excluded by role as tests or generated code, 0 parse errors) and
+reported **43 findings — 4 errors, 6 warnings, 33 informational**:
+
+- `apps/api/src/openapi/paths/*` ⇄ `apps/api/src/openapi/registry.ts` — an 18-file import cycle;
+- `packages/shared/src` ⇄ `packages/shared/src/email`, `apps/worker/src` ⇄ its `processors/`, and
+  `apps/web/src/components` ⇄ `apps/web/src/features` — package-level cycles (the last one spans 95
+  files and is structural, not accidental);
+- five complexity hotspots, the largest being `createApiRouter` at cyclomatic complexity 65.
+
+Regenerate (the second command serves the live workbench — the static page cannot start local
+analysis on its own):
+
+```bash
+node .agents/skills/archify/bin/archify.mjs code-analysis prepare . --out .archify/report \
+  --language ts --locale en --config .archify/analysis.config.json
+node .agents/skills/archify/bin/archify.mjs start . --out .archify/report --language ts
+```
+
+`.archify/analysis.config.json` keeps the defaults and adds this repository's local exclusions
+(`.tmp`, `.dev-logs`, `.agents`, `floorplan`, artifacts). The generated report is not committed;
+only the config is.
+
+---
+
 ## How tenancy works (the short version)
 
 1. The session is an opaque id in an `HttpOnly` cookie; the server resolves the caller and their

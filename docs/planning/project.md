@@ -2,7 +2,7 @@
 
 > **Living document.** Every completed task gets a status row ticked and a log line appended. Read this first when resuming a session; read `Plan.md` for the full task detail.
 >
-> **Last updated:** 2026-12-06 (**the floorplan skill is vendored in the repository and the whole map is described**, §50). The skill now lives at `.agents/skills/floorplan/` inside `fixflow` (upstream 0.11.0), so a clone regenerates the map with no external copy. Two parallel description rounds replaced every mechanical placeholder: **628/628 files, 151/151 routes, 43/43 modules, 0 unassigned**, and `recent-work.json` highlights this session. The map is served at `http://127.0.0.1:4378` and exported to `floorplan/fixflow-map.html`. The full stack was also started and re-verified live (web 5173 → API 4000 → Postgres 5433, Redis 6379, worker, Mailpit 8025). **Phase 13's exit gate still needs a deployed demo URL.**
+> **Last updated:** 2026-12-06 (**two architecture skills are vendored in the repository, and both were run to completion**, §50 and §51). floorplan now lives at `.agents/skills/floorplan/` with **628/628 files, 151/151 routes, 43/43 modules** described, 0 unassigned, served at `http://127.0.0.1:4378`. archify lives at `.agents/skills/archify/` and produced a source-backed diagnosis of **361 files, 43 findings (4 errors, 6 warnings, 33 info)** — an 18-file import cycle in the OpenAPI registry, three package-level cycles, and `createApiRouter` at cyclomatic complexity 65 — served at `http://127.0.0.1:50675`. The full stack was also started and re-verified live (web 5173 → API 4000 → Postgres 5433, Redis 6379, worker, Mailpit 8025). **Phase 13's exit gate still needs a deployed demo URL.**
 
 ---
 
@@ -3927,3 +3927,79 @@ It is reported here rather than patched because it is outside this task's scope.
   Vercel) that this machine does not have.
 - **The map is finished**: 628/628 files, 151/151 routes, 43/43 modules, 0 unassigned,
   and the two advisory warnings are the ones already accepted in §49.4.
+
+---
+
+## 51. Archify, vendored — a source-backed architecture diagnosis (done 2026-12-06)
+
+The second skill of the same family, and a different instrument: **floorplan** draws the map a reader
+browses, **archify** reads the working tree and reports what the structure costs. It is a real static
+analyser (its own TypeScript parser, 361 files parsed here, zero parse errors), not a prose generator.
+
+### 51.1 What shipped
+
+| File | What it is |
+| --- | --- |
+| `.agents/skills/archify/` | the skill, vendored in the repository: 605 files, 22.9 MB, all text (the 9.7 MB `vendor/typescript.cjs` is the bundled parser, no `node_modules`, no binaries) |
+| `.archify/analysis.config.json` | the default rule config plus this repository's exclusions (`.tmp`, `.dev-logs`, `.agents`, `floorplan`, artifacts), so the vendored tools are not analysed as app code |
+| `.archify/code-analysis-fixflow-20261206-082557/analysis/repo.analysis.html` | the report: 3.99 MB, a source-backed workbench with an interactive Atlas of the module graph (not committed — see §51.4) |
+| `.gitignore`, `.prettierignore` | the generated `.archify/*` reports are excluded; the config is kept |
+| `README.md` | a new "Architecture diagnosis" section: the findings, and the two commands that regenerate them |
+
+### 51.2 How it was run
+
+1. `git clone https://github.com/tt-a1i/archify.git archify` (upstream 3.3.4), then
+   `node archify/bin/archify.mjs doctor` → **"Archify is ready"**, every check `ok`.
+2. Vendored into `fixflow/.agents/skills/archify/`, and `doctor` re-run from there → ready, exit 0.
+3. `code-analysis prepare . --out .archify/code-analysis-fixflow-20261206-082557 --language ts --locale en --config .archify/analysis.config.json`.
+4. `archify start . --out …` serves the live workbench at `http://127.0.0.1:50675` (**200**).
+
+**The first attempt failed, and the failure is worth recording:** `extract/tsconfig-invalid` — the
+analyser refuses to guess when a `tsconfig.json` it finds is broken, and the offender was
+`.tmp/deploy-api-test/tsconfig.json`, scratch left behind by an earlier fresh-clone verification whose
+`@fixflow/config` path does not resolve from that copy. The fix was not to delete the scratch folder
+but to tell the tool what the repository's analysis scope is: `.archify/analysis.config.json` copies
+the default `exclude` list verbatim and appends the local ones (the tool documents that arrays replace
+the defaults as a whole, so a bare `{"exclude": [".tmp/**"]}` would have silently analysed
+`node_modules`).
+
+### 51.3 What it found
+
+| Severity | Count | What it is |
+| --- | --- | --- |
+| error | 4 | **`apps/api/src/openapi/paths/*` ⇄ `apps/api/src/openapi/registry.ts`**: an 18-file module-scope import cycle. **`apps/web/src/components` ⇄ `apps/web/src/features`**: a package-level cycle spanning 95 files. **`apps/worker/src` ⇄ `apps/worker/src/processors`** and **`packages/shared/src` ⇄ `packages/shared/src/email`**: two-module cycles. |
+| warning | 6 | five complexity hotspots — `createApiRouter` (cyclomatic 65, 296 lines), `MembersPage` (30, 418), `RequestDetailPage` (29, 254), `WorkOrderDetailPage` (28, 324), `RequestForm` (26, 261) — and one package-level coupling component between `apps/api/src/lib` and `apps/api/src/modules` that the tool marks as deferred, conditional or type-only edges. |
+| info | 33 | hub and concentration signals: modules that most of the graph depends on. |
+
+Coverage, as the tool reports it: **361 files analysed**, **192 excluded by role** (`generated`,
+`test`), **0 parse errors**, **1011 imports resolved outside the repository** (packages), **277
+unknown**. Findings are static evidence, not proven defects: a cycle between `lib` and `modules` can
+be a deliberate composition-root pattern, and `createApiRouter` being 296 lines is a reading warning
+rather than an instruction to split. None of these was changed in this task — they are the diagnosis.
+
+### 51.4 Deliberately not committed
+
+The report folder is 17.9 MB, 14 MB of which is `raw-facts.json` (the analyser's intermediate
+inventory). The report itself is regenerable by two commands that the README documents, so only the
+skill and its config are tracked — the repository stays lean while a reviewer can still open the
+identical artifact by running them. Delete `.archify/*/` at any time; nothing in the app reads it.
+
+### 51.5 Verification
+
+| Check | Result |
+| --- | --- |
+| `archify doctor` (vendored copy) | every runtime `ok`, "Archify is ready", exit 0 |
+| `code-analysis prepare` | exit 0, `status: ok`, 361 files, `parseErrors: []` |
+| report | `repo.analysis.html` 3,987,258 bytes, contains the Atlas and the findings, ends `</html>` |
+| live workbench | `GET http://127.0.0.1:50675/` → **200** |
+| `pnpm format:check` | ✓ (`.agents/skills/` and `.archify/` excluded) |
+| `pnpm knip` | ✓ exit 0 |
+
+### 51.6 The two skills side by side
+
+| | floorplan | archify |
+| --- | --- | --- |
+| Reads | imports and route strings, laid out as a browsable board | the AST, with type and call resolution |
+| Answers | "what is this system made of, and how does a request flow" | "where is this system coupled, and what will resist change" |
+| Output | `floorplan/index.html`, 2.98 MB, offline | `.archify/<run>/analysis/repo.analysis.html`, 3.99 MB, plus a live server for tasks |
+| Size on disk | 2.8 MB vendored | 22.9 MB vendored (the parser is 9.7 MB of it) |

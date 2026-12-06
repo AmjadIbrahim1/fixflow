@@ -21,3 +21,6 @@ floorplan/
 # The vendored floorplan skill is third-party source, kept byte-identical to upstream.
 .agents/skills/
 
+# Archify's code-analysis reports are generated JSON; only its config is hand-written.
+.archify/
+

@@ -43,6 +43,10 @@ infrastructure/compose/data/
 uploads/
 .floorplan-cache/
 
+# Archify code-analysis artifacts (regenerable from the vendored skill; the config is kept).
+.archify/*
+!.archify/analysis.config.json
+
 # local dev logs and scratch (never committed)
 .dev-logs/
 .tmp-build/
