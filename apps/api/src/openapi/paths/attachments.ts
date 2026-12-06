@@ -1,4 +1,4 @@
-import {
+﻿import {
   ALLOWED_UPLOAD_TYPES,
   attachUploadRequestSchema,
   attachmentSummarySchema,
@@ -10,7 +10,7 @@ import { z } from 'zod';
 
 // Side-effect import: installs `.openapi()` on Zod before the calls below run.
 import '../extend-zod.js';
-import { ErrorEnvelope, registry } from '../registry.js';
+import { ErrorEnvelope, registry } from '../registry-core.js';
 
 /**
  * OpenAPI entries for attachments (P5-T4).

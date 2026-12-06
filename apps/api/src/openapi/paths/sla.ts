@@ -1,4 +1,4 @@
-import {
+﻿import {
   createSlaPolicyRequestSchema,
   slaPolicyDetailResponseSchema,
   slaPolicyListResponseSchema,
@@ -8,7 +8,7 @@ import { z } from 'zod';
 
 // Side-effect import: installs `.openapi()` on Zod before the calls below run.
 import '../extend-zod.js';
-import { ErrorEnvelope, registry } from '../registry.js';
+import { ErrorEnvelope, registry } from '../registry-core.js';
 
 /** OpenAPI entries for the SLA engine (P7-T3). */
 const SlaPolicyListResponse = slaPolicyListResponseSchema.openapi('SlaPolicyListResponse');

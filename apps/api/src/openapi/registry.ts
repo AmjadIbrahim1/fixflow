@@ -1,8 +1,8 @@
 // Imported first, for its side effect: the `.openapi()` patch must exist before
-// any module below registers a schema.
+// any schema below is registered. `registry-core.ts` imports it too; ESM
+// evaluates a module once, so this is the same patch, not a second one.
 import './extend-zod.js';
 
-import { OpenAPIRegistry } from '@asteasolutions/zod-to-openapi';
 import { z } from 'zod';
 
 import { registerAssetPaths } from './paths/assets.js';
@@ -22,37 +22,21 @@ import { registerRolePaths } from './paths/roles.js';
 import { registerSlaPaths } from './paths/sla.js';
 import { registerVendorPaths } from './paths/vendors.js';
 import { registerWorkOrderPaths } from './paths/work-orders.js';
+import { ErrorEnvelope, registry } from './registry-core.js';
 
 /**
- * The OpenAPI registry.
+ * The OpenAPI registry, and the aggregator that builds the document.
  *
- * Every route registers its schema here, and the served document is generated
- * from this registry — so the documentation cannot drift from the validation.
- * A route that is not registered simply does not appear, which makes a missing
- * entry visible rather than silently wrong.
+ * The instance and the shared schemas live in `registry-core.ts` so that
+ * `paths/*.ts` can import them without importing this file back (P13-T10). This
+ * module still re-exports both names: `document.ts` keeps the import specifier it
+ * already had.
+ *
+ * Registration is invoked here rather than imported for its side effects: each
+ * path module registers onto the instance, and this file calls them once the
+ * instance and the shared schemas exist.
  */
-export const registry = new OpenAPIRegistry();
-
-/** Reusable error envelope, matching what `errorHandler` actually emits. */
-export const ErrorEnvelope = registry.register(
-  'ErrorEnvelope',
-  z
-    .object({
-      error: z.object({
-        code: z.string().openapi({ example: 'VALIDATION_ERROR' }),
-        message: z.string().openapi({ example: 'Invalid request' }),
-        details: z
-          .array(z.object({ path: z.string(), message: z.string() }))
-          .optional()
-          .openapi({ description: 'Present for validation failures.' }),
-        requestId: z
-          .string()
-          .optional()
-          .openapi({ description: 'Correlates the response with the server logs.' }),
-      }),
-    })
-    .openapi('ErrorEnvelope'),
-);
+export { ErrorEnvelope, registry };
 
 const HealthLiveResponse = registry.register(
   'HealthLiveResponse',

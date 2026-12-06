@@ -1,4 +1,4 @@
-import {
+﻿import {
   notificationListResponseSchema,
   notificationPreferencesResponseSchema,
   readAllNotificationsResponseSchema,
@@ -10,7 +10,7 @@ import { z } from 'zod';
 
 // Side-effect import: installs `.openapi()` on Zod before the calls below run.
 import '../extend-zod.js';
-import { ErrorEnvelope, registry } from '../registry.js';
+import { ErrorEnvelope, registry } from '../registry-core.js';
 
 /** OpenAPI entries for the notification inbox (P8-T3). */
 const NotificationListResponse = notificationListResponseSchema.openapi('NotificationListResponse');

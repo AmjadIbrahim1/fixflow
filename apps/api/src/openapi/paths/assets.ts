@@ -1,4 +1,4 @@
-import {
+﻿import {
   assetDetailResponseSchema,
   assetHistoryEntrySchema,
   assetListQuerySchema,
@@ -11,7 +11,7 @@ import { z } from 'zod';
 
 // Side-effect import: installs `.openapi()` on Zod before the calls below run.
 import '../extend-zod.js';
-import { ErrorEnvelope, registry } from '../registry.js';
+import { ErrorEnvelope, registry } from '../registry-core.js';
 
 /** OpenAPI entries for assets (P4-T3), built from the router's own schemas. */
 const AssetSummary = assetSummarySchema.openapi('AssetSummary');

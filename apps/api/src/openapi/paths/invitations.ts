@@ -1,4 +1,4 @@
-import {
+﻿import {
   acceptInvitationRequestSchema,
   acceptInvitationResponseSchema,
   createInvitationRequestSchema,
@@ -14,7 +14,7 @@ import { z } from 'zod';
 
 // Side-effect import: installs `.openapi()` on Zod before the calls below run.
 import '../extend-zod.js';
-import { ErrorEnvelope, registry } from '../registry.js';
+import { ErrorEnvelope, registry } from '../registry-core.js';
 
 /** OpenAPI entries for invitations and the member roster (P10-T2). */
 const InvitationListResponse = invitationListResponseSchema.openapi('InvitationListResponse');

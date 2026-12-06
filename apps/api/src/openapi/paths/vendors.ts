@@ -18,7 +18,7 @@ import { z } from 'zod';
 
 // Side-effect import: installs `.openapi()` on Zod before the calls below run.
 import '../extend-zod.js';
-import { ErrorEnvelope, registry } from '../registry.js';
+import { ErrorEnvelope, registry } from '../registry-core.js';
 
 /** OpenAPI entries for vendors, engagements, and quotes (P10-T4). */
 const VendorListResponse = vendorListResponseSchema.openapi('VendorListResponse');

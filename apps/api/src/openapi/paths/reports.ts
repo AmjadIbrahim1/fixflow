@@ -1,9 +1,9 @@
-import { dashboardMetricsSchema } from '@fixflow/contracts';
+﻿import { dashboardMetricsSchema } from '@fixflow/contracts';
 import { z } from 'zod';
 
 // Side-effect import: installs `.openapi()` on Zod before the calls below run.
 import '../extend-zod.js';
-import { ErrorEnvelope, registry } from '../registry.js';
+import { ErrorEnvelope, registry } from '../registry-core.js';
 
 /** OpenAPI entry for the operations dashboard (P9-T1). */
 const DashboardMetricsResponse = dashboardMetricsSchema.openapi('DashboardMetricsResponse');

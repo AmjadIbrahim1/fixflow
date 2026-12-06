@@ -1,4 +1,4 @@
-import {
+﻿import {
   activityEventListResponseSchema,
   activityEventSchema,
   addCommentRequestSchema,
@@ -22,7 +22,7 @@ import { z } from 'zod';
 
 // Side-effect import: installs `.openapi()` on Zod before the calls below run.
 import '../extend-zod.js';
-import { ErrorEnvelope, registry } from '../registry.js';
+import { ErrorEnvelope, registry } from '../registry-core.js';
 
 /** OpenAPI entries for maintenance requests (P5-T3). */
 const RequestSummary = requestSummarySchema.openapi('RequestSummary');

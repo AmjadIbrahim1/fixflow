@@ -1,4 +1,4 @@
-import {
+﻿import {
   acceptedResponseSchema,
   changeEmailConfirmRequestSchema,
   changeEmailConfirmResponseSchema,
@@ -18,7 +18,7 @@ import {
 
 // Side-effect import: installs `.openapi()` on Zod before the calls below run.
 import '../extend-zod.js';
-import { ErrorEnvelope, registry } from '../registry.js';
+import { ErrorEnvelope, registry } from '../registry-core.js';
 
 /**
  * OpenAPI entries for the auth module.

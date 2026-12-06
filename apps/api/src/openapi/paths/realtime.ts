@@ -1,8 +1,8 @@
-// Side-effect import: installs `.openapi()` on Zod before the calls below run.
+﻿// Side-effect import: installs `.openapi()` on Zod before the calls below run.
 import '../extend-zod.js';
 import { realtimeTicketResponseSchema } from '@fixflow/contracts';
 
-import { ErrorEnvelope, registry } from '../registry.js';
+import { ErrorEnvelope, registry } from '../registry-core.js';
 
 /** OpenAPI entry for the realtime bootstrap route (P8-T4). */
 const RealtimeTicketResponse = realtimeTicketResponseSchema.openapi('RealtimeTicketResponse');

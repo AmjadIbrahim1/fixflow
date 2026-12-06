@@ -9,7 +9,7 @@ import { z } from 'zod';
 
 // Side-effect import: installs `.openapi()` on Zod before the calls below run.
 import '../extend-zod.js';
-import { ErrorEnvelope, registry } from '../registry.js';
+import { ErrorEnvelope, registry } from '../registry-core.js';
 
 /** OpenAPI entries for preventive maintenance (P10-T5). */
 const ScheduleListResponse = preventiveScheduleListResponseSchema.openapi(

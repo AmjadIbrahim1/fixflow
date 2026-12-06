@@ -1,4 +1,4 @@
-import {
+﻿import {
   createRoleRequestSchema,
   duplicateRoleRequestSchema,
   roleDetailResponseSchema,
@@ -9,7 +9,7 @@ import { z } from 'zod';
 
 // Side-effect import: installs `.openapi()` on Zod before the calls below run.
 import '../extend-zod.js';
-import { ErrorEnvelope, registry } from '../registry.js';
+import { ErrorEnvelope, registry } from '../registry-core.js';
 
 /** OpenAPI entries for the role editor (P10-T1). */
 const RoleListResponse = roleListResponseSchema.openapi('RoleListResponse');
