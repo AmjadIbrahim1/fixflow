@@ -24,5 +24,104 @@
     "e2e/.auth/**",
     "playwright-report/**",
     "test-results/**"
-  ]
+  ],
+  "boundaries": {
+    "layers": {
+      "web.session": [
+        "apps/web/src/session/**"
+      ],
+      "web.components": [
+        "apps/web/src/components/**"
+      ],
+      "web.features": [
+        "apps/web/src/features/**"
+      ],
+      "web.app": [
+        "apps/web/src/app/**"
+      ],
+      "api.openapi.paths": [
+        "apps/api/src/openapi/paths/**"
+      ],
+      "api.openapi.aggregator": [
+        "apps/api/src/openapi/registry.ts",
+        "apps/api/src/openapi/document.ts"
+      ],
+      "api.openapi.instance": [
+        "apps/api/src/openapi/registry-core.ts",
+        "apps/api/src/openapi/extend-zod.ts"
+      ],
+      "api.modules": [
+        "apps/api/src/modules/**"
+      ],
+      "api.lib": [
+        "apps/api/src/lib/**"
+      ],
+      "db.schema": [
+        "packages/db/src/schema/**"
+      ],
+      "db": [
+        "packages/db/src/**"
+      ],
+      "shared": [
+        "packages/shared/src/**"
+      ],
+      "contracts": [
+        "packages/contracts/src/**"
+      ]
+    },
+    "rules": [
+      {
+        "from": "web.components",
+        "disallow": [
+          "web.features"
+        ],
+        "reason": "The layout and UI kit must not reach into a feature: that edge is what closed the 95-file components→features→components cycle (P13-T10). Feature-specific UI is passed into the shell as a slot from the app layer."
+      },
+      {
+        "from": "web.session",
+        "disallow": [
+          "web.features"
+        ],
+        "reason": "Session state is app infrastructure; a feature may use it, but it must not depend on a feature or the cycle comes back one level down."
+      },
+      {
+        "from": "api.openapi.paths",
+        "disallow": [
+          "api.openapi.aggregator"
+        ],
+        "reason": "Path modules register onto the instance they are given (registry-core) and must never import the aggregator back: that edge is the 18-file module cycle P13-T10 removed."
+      },
+      {
+        "from": "api.lib",
+        "disallow": [
+          "api.modules"
+        ],
+        "reason": "The library layer is what the modules build on, never the other way round."
+      },
+      {
+        "from": "shared",
+        "disallow": [
+          "contracts",
+          "db"
+        ],
+        "reason": "The shared package is the bottom of the graph: it cannot depend on a package that depends on it."
+      },
+      {
+        "from": "contracts",
+        "disallow": [
+          "db"
+        ],
+        "reason": "Contracts are the wire format; the database package is a runtime concern."
+      }
+    ]
+  },
+  "duplicates": {
+    "enabled": false,
+    "executable": "node_modules/.bin/jscpd",
+    "minTokens": 50,
+    "minLines": 5,
+    "identifiers": "exact",
+    "timeoutMs": 60000,
+    "maxFileBytes": 1000000
+  }
 }

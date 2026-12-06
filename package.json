@@ -37,13 +37,15 @@
     "docker:prod:logs": "docker compose -p fixflow-prod --env-file .env.production -f infrastructure/compose/docker-compose.prod.yml logs -f",
     "e2e": "playwright test",
     "prepare": "husky",
-    "generate:api": "pnpm -C apps/api openapi:write && pnpm -C packages/contracts generate:api"
+    "generate:api": "pnpm -C apps/api openapi:write && pnpm -C packages/contracts generate:api",
+    "duplicates": "node node_modules/jscpd/run-jscpd.js --min-tokens 50 --min-lines 5 --format typescript --reporters console --threshold 5 --ignore \"**/node_modules/**,**/dist/**,**/*.test.*,**/*.d.ts,**/drizzle/**,**/.archify/**,**/.agents/**,**/floorplan/**,**/docs/**,**/generated/**,**/coverage/**\" apps/api/src apps/web/src apps/worker/src packages"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.2.4",
     "@commitlint/config-conventional": "^21.2.4",
     "@playwright/test": "^1.65.2",
     "husky": "^9.1.7",
+    "jscpd": "5.4.3",
     "knip": "6.51.1",
     "lint-staged": "^17.6.2",
     "prettier": "^3.4.2"
