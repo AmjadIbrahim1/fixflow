@@ -2,7 +2,7 @@
 
 > **Living document.** Every completed task gets a status row ticked and a log line appended. Read this first when resuming a session; read `Plan.md` for the full task detail.
 >
-> **Last updated:** 2026-12-06 (**two architecture skills are vendored in the repository, and both were run to completion**, §50 and §51). floorplan now lives at `.agents/skills/floorplan/` with **628/628 files, 151/151 routes, 43/43 modules** described, 0 unassigned, served at `http://127.0.0.1:4378`. archify lives at `.agents/skills/archify/` and produced a source-backed diagnosis of **361 files, 43 findings (4 errors, 6 warnings, 33 info)** — an 18-file import cycle in the OpenAPI registry, three package-level cycles, and `createApiRouter` at cyclomatic complexity 65 — served at `http://127.0.0.1:50675`. The full stack was also started and re-verified live (web 5173 → API 4000 → Postgres 5433, Redis 6379, worker, Mailpit 8025). **Phase 13's exit gate still needs a deployed demo URL.**
+> **Last updated:** 2026-12-06 (**closing audit — the purged-tenant worker defect is fixed, the nine Health findings are adjudicated, and the project is honestly not production-ready yet**, §52). A cleanup job for a purged tenant now returns `orphaned` instead of failing its foreign key (9 new regression tests, proved live: `outcome=orphaned`, dead-letter count unchanged). All 133 API operations were probed without a session: **112 × 401**, 16 × 400 for malformed bodies (401 with a valid one), 4 legitimate successes; RBAC and RLS were probed live, so the six "anyone could change data" Health items are false positives and the three "secret" ones are the documented development value that production refuses. Gates: **1 418 tests / 174 files**, **9 e2e passed**, typecheck ×7, lint ×7, build ×7, `knip`, `format:check`. **Not production-ready:** no deployment has been performed, no backup/restore story exists, three mail-sending endpoints are unthrottled, and `/echo` is public. **Phase 13's exit gate still needs a deployed demo URL.**
 
 ---
 
@@ -4003,3 +4003,162 @@ identical artifact by running them. Delete `.archify/*/` at any time; nothing in
 | Answers | "what is this system made of, and how does a request flow" | "where is this system coupled, and what will resist change" |
 | Output | `floorplan/index.html`, 2.98 MB, offline | `.archify/<run>/analysis/repo.analysis.html`, 3.99 MB, plus a live server for tasks |
 | Size on disk | 2.8 MB vendored | 22.9 MB vendored (the parser is 9.7 MB of it) |
+
+---
+
+## 52. Closing audit — the purged-tenant job fix, the security review, and an honest readiness verdict (2026-12-06)
+
+This is the phase-closing pass: one code fix, a review of the nine Health findings the
+architecture map raised, the full gate run, a production-readiness review, and a verdict. No
+existing work was rebuilt and no architecture was changed.
+
+### 52.1 The fix — a job for a purged tenant is a finished job
+
+The defect was recorded in §50.7: after the worker's sweep purged an expired sandbox tenant,
+the **cleanup job that still carried that tenant** failed its idempotency insert —
+
+```text
+error: insert or update on table "processed_jobs" violates foreign key
+       constraint "processed_jobs_tenant_id_organizations_id_fk"
+```
+
+— because `processed_jobs.tenant_id` references `organizations(id)` and the row was gone. The
+transaction rolled back, BullMQ retried (twice for this queue), and the job was dead-lettered.
+Nothing was corrupted, but every queued job for a purged tenant became three failed attempts and
+a permanent dead-letter entry, and each one reported an "error" for a state that is perfectly
+normal: a demo sandbox expired.
+
+**The change, in three parts:**
+
+1. `packages/db/src/jobs.ts` gains `tenantPresentForWork(tx, tenantId)`:
+   `select id from organizations where id = $1::uuid for key share`. The read runs inside the
+   tenant transaction, so the `organizations` isolation policy admits exactly this tenant's row.
+   The `for key share` is the part that makes the answer *stable*: it conflicts with the purge's
+   `delete`, which therefore waits for the job's transaction to commit. Without the lock this
+   would be a check-then-insert race and the claim would fail anyway.
+2. `apps/worker/src/processor.ts` asks that question **before** the claim and returns a new
+   terminal outcome, `orphaned`, when the answer is no: one log line, no claim, no error report,
+   no retry, no dead letter. The outcome is deliberately not called `duplicate` — no claim exists,
+   the work never ran, and the logs should say so.
+3. Nothing else changed. A failure of the check itself (connection lost, permission denied) is
+   still thrown and reported, because that is a real fault and not a missing tenant.
+
+**Regression tests — 9 new.** In `apps/worker/src/processor.test.ts` (5): a purged tenant returns
+`orphaned` with the handler and the claim never called; nothing is reported or dead-lettered and
+the log line is emitted; redelivery stays skipped and two concurrent runs of the same job both
+stay skipped; the global auth-email queue (tenant `null`) never asks the question; and a failing
+check is rethrown and reported rather than mistaken for a missing tenant. In
+`packages/db/src/jobs.integration.test.ts` (4, real Postgres): presence is true while the tenant
+exists; false after it is purged; the claim itself still fails its foreign key when the tenant is
+gone (that is the bug, pinned); and a concurrent `delete` blocks on the key-share lock until the
+claim transaction commits — asserted with a 400 ms `lock_timeout` and `canceling statement`.
+
+**Live proof against the real stack.** The worker was restarted with the rebuilt `@fixflow/db` and
+a `cleanup` job was enqueued for a tenant id that does not exist:
+
+```text
+job skipped: its tenant no longer exists  queue=cleanup jobId=p13t10-orphan-… tenantId=01a24851-…dead
+job completed                             queue=cleanup jobId=p13t10-orphan-… outcome=orphaned
+```
+
+A second job for the live demo tenant answered `outcome: done`, and the dead-letter queue count
+did not move (2 waiting before and after — both pre-existing entries). Commit `c916077`.
+
+### 52.2 The nine Health findings, one by one
+
+**Method.** The OpenAPI document lists 104 paths / 133 operations. Every one of them was called
+against the running API **without a session** and the status was recorded, then the protected
+ones were called again with valid bodies; RBAC and tenant boundaries were probed with three real
+accounts; and the RLS boundary was probed directly in SQL as the runtime role.
+
+| # | Finding | Verdict | Evidence |
+| --- | --- | --- | --- |
+| 1–2 | `.github/workflows/ci.yml` contains 2 secrets (`APP_ROLE_PASSWORD`, lines 111 and 224) | **Not a leak** | Both live in job-level `env` for **throwaway** GitHub service containers (`postgres`, `redis`, `mailpit` on `127.0.0.1`). The value is the documented `fixflow_dev_password`, the container is destroyed with the job, and no secret from this file reaches a deployed environment. |
+| 3 | A secret key is written into `packages/db/src/database-roles.ts` | **Not a leak, and refuse-guarded** | It is the exported constant `DEVELOPMENT_ROLE_PASSWORD`, used only to (a) default a laptop password and (b) **refuse it**: `databaseRoleStatements` throws when `NODE_ENV=production` and `APP_ROLE_PASSWORD` equals that value, for both the app and discovery roles. Asserted by `database-roles.test.ts:107-121`. `roles.ts` passes `production: process.env.NODE_ENV === 'production'`. |
+| 4 | A secret key is written into `packages/db/src/index.ts` | **Not a leak** | `index.ts` only re-exports `./database-roles.js`; the value lives in the file above and is subject to the same refusal. |
+| 5 | "Anyone could change data through **Memberships** routes" | **False positive** | All 9 mutating routes answer **401 `SESSION_EXPIRED`** without a session (with valid bodies), and the resident account gets **403 `FORBIDDEN`** on the admin surfaces. Session resolution lives in the service layer (`lib/require-session.ts` called by every membership service method) plus `requirePermission('member.manage')`; the scanner only looks for a guard above the route line. See ADR 0005. |
+| 6 | **Invitations** routes | **False positive, one route is public on purpose** | The tenant-side routes answer 401/403 like the rest. `/invitations/preview` and `/accept` are mounted without a session **because the token is the credential** — the accepting person has no account yet. They are token-scoped through `withInvitationToken` (one `SELECT` policy keyed on a SHA-256 of a 256-bit token). |
+| 7 | **Auth** routes | **False positive, public by necessity** | `login`, `register`, `verify-email`, `resend-verification`, `forgot-password`, `reset-password`, `change-email/confirm` must be reachable without a session. They validate the body, then act. `change-email` and `session/tenant` answer 401 without a session. Login is rate-limited per `(ip, email)` and answers `401 INVALID_CREDENTIALS` for a wrong password — no user enumeration. |
+| 8 | **Organizations** routes | **False positive** | `POST /organizations` answers **401** with a valid body; `GET /search` and `GET /resolve/:slug` are intentionally public (finding an organization to join, and the slug redirect). Both are read-only. |
+| 9 | **Demo** routes | **False positive, public by design** | `POST /demo/sandbox` exists only with `DEMO_MODE=true` (otherwise `404`), is limited to **3 per address per hour**, answers `Cache-Control: no-store`, and returns credentials for the normal login endpoint rather than a session. |
+| +1 | **API router** (`POST /api/v1/echo`) | **Public by design — flagged for production** | It echoes the parsed JSON body and reads/stores nothing; it exists so transport behaviour (body limits, malformed JSON) can be exercised end to end and so the served document has one generated route. It is the one public endpoint I would gate behind a non-production flag (§52.4). |
+
+**The probe result in one line:** 133 operations → **112 unauthenticated `401`**, 16 `400` only
+for a malformed/missing body (with a valid body each one answers **401**), 1 `404` (the public
+slug resolver for a slug that does not exist), and 4 successes: `/health/live`, `/health/ready`,
+`/api/v1/echo`, and `POST /auth/logout` (204 by design — clearing a cookie you may not have must
+never be an error). No protected read or write answered without a session.
+
+**Additional checks:** RLS — `fixflow_app` is `NOSUPERUSER` / **`NOBYPASSRLS`** / not the owner
+(`rolsuper=f, rolbypassrls=f`), the API's live connections are `fixflow_app`, and a tenant
+transaction sees **5 of 48** requests for one tenant and **1** for another; the `users` table is
+global by design, so its 95 rows are visible from both. CSRF — a state-changing request with a
+foreign `Origin` answers **403 `CSRF_ORIGIN_REJECTED`**, and no `Access-Control-Allow-Origin` is
+returned for a disallowed origin.
+
+### 52.3 The gate run
+
+| Command | Result |
+| --- | --- |
+| `pnpm test` | **exit 0** — 174 files / **1 418 tests** (197 shared · 6 contracts · 219 db · 601 api · 301 web · 94 worker). Baseline §49 was 1 409; the 9 new regression tests account for the difference. |
+| `pnpm e2e` | **9 passed / 23.7 s** (7 journeys, real Chromium against the live stack) |
+| `pnpm -r typecheck` | ✓ ×7 |
+| `pnpm -r lint` | ✓ ×7 (`--max-warnings 0`) |
+| `pnpm -r build` | ✓ ×7 — **only after redirecting `TEMP`** (below) |
+| `pnpm knip` | ✓ |
+| `pnpm format:check` | ✓ |
+
+**One environmental caveat, stated rather than hidden.** `pnpm -r build` failed twice at
+`vite:esbuild-transpile` with `remove C:\Users\…\AppData\Local\Temp\esbuild-…: Access is denied.`
+— esbuild could not delete its own temp bundle. Nothing in the diff touches that pipeline
+(`apps/web` was not edited), `tsc -b` and the module graph succeeded on both attempts, and the same
+command finished in 16.7 s once `TEMP`/`TMP` pointed at `fixflow/.tmp/esbuild`. The cause is a
+Windows-level lock or scanner on the user's Temp directory; the repository is unaffected, and
+`apps/web` built cleanly 2947 modules → 7 chunks. My own two scratch scripts (`.tmp-*.mjs`) also
+had to be removed: they were untracked at the repo root and `knip`/prettier correctly flagged
+them. Both gates went green after the removal, which is the point of running them.
+
+### 52.4 Production readiness — what is proven and what is still open
+
+| Area | State | Evidence |
+| --- | --- | --- |
+| Config | **fail-closed** | Zod schema validates at boot, `.strict` bodies, unknown env keys stripped; R2 credentials are **required** when `STORAGE_DRIVER=r2` |
+| Secrets | **good** | no real secret in the tree; production role refuses the published development password; `SESSION_SECRET` is `generateValue: true` in `render.yaml` and shared with the worker via `fromService`; `.env.production` is git-ignored |
+| CORS + CSRF | **good** | explicit allow-list (never `*` with credentials), origin guard before the body parsers, live 403 on a foreign origin |
+| Cookies | **good** | `HttpOnly`, `SameSite=Lax`, `Path=/`, **`Secure` when `NODE_ENV=production`**, 7-day TTL, cleared with identical flags |
+| PostgreSQL + RLS | **good** | `fixflow_app` no BYPASSRLS, transaction-local `set_config`, isolation proven live, composite FKs |
+| Redis | **good** | `appendonly yes`, `maxmemory-policy noeviction` in the production compose; sessions, rate limits and BullMQ all rely on it |
+| Storage | **coherent, untested externally** | `local` + a named volume in the compose stack, `r2` in `render.yaml`; **no R2 credential exists here, so the R2 path has never been exercised against Cloudflare** |
+| Email | **coherent, untested externally** | Mailpit locally; `MAIL_DRIVER=resend` **refuses to start** without a key; the development redirect can never fire in production; **no Resend key here, so no real delivery was tested** |
+| Worker | **good** | 5 consumers, first sweep healthy, `/health/queues` reads real Redis counts, shutdown drains with a 30 s deadline, and §52.1 removes the one recurring failure |
+| Health checks | **good** | `/health/live` (200), `/health/ready` (200 `{database:ok, redis:ok}`), `/health/queues` (200, 503 when the backlog passes the threshold) |
+| Rate limits | **partial — the main gap** | limited: `auth.login`, `auth.reset`, `request.create` (5/min/member), `demo.sandbox` (3/h). **Not limited: `auth.register`, `auth.resend-verification`, `auth.change-email`, `organizations/search`, `invitations/preview`, `/echo`** |
+| Sandbox | **good** | per-visitor tenant, 6 h expiry, 25-request quota, purged by the same objects-then-rows rule, never sends real mail |
+| Backups | **absent** | nothing in `docs/deployment/` mentions backup, restore or point-in-time recovery, and the compose stack has a volume but no dump job. This is the documentation and operational gap, not a code one. |
+| Observability | **good, logs-only here** | Pino with credential redaction; Sentry wired and proved at the transport in §46; no DSN in this environment, so nothing was sent to Sentry |
+| External services | **cannot be tested here** | Neon, Upstash, Cloudflare R2, Resend and Sentry all need credentials this machine does not have. Every claim above about them is a claim about configuration, never about a live call |
+
+**Verdict: not production-ready yet, and a green build is not the reason to think otherwise.**
+The application itself is in good shape — the security spine (session, permission, RLS, CSRF,
+cookie flags, role separation) is proven live, not just by unit tests, and this pass closed the one
+recurring worker defect. What blocks a real deployment is operational, in this order:
+
+1. **No deployment has been performed.** Phase 13's exit gate (§6 of `Plan.md`) needs a live URL,
+   a login on it, and one request lifecycle executed there. Nobody has done that, so every
+   platform-specific claim (Neon pooling, Upstash eviction, R2 CORS, Render proxy headers,
+   Vercel rewrites) is untested.
+2. **No backup or restore story.** A production database with no documented restore is not a
+   production system. Neon's PITR window, an off-site `pg_dump` schedule and one rehearsed restore
+   belong in `docs/deployment/` before anyone is told the service is safe.
+3. **Three mail-sending endpoints are unthrottled** (`register`, `resend-verification`,
+   `change-email`). The last one is reachable by any signed-in user and lets them send an unlimited
+   number of confirmation mails to arbitrary addresses from the product's own domain — a
+   reputation and cost problem rather than a data breach. The fix is mechanical (the four existing
+   `RateLimiter` instances are the pattern) and is recorded here rather than smuggled into a
+   closing commit.
+4. **`POST /api/v1/echo` is public in every environment.** It stores nothing, but it is a probe,
+   not a product endpoint, and it should be gated on `NODE_ENV !== 'production'`.
+
+Once 1–4 are closed, the remaining readiness questions are the ordinary ones for a demo: a custom
+domain (still deferred), the audit log (still deferred by decision), and a calendar view (deferred
+by decision).
