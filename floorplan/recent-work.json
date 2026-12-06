@@ -1,35 +1,42 @@
 {
-  "updatedAt": "2026-12-06T06:05:00Z",
+  "updatedAt": "2026-12-06T13:20:00Z",
   "tasks": [
     {
-      "title": "Vendor the floorplan skill",
-      "request": "Install this skill in the project and run it on the project completely, then give me the result file and its path",
-      "summary": "The skill that draws this map now lives in the repository at .agents/skills/floorplan/ (upstream haydenschmitty/floorplan), so a clone can regenerate the map without fetching anything. The page is the same self-contained index.html; prettier and knip skip the vendored copy so the repo gates stay green.",
+      "title": "Commit hook on Windows",
+      "request": "The pre-commit hook fails with 'The command line is too long'",
+      "summary": "The formatter now splits staged paths by a character budget and returns one command per batch, so a many-file commit no longer overflows cmd.exe. The checks are unchanged; `.prettierignore` is applied in the task itself, and .js/.mjs joined the formatter because pnpm format already covered them.",
       "items": [
         {
-          "ref": "apps/api/src/modules/auth/routes.ts",
+          "ref": "lint-staged.config.mjs",
           "change": "changed",
-          "note": "Card text only: the eight sign-in and identity requests now say what each one does (which is answered without a session, which mints the cookie, which is a fixed 202)."
+          "note": "A 1,245-file simulation produced a 65,088-character command before; it now produces bounded commands and a real lint-staged run over 80 staged files ran as two batches."
+        }
+      ]
+    },
+    {
+      "title": "Two cycles removed",
+      "request": "Review the 18-file API cycle and the 95-file web cycle",
+      "summary": "The API cycle was a real module cycle with a temporal-dead-zone risk and is gone: the registry instance moved to its own file. The web cycle was the layout kit importing session state and the notification bell; session state moved to src/session and the bell is now a slot the router fills.",
+      "items": [
+        {
+          "ref": "apps/api/src/openapi/registry-core.ts",
+          "change": "new",
+          "note": "Holds the registry instance and the error envelope, so path modules stop importing the aggregator back."
         },
         {
-          "ref": "apps/api/src/modules/billing/service.ts",
-          "change": "changed",
-          "note": "Card text only: states the billing rules a reader needs before touching it — no edit path after issue, void only with a reason, overpayment refused."
+          "ref": "apps/web/src/session/use-session.ts",
+          "change": "new",
+          "note": "Session hooks moved out of features/auth so the shell and context menus depend on app state, not on a feature."
         },
         {
-          "ref": "apps/web/src/features/requests/kanban/request-board.tsx",
+          "ref": "apps/web/src/components/layout/app-shell.tsx",
           "change": "changed",
-          "note": "Card text only: names it as the board that moves a card optimistically and rolls the move back when the status change is refused."
+          "note": "Takes the notification bell as a prop instead of importing it, which was the last edge from the layout kit into a feature."
         },
         {
-          "ref": "packages/db/src/seed/sandbox.ts",
+          "ref": "apps/api/src/routes/api.ts",
           "change": "changed",
-          "note": "Card text only: says a sandbox is one throwaway tenant per visitor with a six-hour expiry and a 25-request quota."
-        },
-        {
-          "ref": "apps/worker/src/tenant-purge.ts",
-          "change": "changed",
-          "note": "Card text only: records the ordering rule the code enforces — objects are deleted before rows, and a tenant whose files cannot be removed is postponed, not purged."
+          "note": "The session/membership pair every tenant-scoped module needs is built once instead of twice per block; createApiRouter measured 65 before and 54 after. The literal router.use calls stay because the map follows them to attribute each module to its real URL."
         }
       ]
     }

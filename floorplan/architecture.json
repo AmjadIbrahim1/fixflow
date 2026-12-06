@@ -21,7 +21,9 @@
     ".tmp/**",
     "packages/contracts/src/generated/**",
     "apps/api/openapi.json",
-    "**/*.d.ts"
+    "**/*.d.ts",
+    ".archify/**",
+    "docs/seo/**"
   ],
   "nodes": [
     {

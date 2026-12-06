@@ -77,8 +77,12 @@
       "description": "Registers dispatch, assign, auto-assign, status changes, tasks and work logs for the jobs carved out of a request."
     },
     "apps/api/src/openapi/registry.ts": {
-      "name": "OpenAPI registry",
-      "description": "Holds the shared registry every path module registers into, defines ErrorEnvelope and the session-cookie scheme, then calls each registration."
+      "name": "Registry aggregator",
+      "description": "Registers the server-wide schemas and health paths, then calls every path module to fill the document."
+    },
+    "apps/api/src/openapi/registry-core.ts": {
+      "name": "Registry instance",
+      "description": "Owns the OpenAPIRegistry and the shared ErrorEnvelope, so path modules never import the aggregator back."
     }
   }
 }

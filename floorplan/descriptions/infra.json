@@ -25,8 +25,8 @@
       "description": "Checks API_UPSTREAM is an http(s) URL, substitutes it and the DNS resolver into the nginx template in /tmp, then execs nginx unprivileged."
     },
     "lint-staged.config.mjs": {
-      "name": "Pre-commit checks",
-      "description": "Formats JSON, Markdown, YAML and CSS with Prettier and lints each workspace package over its own staged files."
+      "name": "Commit hook tasks",
+      "description": "Formats staged files in size-bounded batches and lints each workspace, so a big commit does not overflow the Windows command line."
     },
     "playwright.config.ts": {
       "name": "Browser test config",

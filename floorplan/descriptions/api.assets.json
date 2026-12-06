@@ -34,6 +34,30 @@
     }
   },
   "routes": {
+    "POST /uploads/presign": {
+      "name": "Reserve upload slot",
+      "description": "Records a pending image upload and returns the API URL for the bytes, refusing anything over five megabytes."
+    },
+    "PUT /uploads/:uploadId/content": {
+      "name": "Upload image bytes",
+      "description": "Accepts raw bytes up to six megabytes, refuses a body that is not an image, and stores the file only when the type matches."
+    },
+    "GET /maintenance-requests/:requestId/attachments": {
+      "name": "Request attachments",
+      "description": "Lists a request's images with a fresh five-minute URL each, once the caller is allowed to see the request."
+    },
+    "POST /maintenance-requests/:requestId/attachments": {
+      "name": "Attach upload",
+      "description": "Links a pending upload of the caller's to a visible request and records an attachment event on its timeline."
+    },
+    "GET /attachments/:attachmentId/url": {
+      "name": "Attachment download link",
+      "description": "Mints a five-minute download URL after checking visibility, answering 404 for another member's pending upload."
+    },
+    "GET /uploads/raw/:key": {
+      "name": "Signed download",
+      "description": "Serves stored bytes when key, expiry and signature all match, answering 403 rather than revealing what is missing."
+    },
     "GET /organizations/:organizationId/assets": {
       "name": "Asset list",
       "description": "Lists assets newest first with filters for property, unit, status and text; including deleted ones needs asset.manage."
@@ -58,49 +82,25 @@
       "name": "Delete asset",
       "description": "Soft-deletes an asset so it leaves the lists while its history keeps resolving; needs asset.manage."
     },
-    "POST /uploads/presign": {
-      "name": "Reserve upload slot",
-      "description": "Records a pending image upload and returns the API URL for the bytes, refusing anything over five megabytes."
-    },
     "POST /organizations/:organizationId/uploads/presign": {
       "name": "Reserve upload slot",
       "description": "Records a pending image upload and returns the API URL for the bytes, refusing anything over five megabytes."
-    },
-    "PUT /uploads/:uploadId/content": {
-      "name": "Upload image bytes",
-      "description": "Accepts raw bytes up to six megabytes, refuses a body that is not an image, and stores the file only when the type matches."
     },
     "PUT /organizations/:organizationId/uploads/:uploadId/content": {
       "name": "Upload image bytes",
       "description": "Accepts raw bytes up to six megabytes, refuses a body that is not an image, and stores the file only when the type matches."
     },
-    "GET /maintenance-requests/:requestId/attachments": {
-      "name": "Request attachments",
-      "description": "Lists a request's images with a fresh five-minute URL each, once the caller is allowed to see the request."
-    },
     "GET /organizations/:organizationId/maintenance-requests/:requestId/attachments": {
       "name": "Request attachments",
       "description": "Lists a request's images with a fresh five-minute URL each, once the caller is allowed to see the request."
-    },
-    "POST /maintenance-requests/:requestId/attachments": {
-      "name": "Attach upload",
-      "description": "Links a pending upload of the caller's to a visible request and records an attachment event on its timeline."
     },
     "POST /organizations/:organizationId/maintenance-requests/:requestId/attachments": {
       "name": "Attach upload",
       "description": "Links a pending upload of the caller's to a visible request and records an attachment event on its timeline."
     },
-    "GET /attachments/:attachmentId/url": {
-      "name": "Attachment download link",
-      "description": "Mints a five-minute download URL after checking visibility, answering 404 for another member's pending upload."
-    },
     "GET /organizations/:organizationId/attachments/:attachmentId/url": {
       "name": "Attachment download link",
       "description": "Mints a five-minute download URL after checking visibility, answering 404 for another member's pending upload."
-    },
-    "GET /uploads/raw/:key": {
-      "name": "Signed download",
-      "description": "Serves stored bytes when key, expiry and signature all match, answering 403 rather than revealing what is missing."
     },
     "GET /organizations/:organizationId/uploads/raw/:key": {
       "name": "Signed download",

@@ -22,37 +22,37 @@
     }
   },
   "routes": {
-    "GET /organizations/:organizationId/dashboard": {
-      "name": "Dashboard figures",
-      "description": "Returns open, overdue, critical, unassigned, workload and resolution-trend figures for the operations screen, behind `report.view`."
-    },
     "GET /dashboard": {
       "name": "Dashboard snapshot",
       "description": "Serves the same dashboard read: the tenant guard resolves the organization from the path, then `report.view` decides access."
-    },
-    "GET /organizations/:organizationId/exports/:file": {
-      "name": "Download an export",
-      "description": "Streams `requests` or `work-orders` inline as CSV or PDF under the queue's filters, answering 404 for a resource it never produces."
     },
     "GET /exports/:file": {
       "name": "Inline export download",
       "description": "Picks the shape from the suffix: `.pdf` renders through Chromium, `.csv` streams text, and both reuse the queue's visibility filters."
     },
-    "POST /organizations/:organizationId/exports/:resource/csv": {
-      "name": "Store export as CSV",
-      "description": "Stores the filtered export and answers 202 with a signed URL, or with a job id when the row cap forces the work into the queue."
-    },
     "POST /exports/:resource/csv": {
       "name": "Stored CSV export",
       "description": "Runs the same stored-export handler: below the cap a file and a link, above it a queued job, never a partially written file."
     },
-    "GET /organizations/:organizationId/exports/raw/:key": {
-      "name": "Signed export link",
-      "description": "Downloads a stored export on the key, expiry and signature alone; no session cookie and no tenant path authorise the file."
-    },
     "GET /exports/raw/:key": {
       "name": "Redeem export link",
       "description": "Redeems a stored export's signed link from an email and returns the CSV, answering 403 when the signature or expiry fails."
+    },
+    "GET /organizations/:organizationId/dashboard": {
+      "name": "Dashboard figures",
+      "description": "Returns open, overdue, critical, unassigned, workload and resolution-trend figures for the operations screen, behind `report.view`."
+    },
+    "GET /organizations/:organizationId/exports/:file": {
+      "name": "Download an export",
+      "description": "Streams `requests` or `work-orders` inline as CSV or PDF under the queue's filters, answering 404 for a resource it never produces."
+    },
+    "POST /organizations/:organizationId/exports/:resource/csv": {
+      "name": "Store export as CSV",
+      "description": "Stores the filtered export and answers 202 with a signed URL, or with a job id when the row cap forces the work into the queue."
+    },
+    "GET /organizations/:organizationId/exports/raw/:key": {
+      "name": "Signed export link",
+      "description": "Downloads a stored export on the key, expiry and signature alone; no session cookie and no tenant path authorise the file."
     }
   }
 }

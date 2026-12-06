@@ -25,8 +25,8 @@
       "description": "Allocates the next per-tenant INV-000001 number atomically, never freeing a voided invoice's number, and peeks without advancing."
     },
     "packages/db/src/jobs.ts": {
-      "name": "Processed job claims",
-      "description": "Claims a BullMQ job by inserting into processed_jobs inside the work's transaction, so a redelivery runs the work only once."
+      "name": "Job claims",
+      "description": "Claims a job inside the work transaction, prunes old claims, and tells the runner whether its tenant still exists."
     },
     "packages/db/src/notifications.ts": {
       "name": "Notification writes",

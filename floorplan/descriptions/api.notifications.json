@@ -1,8 +1,8 @@
 {
   "files": {
     "apps/api/src/modules/demo/routes.ts": {
-      "name": "Sandbox start route",
-      "description": "Starts a demo sandbox from the caller's address and returns its one-time login with no-store caching, since the body holds a password."
+      "name": "Demo routes",
+      "description": "Creates a sandbox from the caller address and answers whether this deployment is a demo at all."
     },
     "apps/api/src/modules/demo/service.ts": {
       "name": "Demo sandbox",
@@ -53,6 +53,10 @@
     "PATCH /organizations/:organizationId/me/notification-preferences": {
       "name": "Update preferences",
       "description": "Upserts the caller's per-type, per-channel choices in one transaction and returns the recomputed matrix."
+    },
+    "GET /demo/status": {
+      "name": "Demo status",
+      "description": "Says whether this deployment is a demo, which is what the register screen reads to show its no-email note."
     }
   }
 }

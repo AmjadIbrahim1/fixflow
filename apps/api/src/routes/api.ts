@@ -183,30 +183,17 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
    * `undefined` checks in fifteen consecutive blocks — the conditions were the
    * bulk of this function's cyclomatic complexity, and a reader had to prove the
    * same two facts before understanding any single wire.
+   *
+   * Each mount below keeps its literal `router.use('/organizations/:organizationId', …)`.
+   * That repetition is deliberate: the architecture map follows those literals to
+   * attribute every module's routes to the URL they are actually served at, and a
+   * helper that took the prefix as an argument made all 102 tenant-scoped routes
+   * appear at the root. Documentation tooling is part of the contract here.
    */
   const tenant =
     memberships !== undefined && sessionCookie !== undefined
       ? { cookie: sessionCookie, members: memberships }
       : undefined;
-
-  /**
-   * Mounts a tenant-scoped module on `path`, but only when both the module and
-   * the tenant context exist.
-   *
-   * Behaviour is exactly what the hand-written blocks did: nothing mounted when
-   * either is missing, so an unconfigured module answers 404 rather than a
-   * misleading 500. The order of the calls below is the order Express matches
-   * them in, so the sequence must not change — see the note further down about
-   * the shared `/organizations/:organizationId` prefix.
-   */
-  function mountTenant<Dep>(
-    path: string,
-    dependency: Dep | undefined,
-    build: (dependency: Dep, context: NonNullable<typeof tenant>) => Router,
-  ): void {
-    if (dependency === undefined || tenant === undefined) return;
-    router.use(path, build(dependency, tenant));
-  }
 
   /**
    * The sandbox (P13-T6). Public on purpose: the visitor has no session, and the
@@ -318,33 +305,39 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
    *     still applies where it is unambiguous: `/auth`, `/organizations`, and
    *     `/memberships` each own their whole prefix.
    */
-  mountTenant('/organizations/:organizationId', properties, (service, context) =>
-    createPropertiesRouter(service, context),
-  );
+  if (tenant !== undefined && properties !== undefined) {
+    router.use('/organizations/:organizationId', createPropertiesRouter(properties, tenant));
+  }
 
-  mountTenant('/organizations/:organizationId', assets, (service, context) =>
-    createAssetsRouter(service, context),
-  );
+  if (tenant !== undefined && assets !== undefined) {
+    router.use('/organizations/:organizationId', createAssetsRouter(assets, tenant));
+  }
 
-  mountTenant('/organizations/:organizationId', attachments, (service, context) =>
-    createAttachmentsRouter(service, context),
-  );
+  if (tenant !== undefined && attachments !== undefined) {
+    router.use('/organizations/:organizationId', createAttachmentsRouter(attachments, tenant));
+  }
 
-  if (maintenance !== undefined && comments !== undefined && activity !== undefined) {
+  if (
+    tenant !== undefined &&
+    maintenance !== undefined &&
+    comments !== undefined &&
+    activity !== undefined
+  ) {
     // Three services, one router: the requests module owns the routes and takes
     // the comment and timeline services it writes through.
-    mountTenant('/organizations/:organizationId', maintenance, (service, context) =>
-      createMaintenanceRouter(service, comments, activity, context),
+    router.use(
+      '/organizations/:organizationId',
+      createMaintenanceRouter(maintenance, comments, activity, tenant),
     );
   }
 
-  mountTenant('/organizations/:organizationId', categories, (service, context) =>
-    createCategoriesRouter(service, context),
-  );
+  if (tenant !== undefined && categories !== undefined) {
+    router.use('/organizations/:organizationId', createCategoriesRouter(categories, tenant));
+  }
 
-  mountTenant('/organizations/:organizationId', workOrders, (service, context) =>
-    createWorkOrderRouter(service, context),
-  );
+  if (tenant !== undefined && workOrders !== undefined) {
+    router.use('/organizations/:organizationId', createWorkOrderRouter(workOrders, tenant));
+  }
 
   /**
    * Vendors, their engagements, and their quotes (P10-T4).
@@ -354,9 +347,9 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
    * `/work-orders/:workOrderId/vendor*` are paths the work-order router declines,
    * so Express falls through to this one.
    */
-  mountTenant('/organizations/:organizationId', vendors, (service, context) =>
-    createVendorsRouter(service, context),
-  );
+  if (tenant !== undefined && vendors !== undefined) {
+    router.use('/organizations/:organizationId', createVendorsRouter(vendors, tenant));
+  }
 
   /**
    * Preventive maintenance schedules (P10-T5).
@@ -365,9 +358,9 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
    * it is the worker's periodic scan, so a schedule keeps firing whether or not
    * anybody has the screen open.
    */
-  mountTenant('/organizations/:organizationId', preventive, (service, context) =>
-    createPreventiveRouter(service, context),
-  );
+  if (tenant !== undefined && preventive !== undefined) {
+    router.use('/organizations/:organizationId', createPreventiveRouter(preventive, tenant));
+  }
 
   /**
    * Invoices and their payments (P11-T2).
@@ -376,29 +369,32 @@ export function createApiRouter(dependencies: ApiDependencies = {}): Router {
    * the service is configured: a deployment without billing answers a 404 for a
    * path it never implemented, not a misleading 500.
    */
-  mountTenant('/organizations/:organizationId', billing, (service, context) =>
-    createBillingRouter(service, context),
-  );
+  if (tenant !== undefined && billing !== undefined) {
+    router.use('/organizations/:organizationId', createBillingRouter(billing, tenant));
+  }
 
-  mountTenant('/organizations/:organizationId', notifications, (service, context) =>
-    createNotificationRouter(service, context),
-  );
+  if (tenant !== undefined && notifications !== undefined) {
+    router.use('/organizations/:organizationId', createNotificationRouter(notifications, tenant));
+  }
 
-  mountTenant('/organizations/:organizationId', sla, (service, context) =>
-    createSlaRouter(service, context),
-  );
+  if (tenant !== undefined && sla !== undefined) {
+    router.use('/organizations/:organizationId', createSlaRouter(sla, tenant));
+  }
 
-  mountTenant('/organizations/:organizationId', roles, (service, context) =>
-    createRolesRouter(service, context),
-  );
+  if (tenant !== undefined && roles !== undefined) {
+    router.use('/organizations/:organizationId', createRolesRouter(roles, tenant));
+  }
 
-  mountTenant('/organizations/:organizationId', reports, (service, context) =>
-    createReportsRouter(service, {
-      ...context,
-      ...(exports === undefined ? {} : { exports }),
-      ...(pdf === undefined ? {} : { pdf }),
-    }),
-  );
+  if (tenant !== undefined && reports !== undefined) {
+    router.use(
+      '/organizations/:organizationId',
+      createReportsRouter(reports, {
+        ...tenant,
+        ...(exports === undefined ? {} : { exports }),
+        ...(pdf === undefined ? {} : { pdf }),
+      }),
+    );
+  }
 
   /**
    * A stored export's signed link, mounted at the API root for the same reason the

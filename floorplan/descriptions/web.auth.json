@@ -4,7 +4,7 @@
       "name": "Accept invitation screen",
       "description": "Reads the invitation token, then asks a new address for a name and password or sends an existing account to sign in; never signs in itself."
     },
-    "apps/web/src/features/auth/auth-api.ts": {
+    "apps/web/src/session/auth-api.ts": {
       "name": "Auth API client",
       "description": "Types and wraps the sign-in, registration, verification, password-reset, membership and organization calls in one hand-mirrored module."
     },
@@ -48,13 +48,9 @@
       "name": "Reset password screen",
       "description": "Spends the reset token on a new password and keeps the form after a weak-password refusal, because the server rejects it without using the link."
     },
-    "apps/web/src/features/auth/session-context.tsx": {
+    "apps/web/src/session/session-context.tsx": {
       "name": "Session state provider",
       "description": "Resolves /auth/me once above the router and exposes loading, anonymous, authenticated or error to consumers, defaulting to anonymous."
-    },
-    "apps/web/src/features/auth/use-session.ts": {
-      "name": "Session query hooks",
-      "description": "Provides the me, membership and active-organization queries plus sign-in, sign-out and register; sign-in clears the whole cache and sign-out reloads."
     },
     "apps/web/src/features/auth/verify-email-page.tsx": {
       "name": "Email verification screen",
@@ -63,6 +59,11 @@
     "apps/web/src/features/landing/landing-page.tsx": {
       "name": "Public landing page",
       "description": "Renders the marketing page as a numbered work-order document, with the header and calls to action branching on whether a session exists."
+    },
+    "apps/web/src/session/use-session.ts": {
+      "name": "Session query hooks",
+      "description": "Provides the me, membership and active-organization queries plus sign-in, sign-out and register; sign-in clears the whole cache and sign-out reloads."
     }
-  }
+  },
+  "routes": {}
 }
