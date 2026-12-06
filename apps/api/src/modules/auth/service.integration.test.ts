@@ -90,6 +90,76 @@ describe('AuthService registration and verification', () => {
     expect(emails[0]?.data['verifyUrl']).toContain('https://app.fixflow.test/verify-email?token=');
   });
 
+  /**
+   * Demo registration (P13-T12, 2026-12-06).
+   *
+   * The demo has no deliverable mailbox for a visitor, so waiting for a
+   * confirmation link would end at a screen whose promise cannot be kept. The
+   * account is created verified instead, and nothing is queued.
+   */
+  describe('demo mode', () => {
+    function demoService(): AuthService {
+      return new AuthService({
+        db: tdb.db,
+        emailQueue,
+        sessions,
+        webBaseUrl: 'https://app.fixflow.test',
+        now: () => clock,
+        demoMode: true,
+      });
+    }
+
+    it('creates the account already verified and queues no email', async () => {
+      const result = await demoService().register({
+        name: 'زائر تجريبي',
+        email: 'visitor@example.test',
+        password: 'correct horse battery',
+      });
+
+      expect(result.requiresEmailVerification).toBe(false);
+
+      const { rows } = await tdb.pool.query<{ email_verified_at: Date | null }>(
+        'select email_verified_at from users where id = $1',
+        [result.userId],
+      );
+      expect(rows[0]?.email_verified_at).not.toBeNull();
+
+      // No token to spend and no job for the worker: there is no mail path at all.
+      expect(emailQueue.ofTemplate('verify-email')).toHaveLength(0);
+      const tokens = await tdb.pool.query('select id from auth_tokens');
+      expect(tokens.rows).toHaveLength(0);
+    });
+
+    it('lets the new account sign in immediately', async () => {
+      const demo = demoService();
+      await demo.register({
+        name: 'زائر تجريبي',
+        email: 'visitor2@example.test',
+        password: 'correct horse battery',
+      });
+
+      const outcome = await demo.login(
+        { email: 'visitor2@example.test', password: 'correct horse battery' },
+        {},
+      );
+
+      expect(outcome).toMatchObject({ userId: expect.any(String) });
+    });
+
+    it('keeps the ordinary verification flow out of demo mode', async () => {
+      // The default service in this file has no `demoMode`, which is what a real
+      // deployment constructs: the two modes must not drift.
+      const result = await auth.register({
+        name: 'سامي',
+        email: 'real@example.test',
+        password: 'correct horse battery',
+      });
+
+      expect(result.requiresEmailVerification).toBe(true);
+      expect(emailQueue.ofTemplate('verify-email')).toHaveLength(1);
+    });
+  });
+
   it('stores only the hash of the token it emailed', async () => {
     await auth.register({
       name: 'سامي',

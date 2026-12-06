@@ -48,7 +48,14 @@ export const registerRequestSchema = z
 
 export const registerResponseSchema = z.object({
   userId: z.string().uuid(),
-  requiresEmailVerification: z.literal(true),
+  /**
+   * Whether the caller must confirm the address before signing in.
+   *
+   * A boolean rather than the literal `true` since P13-T12: a demo deployment
+   * creates the account already verified and answers `false`, so the client can
+   * choose the next screen from the answer instead of guessing from a build flag.
+   */
+  requiresEmailVerification: z.boolean(),
 });
 
 export const verifyEmailRequestSchema = z

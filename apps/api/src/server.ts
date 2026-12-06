@@ -423,6 +423,9 @@ function buildInfrastructure(
         sessions,
         webBaseUrl: env.WEB_PUBLIC_URL,
         realtime,
+        // The same flag the sandbox surface uses: a demo visitor must be able to
+        // register without an inbox (P13-T12).
+        demoMode: env.DEMO_MODE,
         loginLimiter: new RateLimiter(redis, {
           name: 'auth.login',
           limit: LOGIN_ATTEMPT_LIMIT,

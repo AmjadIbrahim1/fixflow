@@ -187,6 +187,19 @@ export interface AuthServiceOptions {
   resetThrottleMs?: number;
   emailChangeTtlMs?: number;
   emailChangeThrottleMs?: number;
+  /**
+   * The deployment is a demo, so registration does not wait for an inbox
+   * (P13-T12).
+   *
+   * A demo has no working outbound path for most addresses — a shared Resend
+   * account may only deliver to its own owner until a domain is verified — so
+   * "confirm your email" would be a dead end for every visitor but the key's
+   * owner. In this mode the account is created **already verified** and no
+   * message is queued; the register screen says so. Everything else about an
+   * account is unchanged: it still has a password, it still gets a session only
+   * through `login`, and it still needs a membership to see anything.
+   */
+  demoMode?: boolean;
 }
 
 export class AuthService {
@@ -205,6 +218,7 @@ export class AuthService {
   private readonly resetThrottleMs: number;
   private readonly emailChangeTtlMs: number;
   private readonly emailChangeThrottleMs: number;
+  private readonly demoMode: boolean;
 
   constructor(options: AuthServiceOptions) {
     this.db = options.db;
@@ -222,6 +236,7 @@ export class AuthService {
     this.resetThrottleMs = options.resetThrottleMs ?? RESET_THROTTLE_MS;
     this.emailChangeTtlMs = options.emailChangeTtlMs ?? EMAIL_CHANGE_TTL_MS;
     this.emailChangeThrottleMs = options.emailChangeThrottleMs ?? EMAIL_CHANGE_THROTTLE_MS;
+    this.demoMode = options.demoMode ?? false;
   }
 
   /**
@@ -230,6 +245,9 @@ export class AuthService {
    * The account exists and can hold a password immediately, but it grants
    * nothing until the address is verified: an unverified account is a claim, not
    * an identity.
+   *
+   * In demo mode the account is created verified and nothing is sent (P13-T12):
+   * see `AuthServiceOptions.demoMode` for why a demo must not depend on an inbox.
    */
   async register(input: RegisterRequest): Promise<RegisterResponse> {
     const email = normalizeEmail(input.email);
@@ -238,6 +256,7 @@ export class AuthService {
 
     const passwordHash = await hashPassword(input.password);
     const locale: Locale = input.locale ?? DEFAULT_LOCALE;
+    const now = this.now();
 
     let user: { id: string; email: string };
     try {
@@ -248,6 +267,8 @@ export class AuthService {
           passwordHash,
           name: input.name,
           locale,
+          // Demo only: a visitor with no mailbox still gets a usable account.
+          ...(this.demoMode ? { emailVerifiedAt: now, updatedAt: now } : {}),
         })
         .returning({ id: users.id, email: users.email });
 
@@ -265,6 +286,10 @@ export class AuthService {
         );
       }
       throw error;
+    }
+
+    if (this.demoMode) {
+      return { userId: user.id, requiresEmailVerification: false };
     }
 
     await this.issueVerification(user, locale);

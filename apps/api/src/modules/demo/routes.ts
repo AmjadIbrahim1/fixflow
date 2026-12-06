@@ -19,6 +19,19 @@ export function createDemoRouter(service: SandboxPort): Router {
   const router = Router();
 
   /**
+   * Says whether this deployment is a demo (P13-T12).
+   *
+   * The register screen needs that answer *before* anybody submits, because the
+   * note it shows ("you can create an account without confirming an address") is
+   * only true while the mode is on. The route exists only when the demo router is
+   * mounted, so a production deployment answers `404` and the screen shows the
+   * ordinary copy instead of a promise it cannot keep.
+   */
+  router.get('/status', (_req, res) => {
+    res.status(200).json({ demoMode: service.isEnabled });
+  });
+
+  /**
    * Starts a sandbox and returns its one-time login.
    *
    * `no-store` is not decoration: the body contains a password, and a proxy or a
