@@ -4415,3 +4415,68 @@ responsibility (an import, a permission, a second data source), not when a numbe
 | `pnpm duplicates` | ✓ 3.12% (threshold 5%) |
 | API surface | regenerated `openapi.json` **byte-identical** after both API refactors |
 | Commits | `b56792f` hook · `39d976a` API cycle · `ea8f82b` web cycle · `0474a33`+`bde1b94` router · `7fb82b9` boundary/duplicates gates · `f3587f0`+`…` map |
+
+---
+
+## 55. SEO remediation — the audit's findings, implemented (2026-12-06)
+
+The audit in §53 described nine problems. This task **fixed** them, on the production
+build, with the numbers re-measured (`docs/seo/fixflow-audit/BEFORE-AFTER.md`).
+
+### 55.1 What was actually wrong
+
+1. `/robots.txt` and `/sitemap.xml` answered **200 with the SPA shell** — the Vite
+   fallback. No crawler ever received a rule set.
+2. The built HTML was 2,691 bytes of `<div id="root">` and a script tag: **no `h1`,
+   no words, no links** without JavaScript.
+3. No canonical, no Open Graph, no Twitter card, no structured data.
+4. LCP 5.4 s and 870 KiB, most of it code the landing page never used.
+5. A public call to action pointed at `/app/dashboard`, i.e. into a guarded route.
+
+### 55.2 What was built
+
+- **`apps/web/seo/plugin.ts`** — a Vite plugin that produces the real files at build
+  time: `robots.txt` (rules, and a `Sitemap:` line **only** when the origin is known)
+  and `sitemap.xml` (one URL: `/`). It injects canonical, Open Graph, Twitter card and
+  a three-node JSON-LD graph (`Organization`, `WebSite`, `SoftwareApplication` — no
+  price, rating or review) into the head, and answers both paths itself in dev so they
+  stop falling through to the shell. The origin comes from **`SEO_SITE_URL`, which has
+  no default**: without it the build warns, keeps the rules, omits the canonical and
+  emits **no** sitemap — no domain is invented anywhere.
+- **`apps/web/seo/prerender.mjs`** — runs the built bundle once in Chromium against a
+  small static server with two API stubs, then writes the rendered landing page back
+  into `dist/index.html`. The app still boots with `createRoot` (which replaces the
+  tree), so there is no hydration contract to keep; a machine without Chromium logs
+  one line and keeps the shell (`PRERENDER=0` opts out).
+- **`apps/web/src/lib/{sentry-env,crash-reporter}.ts`** — the Sentry SDK moved behind a
+  dynamic import. `main.tsx` reads the build-time DSN from a module with no SDK import
+  and only then loads the reporter; the route error boundary reports through a seam.
+  `setupSentry` is still called when a DSN exists, because the query client's
+  `reportRequestFailure` hook reads the module-level reporter.
+- **`vite.config.ts`** — named vendor groups only where they matter (sentry, realtime,
+  icons, i18n) and **no catch-all "vendor" chunk**: lumping node_modules collected the
+  chart library into one 666 KB chunk that the entry imported for `clsx`.
+- **`router.tsx`** — the app shell and the notification bell became `lazy()`, so signed-in
+  code is not on the landing page's critical path.
+- **`landing-page.tsx`** — the primary call to action is `/login` for an anonymous
+  visitor and `/app/dashboard` for a signed-in one.
+
+### 55.3 Measured result
+
+| | Before | After (same server) | After (preview server) |
+| --- | --- | --- | --- |
+| LCP | 5.4 s | **1.1 s** | **0.6 s** |
+| Performance | 68 | — | **100** |
+| SEO | not run | — | **100** |
+| Entry chunk | 736 KB | **514 KB** | 514 KB |
+| Transfer | 870 KiB | 857 KiB | **330 KiB** |
+
+`/robots.txt` → `200 text/plain` 526 B; `/sitemap.xml` → `200 text/xml` 233 B; raw `/` →
+37,429 B with **1 `h1`**, 141 words, 4 anchors and one JSON-LD block. All gates:
+**176 files / 1,439 tests**, **9 e2e passed**, typecheck ×7, lint ×7, build ×7, `knip`,
+`format:check`. Commits `1409935` (the fix) plus the docs in this section.
+
+**What still needs a deployment:** the real origin (`SEO_SITE_URL`), a host that serves
+the two files without rewriting them, and Chromium at build time for the prerender.
+hreflang was deliberately **not** added: both languages share one URL, so a pair of
+alternate links would point at addresses that do not exist.
