@@ -123,13 +123,19 @@ const envSchema = z
     RELEASE_VERSION: optionalString,
 
     /**
-     * Email transport. SMTP is Mailpit in development; Resend in production.
+     * Email transport: `smtp` (Mailpit or your own server), `resend`, or `none`.
      *
-     * `MAIL_DRIVER=resend` outside production is supported **and redirected**:
-     * every message goes to `DEV_TEST_EMAIL` with a `[DEV] ` subject prefix, so a
-     * real provider key can be exercised without mailing a real person.
+     * `none` is the explicit "send nothing" switch (2026-12-06). It used to be
+     * implied by `DEMO_MODE`, which made two unrelated decisions into one: a demo
+     * that wanted a real provider could not have it, and a deployment that wanted
+     * silence had to claim to be a demo. A public demo sets `none` unless its
+     * operator has verified a sending domain.
+     *
+     * `MAIL_DRIVER=resend` outside production is supported **and redirected** when
+     * `DEV_TEST_EMAIL` is set: every message goes there with a `[DEV] ` subject
+     * prefix, so a real provider key can be exercised without mailing a real person.
      */
-    MAIL_DRIVER: z.enum(['smtp', 'resend']).default('smtp'),
+    MAIL_DRIVER: z.enum(['smtp', 'resend', 'none']).default('smtp'),
     MAIL_FROM: z.string().default('FixFlow Dev <onboarding@resend.dev>'),
     SMTP_HOST: z.string().default('127.0.0.1'),
     SMTP_PORT: z.coerce.number().int().positive().default(1025),
@@ -169,7 +175,7 @@ const envSchema = z
     API_PUBLIC_URL: z.string().url().default('http://127.0.0.1:4000'),
     SESSION_SECRET: z.string().min(32, 'SESSION_SECRET must be at least 32 characters'),
 
-    /** Sandbox mode accepts jobs and sends nothing (edgeCases Q100). */
+    /** Sandbox mode accepts jobs and is a demo (edgeCases Q100, P13-T12). */
     DEMO_MODE: z
       .string()
       .optional()
@@ -293,33 +299,37 @@ async function main(): Promise<void> {
   const deadLetter = new BullMqDeadLetterSink(deadLetterQueue);
 
   /**
-   * The transport is chosen once, at startup. In sandbox mode the driver is a
-   * no-op: the job still completes (so a demo queue does not fill with retries)
-   * but nothing leaves the process.
+   * The transport is chosen once, at startup.
+   *
+   * `MAIL_DRIVER=none` is the no-op driver: the job still completes (so a queue
+   * does not fill with retries) but nothing leaves the process. It is a mail
+   * decision, not a demo decision — a demo whose operator has verified a sending
+   * domain sets `resend` and gets real delivery (2026-12-06).
    */
-  const mailer: MailDriver = env.DEMO_MODE
-    ? createSuppressedMailDriver(log)
-    : createMailDriver({
-        driver: env.MAIL_DRIVER,
-        from: env.MAIL_FROM,
-        // Outside production, every message is redirected to one inbox. The
-        // factory treats a missing value as production, so both are passed.
-        environment: env.NODE_ENV,
-        ...(env.DEV_TEST_EMAIL === undefined || env.DEV_TEST_EMAIL === ''
-          ? {}
-          : { devTestEmail: env.DEV_TEST_EMAIL }),
-        smtp: {
-          host: env.SMTP_HOST,
-          port: env.SMTP_PORT,
-          ...(env.SMTP_USER === undefined || env.SMTP_USER === '' ? {} : { user: env.SMTP_USER }),
-          ...(env.SMTP_PASSWORD === undefined || env.SMTP_PASSWORD === ''
+  const mailer: MailDriver =
+    env.MAIL_DRIVER === 'none'
+      ? createSuppressedMailDriver(log)
+      : createMailDriver({
+          driver: env.MAIL_DRIVER,
+          from: env.MAIL_FROM,
+          // Outside production, every message is redirected to one inbox. The
+          // factory treats a missing value as production, so both are passed.
+          environment: env.NODE_ENV,
+          ...(env.DEV_TEST_EMAIL === undefined || env.DEV_TEST_EMAIL === ''
             ? {}
-            : { password: env.SMTP_PASSWORD }),
-        },
-        ...(env.RESEND_API_KEY === undefined || env.RESEND_API_KEY === ''
-          ? {}
-          : { resendApiKey: env.RESEND_API_KEY }),
-      });
+            : { devTestEmail: env.DEV_TEST_EMAIL }),
+          smtp: {
+            host: env.SMTP_HOST,
+            port: env.SMTP_PORT,
+            ...(env.SMTP_USER === undefined || env.SMTP_USER === '' ? {} : { user: env.SMTP_USER }),
+            ...(env.SMTP_PASSWORD === undefined || env.SMTP_PASSWORD === ''
+              ? {}
+              : { password: env.SMTP_PASSWORD }),
+          },
+          ...(env.RESEND_API_KEY === undefined || env.RESEND_API_KEY === ''
+            ? {}
+            : { resendApiKey: env.RESEND_API_KEY }),
+        });
 
   /**
    * Says out loud where development mail goes.

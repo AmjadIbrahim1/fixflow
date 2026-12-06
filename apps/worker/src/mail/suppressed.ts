@@ -20,7 +20,7 @@ type LogFn = (message: string, meta?: Record<string, unknown>) => void;
 export function createSuppressedMailDriver(log?: LogFn): MailDriver {
   return {
     async send(mail) {
-      log?.('email suppressed in demo mode', { to: mail.to });
+      log?.('outbound email is disabled; message not sent', { to: mail.to });
     },
   };
 }

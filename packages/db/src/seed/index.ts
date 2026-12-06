@@ -384,8 +384,8 @@ export async function seedDemo(db: Database): Promise<SeedSummary> {
         passwordHash,
         name: account.name,
         locale: account.locale,
-        // A demo account is verified: the verification mail would go to Mailpit
-        // and nobody is sitting in front of it.
+        // A demo account is verified: nobody is sitting in front of the demo
+        // mailbox, and the seed's job is a workspace that works on first login.
         emailVerifiedAt: new Date('2026-11-01T08:00:00.000Z'),
       })),
     )

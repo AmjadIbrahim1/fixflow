@@ -3,12 +3,16 @@ import { describe, expect, it, vi } from 'vitest';
 import { createSuppressedMailDriver } from './suppressed.js';
 
 /**
- * The demo transport (P13-T6 / edge Q100).
+ * The no-op transport (P13-T6 / edge Q100, renamed 2026-12-06).
  *
- * The plan's requirement is negative — "demo mode never sends real email" — so the
- * test is a spy that must not be called, not a spy that must be. What the driver
- * has to do instead is *succeed*, because a rejected send would retry five times
- * and then dead-letter a job nobody can action.
+ * It used to be "the demo transport"; it is now the `MAIL_DRIVER=none` transport,
+ * because whether a demo sends mail is an operator's decision about a sending
+ * domain, not a property of being a demo.
+ *
+ * The requirement is negative — "nothing leaves the process" — so the test is a
+ * spy that must not be called, not a spy that must be. What the driver has to do
+ * instead is *succeed*, because a rejected send would retry and then dead-letter a
+ * job nobody can action.
  */
 const message = {
   to: 'sara@example.com',
@@ -26,13 +30,13 @@ describe('createSuppressedMailDriver', () => {
 
     expect(log).toHaveBeenCalledTimes(1);
     const [line, meta] = log.mock.calls[0] ?? [];
-    expect(line).toContain('suppressed');
+    expect(line).toContain('disabled');
     // The recipient is logged so an operator can prove suppression is on; the
     // message body never is.
     expect(meta).toEqual({ to: 'sara@example.com' });
   });
 
-  it('works without a logger, because a demo may run with silent logging', async () => {
+  it('works without a logger, because a quiet deployment may run with silent logging', async () => {
     const driver = createSuppressedMailDriver();
 
     await expect(driver.send(message)).resolves.toBeUndefined();

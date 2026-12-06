@@ -29,8 +29,11 @@ import type { Database } from '../tenant.js';
  *    normal endpoint. That is what the plan's verify line means by "a sandbox
  *    login works", and it exercises the same code path a real user does.
  * 4. **No mail can escape accidentally.** The address is `@sandbox.demo` — a
- *    domain that cannot receive — and demo mode already suppresses the outbound
- *    driver (edge Q100). Two independent reasons a stranger is never mailed.
+ *    domain that cannot receive — so even a live provider has nobody to deliver
+ *    to. Since 2026-12-06 the second guard is the operator's own choice:
+ *    `MAIL_DRIVER=none` silences the worker, while `resend` really sends (a public
+ *    demo should pick `none`; this repository's own demo uses Resend to exercise
+ *    the provider). Two independent reasons a stranger is never mailed.
  */
 
 /** How long a visitor's tenant lives. Six hours covers a working session. */

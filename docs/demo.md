@@ -45,20 +45,32 @@ The seed refuses to run under `NODE_ENV=production` unless
 
 ## 2. Sandbox mode
 
-Turn it on with `DEMO_MODE=true`. That flag does four things:
+Turn it on with `DEMO_MODE=true`. That flag does five things:
 
 1. **`POST /api/v1/demo/sandbox`** exists. It creates a tenant, returns its
    one-time login, and is rate-limited per address (3 per hour) by the same Redis
    limiter the login endpoint uses.
-2. **Outbound email is suppressed**: the API's queued-email adapter becomes a
-   no-op, and the worker's driver accepts every message and sends nothing
-   (`apps/worker/src/mail/suppressed.ts`). A demo can never mail a stranger from a
-   real provider.
+2. **Registration needs no inbox** (2026-12-06): `POST /api/v1/auth/register`
+   creates the account **already verified** and queues no message, and the register
+   screen shows a note saying so. Which screen the visitor gets is decided by the
+   server's answer — `GET /api/v1/demo/status`, which exists only while this flag is
+   on — so a non-demo deployment keeps the ordinary "check your inbox" flow. A demo
+   cannot assume a deliverable mailbox: a test Resend key reaches its owner only
+   until a domain is verified.
 3. **Requests are quoted per tenant** (`SANDBOX_REQUEST_QUOTA`, default 25). The
    check runs inside the transaction that creates a request and answers
    `429 DEMO_QUOTA_EXCEEDED`.
 4. **Error events are tagged `demo: 'true'`**, so a visitor's crash never looks
    like the real deployment's in Sentry.
+5. **Outbound email follows `MAIL_DRIVER`, not this flag** (changed 2026-12-06).
+   The two decisions used to be one, which meant a demo could not use a real
+   provider even when its operator had verified a sending domain, and a deployment
+   that wanted silence had to call itself a demo. A **public** demo should set
+   `MAIL_DRIVER=none` (the worker accepts every message and sends nothing —
+   `apps/worker/src/mail/suppressed.ts`); this one is configured `resend`, because
+   the point is to exercise the real provider. A test key there delivers only to its
+   owner's address and rejects the rest with `403`, which the worker logs as a
+   permanent failure and does not retry.
 
 Responses are `Cache-Control: no-store` — the body contains a password.
 
@@ -101,17 +113,18 @@ The sandbox has to be usable until the moment it is gone.
 
 ### Turning the demo off
 
-`DEMO_MODE=false` (the default) answers `404` for `/demo/sandbox`, drops the
-request quota, and leaves the email driver untouched — the endpoint looks like one
-that was never implemented, which is the right answer for a deployment that does
-not run a demo.
+`DEMO_MODE=false` (the default) answers `404` for `/demo/sandbox` **and
+`/demo/status`**, drops the request quota, and puts registration back on email
+verification — the endpoint looks like one that was never implemented, which is the
+right answer for a deployment that does not run a demo.
 
 ---
 
 ## 3. What is not in the demo
 
 - No real payment gateway (see `docs/deployment/production-demo.md`).
-- No outbound mail in demo mode, by design.
+- No inbox dependency: registration is inbox-free while `DEMO_MODE` is on. Outbound
+  mail is a separate setting (`MAIL_DRIVER`); a public demo sets `none`.
 - The sandbox seeds one property, one unit, and two categories — not the five-request
   tour. The tour is the demo tenant's job.
 
@@ -122,7 +135,7 @@ not run a demo.
 ```sh
 pnpm -C packages/db test seed          # 14 tests: seed shape, idempotency, sandbox create/expiry/purge
 pnpm -C apps/api test src/modules/demo # 9 tests: guards, 201 + no-store, login, quota per tenant
-pnpm -C apps/worker test suppressed    # 2 tests: demo mode never calls a transport
+pnpm -C apps/worker test suppressed    # 2 tests: MAIL_DRIVER=none never calls a transport
 pnpm db:seed                           # twice: identical counts, both organizations
 ```
 

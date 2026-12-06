@@ -42,23 +42,11 @@ services:
       retries: 10
       start_period: 5s
 
-  mailpit:
-    image: axllent/mailpit:latest
-    container_name: fixflow-mailpit
-    restart: unless-stopped
-    environment:
-      MP_MAX_MESSAGES: 500
-      MP_SMTP_AUTH_ACCEPT_ANY: 1
-      MP_SMTP_AUTH_ALLOW_INSECURE: 1
-    ports:
-      - '1025:1025' # SMTP
-      - '8025:8025' # web UI
-    healthcheck:
-      test: ['CMD', 'wget', '--spider', '-q', 'http://localhost:8025/livez']
-      interval: 10s
-      timeout: 3s
-      retries: 5
-      start_period: 10s
+  # Mailpit used to live here. The demo sends through Resend (see `.env`), and an
+  # SMTP sink nobody reads is a service to keep healthy for no reason: `pnpm
+  # infra:up` now starts Postgres and Redis only. Run Mailpit yourself if you want
+  # to watch mail (`docker run --rm -p 1025:1025 -p 8025:8025 axllent/mailpit`) and
+  # set `MAIL_DRIVER=smtp`; `MAIL_DRIVER=resend` needs no local service.
 
 volumes:
   postgres-data:
