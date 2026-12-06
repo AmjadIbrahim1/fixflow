@@ -29,14 +29,13 @@ import { ErrorEnvelope, registry } from './registry-core.js';
  *
  * The instance and the shared schemas live in `registry-core.ts` so that
  * `paths/*.ts` can import them without importing this file back (P13-T10). This
- * module still re-exports both names: `document.ts` keeps the import specifier it
- * already had.
+ * module still re-exports the instance, which is all `document.ts` needs.
  *
  * Registration is invoked here rather than imported for its side effects: each
  * path module registers onto the instance, and this file calls them once the
  * instance and the shared schemas exist.
  */
-export { ErrorEnvelope, registry };
+export { registry };
 
 const HealthLiveResponse = registry.register(
   'HealthLiveResponse',
