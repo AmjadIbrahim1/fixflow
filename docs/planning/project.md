@@ -4286,3 +4286,132 @@ each finding.
 | `pnpm format:check` | ✓ |
 | Live, LAN origin | register **201** `requiresEmailVerification:false` → login **200** → `/join`; the note, the banner and the redirect all observed in Chromium |
 | Live, API probes | 112 × 401, 16 × 400 (401 with a valid body), 4 public successes |
+
+---
+
+## 54. P13-T14 — Architecture stabilization: cycles, complexity, and a commit hook that works on Windows (2026-12-06)
+
+> Asked for as "P13-T10 — Architecture Stabilization". T10 in `Plan.md` is the purged-tenant job
+> fix (§52.1), so this takes the next number rather than renaming delivered work.
+
+
+The task was explicitly *not* "lower the numbers". Every change below is either a real defect the
+analysis exposed, or a guard that stops one from coming back. Two items were **examined and left
+alone on purpose**, and that is recorded as a result rather than a gap.
+
+### 54.1 The pre-commit hook (a real defect, reproduced)
+
+`lint-staged` passed every staged path to one `prettier` command. On Windows that goes through
+`cmd.exe`, which caps a command line at 8,191 characters, so the P13-T09 commit (600 files) died with
+**"The command line is too long"** and the only escape was `--no-verify` — i.e. no gate at all.
+
+`lint-staged.config.mjs` now returns **an array of commands split by a character budget**: each spawn
+carries at most ~3,000 characters of paths, `.prettierignore` is resolved in the task itself (so a
+commit that touches the vendored skills cannot reformat them), and `js`/`mjs` joined the formatter
+because `pnpm format` already covered them and a hand-edited config used to slip past the hook.
+
+Measured: a simulation over **1,245 real files** produced a 65,088-character command before; it now
+splits into bounded commands and completes in ~3 s. A **real `lint-staged` run** over 80 staged files
+executed as two batches and exited 0, and every commit in this task went through the hook — no
+`--no-verify` was used anywhere.
+
+### 54.2 The 18-file API cycle — a real cycle, fixed
+
+Traced: `registry.ts` imported all 17 `paths/*.ts` to call their `register*()` functions, and each
+path module imported `{ ErrorEnvelope, registry }` back from `registry.ts`. Nothing read those values
+at module scope, so it worked — by luck of ordering: a path module is evaluated while `registry.ts` is
+still mid-import, leaving `registry`/`ErrorEnvelope` in their temporal dead zone. One future top-level
+read would have turned a green build into `Cannot access 'ErrorEnvelope' before initialization`.
+
+Fixed by moving the instance and the shared envelope into `openapi/registry-core.ts`; path modules
+import that file, the aggregator re-exports the old names so `document.ts` is untouched.
+**Proof of no behaviour change: the regenerated `openapi.json` is byte-identical
+(SHA-256 `4BB50062…1148F`)** — the same 152 routes, the same schemas.
+
+### 54.3 The 95-file web cycle — a real inversion, fixed
+
+The layout kit imported `features/auth` (session state) and `features/notifications` (the bell),
+while 131 feature files imported the kit. Fixed by putting the state where it belongs and inverting
+the one UI dependency:
+
+- `session-context.tsx`, `use-session.ts`, `auth-api.ts` moved from `features/auth/` to `src/session/`
+  (33 importers rewritten, relative imports included);
+- `AppShell` now takes `notifications` as a **slot** and `router.tsx` — the composition root that
+  already knows every feature — passes `<NotificationBell />`. Same element, same place in the header.
+
+`components → features` edges: **9 files → 0**.
+
+### 54.4 The two remaining package-level cycles — examined, **kept**
+
+| Reported cycle | Verdict |
+| --- | --- |
+| `packages/shared/src ↔ shared/src/email` | **Not a cycle.** The child imports `../locale.js` (a sibling leaf); the barrel imports the child. A file-level Tarjan over **1,952 resolved import edges from 555 files found 0 cycles.** |
+| `apps/worker/src ↔ src/processors` | **Not a cycle.** `main.ts` (composition root) wires `processors/*`, which import `../processor.js` and `../logger.js` — leaves that import nothing back. |
+
+Both are artefacts of grouping by directory: a parent that wires a child, and a child that uses a
+sibling leaf. Restructuring them would move files to satisfy a heuristic and improve nothing, so
+they are recorded here and left as they are. (The tool agrees: its own `coupling/import-cycle` rule
+reports no file cycle, and its message says as much.)
+
+### 54.5 `createApiRouter` — 65 → 54, and why not lower
+
+The complexity was fifteen consecutive blocks each re-testing `memberships !== undefined &&
+sessionCookie !== undefined`. The pair is now built once as `tenant`, so each wire tests two things
+instead of three and reads as one line.
+
+**Measured: 65 → 54** (archify's own analyser, same adapter, same config). It is not lower because a
+first attempt replaced the blocks with a `mountTenant(path, dep, build)` helper and measured **29** —
+then the architecture map dropped all **102** tenant-scoped routes to the root, because it follows the
+literal `router.use('/organizations/:organizationId', …)` calls to attribute a module's routes to its
+real URL. A lower number bought by hiding mounts from the documentation tool is not an improvement, so
+the literals came back and the score is the honest 54. The reasoning is in the code.
+
+### 54.6 Web page functions — reviewed, **not split**
+
+`MembersPage` 30, `RequestDetailPage` 29, `WorkOrderDetailPage` 28, `RequestForm` 26. Each is one
+screen with a handful of dialogs and lists; the branching is inherent to the screen, the files are
+already sectioned, and splitting them would add prop plumbing (more total code) with no measurable
+win — while the only safety net is jsdom tests whose DOM identity depends on the current structure.
+Recorded as a deliberate decision with a re-check trigger: split when a screen gains a second
+responsibility (an import, a permission, a second data source), not when a number crosses a line.
+
+### 54.7 The two checks that were off, now on
+
+- **Coding conventions → `boundaries` in `.archify/analysis.config.json`:** 13 layers and 6 rules
+  that encode the layering this task established — `web.components` may not import `web.features`
+  (the cycle), `web.session` may not either, `api.openapi.paths` may not import the aggregator,
+  `api.lib` may not import `api.modules`, `shared` may not import `contracts`/`db`, `contracts` may
+  not import `db`. First run found **one** real inversion: `lib/require-session.ts` imported a
+  module's `Session` type. It is now generic over a structural `SessionLike` constraint, so callers
+  still get their own `Session` type with no cast. Second run: **0 boundary violations**.
+- **Duplicate code → measured, and gated:** archify's `duplicates` block is configured with the exact
+  settings but left `enabled: false`, because it spawns a **native** `jscpd` and `spawnSync` cannot
+  launch the Windows `.CMD` shim (proved: `duplicates/tool-unavailable`). Instead `pnpm duplicates`
+  runs the same `jscpd 5.4.3` through Node with the same thresholds and the repository's ignore list,
+  and fails above 5%. **Result: 271 files, 134 clone blocks, 1,589 duplicated lines — 3.12%**, under
+  the gate. Largest repeat: `lib/sentry.ts ↔ reporter.ts` (5 blocks, the API/worker Sentry wrappers).
+
+### 54.8 Before and after, measured by the same analyser
+
+| | Before | After |
+| --- | --- | --- |
+| Findings | 43 (4 error, 6 warning, 33 info) | **42 (2 error, 6 warning, 34 info)** |
+| Module-scope import cycles | 1 (18 files) | **0** |
+| Package-level cycles reported | 4 | **2** (both examined and intended) |
+| Boundary violations checked | not configured | **0 of 6 rules, 13 layers** |
+| `createApiRouter` complexity | 65 | **54** |
+| `components → features` edges | 9 files | **0** |
+| Duplicate code | not measured | **3.12%** (gate at 5%) |
+| Floorplan map | 628 files / 0 unassigned / 151 routes | **630 / 0 / 152**, all described |
+
+### 54.9 Verification
+
+| Check | Result |
+| --- | --- |
+| `pnpm test` | **exit 0 — 175 files / 1 429 tests** (197 shared · 6 contracts · 219 db · 604 api · 309 web · 94 worker); none added or removed by this task, all still green |
+| `pnpm e2e` | **9 passed / 17.9 s** against the live stack |
+| `pnpm -r typecheck` · `lint` · `build` | ✓ ×7 each |
+| `pnpm knip` · `format:check` | ✓ · ✓ |
+| `pnpm duplicates` | ✓ 3.12% (threshold 5%) |
+| API surface | regenerated `openapi.json` **byte-identical** after both API refactors |
+| Commits | `b56792f` hook · `39d976a` API cycle · `ea8f82b` web cycle · `0474a33`+`bde1b94` router · `7fb82b9` boundary/duplicates gates · `f3587f0`+`…` map |
