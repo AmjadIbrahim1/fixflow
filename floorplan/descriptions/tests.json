@@ -1,0 +1,8 @@
+{
+  "files": {
+    "apps/web/src/lib/api-errors.test.ts": {
+      "name": "API error mapping tests",
+      "description": "Pins the code-to-copy map, including the origin refusal that used to fall through to the generic sentence."
+    }
+  }
+}
