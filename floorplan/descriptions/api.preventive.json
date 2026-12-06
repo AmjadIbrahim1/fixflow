@@ -1,34 +1,34 @@
 {
   "files": {
     "apps/api/src/modules/preventive/routes.ts": {
-      "name": "Preventive routes",
-      "description": "Exports PreventiveRouterOptions, createPreventiveRouter."
+      "name": "Preventive schedule routes",
+      "description": "Serves the preventive schedule CRUD, all behind preventive.manage, and deliberately exposes no run endpoint."
     },
     "apps/api/src/modules/preventive/service.ts": {
-      "name": "Service",
-      "description": "Exports PreventiveServiceOptions, PreventiveService."
+      "name": "Preventive schedules",
+      "description": "Stores recurring maintenance plans with their next due slot, checking the property, unit and category they point at."
     }
   },
   "routes": {
     "GET /organizations/:organizationId/preventive-schedules": {
-      "name": "Get organizations preventive schedules",
-      "description": ""
+      "name": "Preventive schedules",
+      "description": "Lists the tenant's schedules with their cadence, next run and newest generated run, for planners holding preventive.manage."
     },
     "POST /organizations/:organizationId/preventive-schedules": {
-      "name": "Create organizations preventive schedules",
-      "description": ""
+      "name": "Create schedule",
+      "description": "Creates a recurring plan, computing its first due slot from the interval or the given start date."
     },
     "GET /organizations/:organizationId/preventive-schedules/:scheduleId": {
-      "name": "Get organizations preventive schedules",
-      "description": ""
+      "name": "Schedule detail",
+      "description": "Returns one schedule with its cadence and the newest request its last cycle generated."
     },
     "PATCH /organizations/:organizationId/preventive-schedules/:scheduleId": {
-      "name": "Update organizations preventive schedules",
-      "description": ""
+      "name": "Edit schedule",
+      "description": "Edits a schedule, recomputing the next slot from now only when the cadence changes, and rejecting a stale version."
     },
     "DELETE /organizations/:organizationId/preventive-schedules/:scheduleId": {
-      "name": "Delete organizations preventive schedules",
-      "description": ""
+      "name": "Delete schedule",
+      "description": "Soft-deletes the schedule and stops it generating, keeping the runs and requests its past cycles produced."
     }
   }
 }

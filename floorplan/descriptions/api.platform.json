@@ -2,7 +2,7 @@
   "files": {
     "apps/api/src/app.ts": {
       "name": "App factory",
-      "description": "Builds the Express app in a load-bearing order (context, security, routes, 404, error handler) with every dependency injected, so tests mount it without infrastructure."
+      "description": "Builds the Express app in a load-bearing order — context, security, routes, 404, errors — with every dependency injected for tests."
     },
     "apps/api/src/config/env.ts": {
       "name": "Environment schema",
@@ -18,7 +18,7 @@
     },
     "apps/api/src/routes/docs.ts": {
       "name": "Docs router",
-      "description": "Serves the generated OpenAPI document and the Swagger UI page."
+      "description": "Serves the generated OpenAPI document and a Swagger UI page that loads that same document, both unauthenticated and mounted only when enabled."
     },
     "apps/api/src/routes/health.ts": {
       "name": "Health probes",
@@ -26,29 +26,29 @@
     },
     "apps/api/src/server.ts": {
       "name": "Composition root",
-      "description": "The process entrypoint: validates config, builds every service and connection, wires sockets, starts listening, and shuts down cleanly on SIGTERM."
+      "description": "Process entrypoint: validates config, builds every service and connection, attaches sockets, listens, and drains cleanly on SIGTERM."
     }
   },
   "routes": {
     "POST /echo": {
-      "name": "Create echo",
-      "description": ""
+      "name": "Echo probe",
+      "description": "Returns the parsed JSON body unchanged, so body limits, malformed JSON and content types can be exercised end to end; stores nothing."
     },
     "GET /openapi.json": {
-      "name": "Get openapi",
-      "description": ""
+      "name": "OpenAPI document",
+      "description": "Generates the OpenAPI contract from the live router registry, with the caller's base URL, so the served document cannot drift from the code."
     },
     "GET /health/live": {
-      "name": "Get health live",
-      "description": ""
+      "name": "Liveness check",
+      "description": "Replies 200 with a fixed body whenever the process is up, touching no dependency so a database outage cannot trigger a restart."
     },
     "GET /health/ready": {
-      "name": "Get health ready",
-      "description": ""
+      "name": "Readiness check",
+      "description": "Runs every injected probe in parallel, names each as ok or failed, and replies 503 with no detail that could leak a connection string."
     },
     "GET /health/queues": {
-      "name": "Get health queues",
-      "description": ""
+      "name": "Queue backlog check",
+      "description": "Reports queue names and counts and answers 503 once the backlog passes its threshold; the route only exists when a probe is injected."
     }
   }
 }

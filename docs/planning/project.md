@@ -2,7 +2,7 @@
 
 > **Living document.** Every completed task gets a status row ticked and a log line appended. Read this first when resuming a session; read `Plan.md` for the full task detail.
 >
-> **Last updated:** 2026-12-05 (**P13-T8 — the repository now has an architecture map, and Phase 13's eight tasks are done**, §49). The vendored floorplan skill scanned 628 files and produced `floorplan/index.html`: 44 nodes with hand-written summaries, three narrated flows (a request raised, a job closed, an SLA breach escalated), a six-stop tour, and six annotations on the files that carry the invariants. Coverage is **100% (0 unassigned)**; 316 of 628 files carry a description (14 hand-written for the plumbing, 302 generated from each file's export list). `knip` and prettier ignore the generated folder, and the map is committed so a clone can open it. **P13-T1–T8 are complete**; the phase's own exit gate still needs a deployed demo URL, which no provider account here can produce.
+> **Last updated:** 2026-12-06 (**the floorplan skill is vendored in the repository and the whole map is described**, §50). The skill now lives at `.agents/skills/floorplan/` inside `fixflow` (upstream 0.11.0), so a clone regenerates the map with no external copy. Two parallel description rounds replaced every mechanical placeholder: **628/628 files, 151/151 routes, 43/43 modules, 0 unassigned**, and `recent-work.json` highlights this session. The map is served at `http://127.0.0.1:4378` and exported to `floorplan/fixflow-map.html`. The full stack was also started and re-verified live (web 5173 → API 4000 → Postgres 5433, Redis 6379, worker, Mailpit 8025). **Phase 13's exit gate still needs a deployed demo URL.**
 
 ---
 
@@ -3801,3 +3801,129 @@ real:
 - **The two advisory warnings are accepted** rather than fixed by inventing two more
   node layers: the viewer groups a node's files into folder chips, and a 40-file
   node with a good summary reads better than six nodes named after directories.
+
+---
+
+## 50. The floorplan skill, vendored — and a map where every card says something (done 2026-12-06)
+
+### 50.1 What shipped
+
+| File | What it is |
+| --- | --- |
+| `.agents/skills/floorplan/` | the skill itself, now **inside the repository** (54 files, upstream 0.11.0, `haydenschmitty/floorplan`): `SKILL.md`, `scripts/{scan,describe,build,refresh,recent,open,serve,status}.mjs`, its `scripts/lib/*`, `references/*` and the offline layout engine in `assets/vendor/` |
+| `.prettierignore` | `.agents/skills/` excluded — third-party source, kept byte-identical to upstream |
+| `knip.json` | same folder in `ignore`: the skill's scripts run from the shell and no workspace package imports them, so knip would call them dead code |
+| `floorplan/architecture.json` | `.agents/**` added to the top-level `ignore`, so the tool is not mapped as application code; the map stays at **628 app files** |
+| `floorplan/descriptions/*.json` | 43 modules: a real name and a one-sentence description for **628 files and 151 routes** |
+| `floorplan/recent-work.json` | this session, highlighted on the board under **Recent work** |
+| `floorplan/index.html` | the map, 2,978,866 bytes, one self-contained page |
+| `floorplan/fixflow-map.html` | the portable export (2,958,516 bytes): same map without the Ask bar, for sending to someone |
+| `README.md` | the "Architecture map" section now names the vendored path and the three commands that refresh, rebuild and serve |
+
+### 50.2 Three traps this task walked into
+
+1. **The repository had no skill.** §49 called it "the vendored floorplan skill", but
+   `fixflow/` held only the *output* (`floorplan/index.html`, `architecture.json`,
+   `descriptions/`). The skill itself lived in the workspace, one directory up, so a
+   clone could open the map but could not regenerate it. It is now vendored, which is
+   what the README had been claiming all along.
+2. **Descriptions were placeholders.** 316 of 628 files said "Exports `A`, `B`, `C`."
+   and **0 of 151 routes** had a description, so the map could name a file but not say
+   what it is for. Both are now hand-written (see §50.3).
+3. **A later description file silently wins.** `build.mjs` merges every
+   `descriptions/*.json` in sorted order, so the *last* file that mentions a path owns
+   it. `unassigned.json` still held empty entries for `.env.example` and
+   `packages/db/drizzle.config.ts` — files that the architecture map had since claimed —
+   and they shadowed the real sentences in `config.json`. The count sat at 626/628 with
+   nothing missing anywhere until the two keys were deleted. Anyone editing
+   `descriptions/` should know this: a duplicate key is not an error, it is a override.
+
+### 50.3 How the run went
+
+| Step | Result |
+| --- | --- |
+| `status.mjs` | map exists (628 files / 43 nodes), 53 files changed since it was built |
+| `refresh.mjs .` | +39 files, +1 route, nothing deleted; the new files were the vendored skill — hence the `ignore` entry |
+| `describe.mjs .` | 33 worksheets covering 335 files and 151 routes |
+| 1st description round | 12 parallel subagents, one per worksheet group: **528 files and 151 routes** filled |
+| 2nd round | the remaining placeholders had no worksheet, because `describe.mjs` reads `graph.json`: blank them → `build.mjs` → `describe.mjs` produced 9 fresh worksheets → 4 subagents (**116 files**) and the last 2 entries written by hand |
+| `build.mjs .` | **DESCRIPTIONS 628/628 files · 151/151 routes · 43/43 modules; ASSIGNMENT 628 files, 0 unassigned (0.0%)** |
+| `recent.mjs .` + `recent-work.json` | 5 cards highlighted across 1 task |
+| `serve.mjs` | `http://127.0.0.1:4378` answers **200** with 2,979,126 bytes |
+| `serve.mjs --export` | wrote `floorplan/fixflow-map.html` |
+
+### 50.4 Verification
+
+| Check | Result |
+| --- | --- |
+| `build.mjs` | exit 0 · 628/628 files · 151/151 routes · 43/43 modules · 2 advisory warnings (§50.6), both accepted in §49.4 |
+| `pnpm format:check` | ✓ (extra pass needed after the vendored folder landed) |
+| `pnpm knip` | ✓ exit 0 |
+| map server | `GET http://127.0.0.1:4378/` → **200**, 2,979,126 bytes |
+| screenshot | `.tmp/floorplan-overview.png`, 203,510 bytes, from a real Chromium against the served page (`.tmp` is git-ignored; the script is not committed either) |
+
+### 50.5 The stack, running, with every port
+
+| Service | Port | State |
+| --- | --- | --- |
+| web (Vite) | **5173** | `pnpm -C apps/web dev`; serves the SPA and proxies `/api` and `/socket.io` to 4000 |
+| api (Express 5) | **4000** | `/health/ready` → `{"status":"ok","checks":{"database":"ok","redis":"ok"}}` |
+| worker (BullMQ) | — | five consumers (`cleanup`, `email`, `notifications`, `reminders`, `exports`), first sweep reported 3 SLA breaches escalated |
+| PostgreSQL 17 | **5433** (host) | container `fixflow-postgres`, healthy |
+| Redis 7 | **6379** | container `fixflow-redis`, healthy |
+| Mailpit | **8025** (UI) / 1025 (SMTP) | container `fixflow-mailpit`, healthy |
+| OpenAPI | `/api/v1/openapi.json` (306 KB) | **200**; Swagger UI at `/api/v1/docs` → **200** |
+
+Live proof through the Vite proxy, so the chain is frontend → API → database:
+`POST /api/v1/auth/login` (`admin@nile.demo`) **200** → `GET /api/v1/memberships/me`
+**200** `org_admin @ nile-facilities` (Arabic names intact) →
+`GET /api/v1/organizations/{id}/dashboard` **200**
+`{"openTotal":4,"overdueSla":3,"criticalOpen":3,"workload":[{"name":"حسن سيد","openOrders":2},…]}`
+→ `GET …/maintenance-requests?limit=3` **200** → `GET …/sla/overdue` **200**, 3 rows.
+
+### 50.6 What the map's Health panel says, and what it actually means
+
+Nine items are marked high. None is a live risk in this repository:
+
+- **3 × "passwords written into the code"** (`ci.yml` twice, `database-roles.ts`,
+  `index.ts`) are the documented **development** password for the throwaway
+  Postgres that CI starts and that `pnpm infra:up` runs on a laptop. They unlock
+  nothing reachable from outside that container, and `database-roles.ts` refuses the
+  published value outside development. The map cannot know that context, so it reports
+  them, correctly.
+- **6 × "anyone could change data through … routes"** are false positives for this
+  codebase. The scanner looks for a sign-in check above the route line; FixFlow
+  enforces the session **in the service layer** — every service method calls
+  `lib/require-session.ts` before touching a repository, and permissions are checked on
+  top with `requirePermission`. Route-level middleware is deliberately not where this
+  lives (ADR 0005), so the heuristic has nothing to find.
+
+### 50.7 One real defect surfaced by starting the worker (not fixed)
+
+The worker's first sweep purged an expired sandbox tenant and then the **cleanup job
+that still carried that tenant** failed its idempotency insert:
+
+```text
+purged expired organizations  count 1  label sandbox
+job attempt failed  queue cleanup  tenantId 01a24851-…  attempt 1
+  error: insert or update on table "processed_jobs" violates foreign key
+         constraint "processed_jobs_tenant_id_organizations_id_fk"
+attempt 2 … same error … job exhausted its retries; dead-lettered
+```
+
+`claimProcessedJob` runs first inside the transaction and its row points at
+`organizations`; once the tenant is gone the claim can never succeed, so every queued
+job for a purged tenant burns its retries and lands in the dead-letter queue. Nothing
+is corrupted — the work it guarded no longer has a tenant — but the dead-letter queue
+fills with jobs that can never run. The fix belongs in
+`apps/worker/src/processor.ts`: treat a tenant row that no longer exists as a benign
+skip (log once, return a `duplicate`-style outcome) instead of a retryable failure.
+It is reported here rather than patched because it is outside this task's scope.
+
+### 50.8 What is left
+
+- **Phase 13's exit gate**: a deployed demo URL, its credentials, and one request
+  lifecycle run there. It needs provider accounts (Neon, Upstash, R2, Resend, Render,
+  Vercel) that this machine does not have.
+- **The map is finished**: 628/628 files, 151/151 routes, 43/43 modules, 0 unassigned,
+  and the two advisory warnings are the ones already accepted in §49.4.

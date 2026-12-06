@@ -1,0 +1,8 @@
+{
+  "files": {
+    "apps/web/index.html": {
+      "name": "Pre-paint theme shell",
+      "description": "Applies the stored theme, language and RTL/LTR direction from localStorage before first paint, then mounts the React bundle into #root."
+    }
+  }
+}

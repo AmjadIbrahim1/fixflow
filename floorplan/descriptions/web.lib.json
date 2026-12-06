@@ -1,56 +1,56 @@
 {
   "files": {
     "apps/web/src/i18n/index.ts": {
-      "name": "I18n",
-      "description": "Exports resources, setupI18n, changeLanguage."
+      "name": "Translation bootstrap",
+      "description": "Boots i18next with the bundled ar/en catalogues, applies language and direction to the document, and translates the title and meta description."
     },
     "apps/web/src/lib/api-errors.ts": {
-      "name": "API errors",
-      "description": "Exports errorMessageKey."
+      "name": "Error message keys",
+      "description": "Maps an ApiError code to a translation key so server failures render in the user's language; unknown codes fall back to a generic message."
     },
     "apps/web/src/lib/api.ts": {
-      "name": "API",
-      "description": ""
+      "name": "Typed fetch client",
+      "description": "Wraps fetch with the session cookie, query serialisation and JSON bodies, turning every failure into an ApiError with a stable code."
     },
     "apps/web/src/lib/cn.ts": {
-      "name": "Cn",
-      "description": "Exports cn."
+      "name": "Class name merge",
+      "description": "Joins class names through clsx and tailwind-merge so a caller's utility overrides a component default rather than stacking both."
     },
     "apps/web/src/lib/direction.ts": {
-      "name": "Direction",
-      "description": ""
+      "name": "Language and direction",
+      "description": "Reads the stored language, clamps it to ar or en, and sets the document's lang and dir so the first paint is already correct."
     },
     "apps/web/src/lib/form-draft.ts": {
-      "name": "Form draft",
-      "description": ""
+      "name": "Form draft storage",
+      "description": "Saves and restores half-filled forms in localStorage keyed by form, not by user, so an expired session does not lose what was typed."
     },
     "apps/web/src/lib/form-errors.ts": {
-      "name": "Form errors",
-      "description": ""
+      "name": "Form error messages",
+      "description": "Resolves a Zod message that holds a dotted i18n key through the translator and passes anything else through, keeping server prose readable."
     },
     "apps/web/src/lib/format.ts": {
-      "name": "Format",
-      "description": "Exports NumberFormatOptions, formatNumber, formatProseNumber, formatCurrency, formatDate, formatDateTime, +2 more."
+      "name": "Locale formatting",
+      "description": "Formats numbers, EGP currency, dates and SLA deadlines per language, keeping Latin digits for tables and native digits for prose."
     },
     "apps/web/src/lib/http.ts": {
-      "name": "HTTP",
-      "description": "Exports shouldRedirectOn401, api."
+      "name": "Signed-in API client",
+      "description": "Builds the app's single same-origin /api/v1 client and redirects to /login with a next param when a 401 arrives outside the pre-session auth paths."
     },
     "apps/web/src/lib/query-client.ts": {
-      "name": "Query client",
-      "description": "Exports createQueryClient."
+      "name": "Query client defaults",
+      "description": "Builds the TanStack Query client: 30s staleTime, no retry on 4xx, no mutation retries, and every failed query reported to Sentry."
     },
     "apps/web/src/lib/sentry.ts": {
-      "name": "Sentry",
-      "description": "Exports WebSentryEnv, TelemetryTransport, WebFailureContext, WebSentry, readWebSentryEnv, CreateWebSentryOptions, +6 more."
+      "name": "Browser error reporting",
+      "description": "Reports render crashes and failed API calls to Sentry with scrubbed payloads, and stays a no-op unless a DSN was baked in at build time."
     },
     "apps/web/src/lib/socket.ts": {
-      "name": "Socket",
-      "description": "Exports RealtimeStatus, RealtimeSocket, RealtimeSocketOptions, CreateRealtimeClientOptions, RealtimeClient, createRealtimeClient."
+      "name": "Realtime socket client",
+      "description": "Opens the Socket.IO channel with a fresh one-time ticket on every attempt, surfacing ids-only invalidation events and connection status."
     },
     "apps/web/src/lib/theme.ts": {
-      "name": "Theme",
-      "description": ""
+      "name": "Theme preference",
+      "description": "Resolves a light, dark or system preference to the theme actually painted, and reads, applies and persists that choice in localStorage."
     }
   }
 }

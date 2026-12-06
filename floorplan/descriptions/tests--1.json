@@ -1,164 +1,164 @@
 {
   "files": {
     "apps/api/src/app.test.ts": {
-      "name": "API app tests",
-      "description": ""
+      "name": "App bootstrap tests",
+      "description": "Checks the assembled app: the liveness probe, the 404 error envelope, a custom API prefix and no express server header."
     },
     "apps/api/src/config/env.security.test.ts": {
-      "name": "Env tests",
-      "description": ""
+      "name": "Config security tests",
+      "description": "Pins the settings that must fail closed: the placeholder session secret, zero trusted proxy hops, and R2 only with full credentials."
     },
     "apps/api/src/config/env.test.ts": {
-      "name": "Env tests",
-      "description": ""
+      "name": "Environment parsing tests",
+      "description": "Covers loadEnv: defaults, coerced numbers, the CORS list, and readable failures for missing or malformed variables."
     },
     "apps/api/src/lib/cursor.test.ts": {
-      "name": "Cursor tests",
-      "description": ""
+      "name": "Cursor encoding tests",
+      "description": "Round-trips the keyset cursor and rejects invented or truncated ones with a 400 VALIDATION_ERROR, not a database cast error."
     },
     "apps/api/src/lib/image-signature.test.ts": {
       "name": "Image signature tests",
-      "description": ""
+      "description": "Detects PNG, JPEG and WebP from magic bytes, refuses everything else including HEIC, and pins the 5 MB cap."
     },
     "apps/api/src/lib/logger.test.ts": {
-      "name": "Logger tests",
-      "description": ""
+      "name": "Log redaction tests",
+      "description": "Asserts that log lines redact cookies, bearer tokens and credentials in messages and stack traces, and honour level and silent mode."
     },
     "apps/api/src/lib/pdf-browser.test.ts": {
       "name": "PDF browser tests",
-      "description": ""
+      "description": "Covers the Chromium lookup order, the render concurrency cap, and the 503 PDF_UNAVAILABLE answer when no browser is installed."
     },
     "apps/api/src/lib/queue-depth.test.ts": {
       "name": "Queue depth tests",
-      "description": ""
+      "description": "Sums waiting and delayed jobs for every queue plus the dead-letter box, reporting a failed read as unavailable rather than zero."
     },
     "apps/api/src/lib/rate-limiter.test.ts": {
       "name": "Rate limiter tests",
-      "description": ""
+      "description": "Pins the limiter boundary: exactly the limit, 429 with a rounded-up Retry-After, per-name keys, and a fail-closed 503 when Redis is down."
     },
     "apps/api/src/lib/request-id.test.ts": {
       "name": "Request ID tests",
-      "description": ""
+      "description": "Keeps a well-formed inbound x-request-id, mints a UUID otherwise, and rejects values longer than 128 characters."
     },
     "apps/api/src/lib/sentry.test.ts": {
-      "name": "Sentry tests",
-      "description": ""
+      "name": "Sentry reporter tests",
+      "description": "Records what the Sentry transport would receive: request-id tags, stripped PII and credentials, and the silent path without a DSN."
     },
     "apps/api/src/lib/tenant-cache.test.ts": {
       "name": "Tenant cache tests",
-      "description": ""
+      "description": "Covers the tenant-scoped Redis read cache: TTL expiry, fresh reads after touch, tenant-separated keys, and computing when Redis fails."
     },
     "apps/api/src/middleware/csrf.test.ts": {
-      "name": "Csrf tests",
-      "description": ""
+      "name": "Origin guard tests",
+      "description": "Walks the origin check on state-changing requests: allowed origin, foreign or null Origin refused, Referer fallback, and GET left alone."
     },
     "apps/api/src/middleware/error-handler.test.ts": {
-      "name": "Error handler tests",
-      "description": ""
+      "name": "Error envelope tests",
+      "description": "Pins the error envelope: AppError and Zod mapping, deadlock as a retryable 409, hidden 500 messages, and telemetry only for server faults."
     },
     "apps/api/src/middleware/request-id-logging.test.ts": {
       "name": "Request ID logging tests",
-      "description": ""
+      "description": "Proves the correlation id reaches the handler's log line as well as the response header, and that cookies and credentials never do."
     },
     "apps/api/src/middleware/request-id-middleware.test.ts": {
       "name": "Request ID middleware tests",
-      "description": ""
+      "description": "Checks the middleware stamps x-request-id and req.requestId, echoing a valid client id but replacing a malformed one."
     },
     "apps/api/src/middleware/require-permission.integration.test.ts": {
-      "name": "Require permission tests",
-      "description": ""
+      "name": "Tenant guard tests",
+      "description": "Runs the roster endpoint through the guard chain: 401 without a session, 404 for a foreign tenant, 403 for pending or unpermitted members."
     },
     "apps/api/src/middleware/require-permission.test.ts": {
-      "name": "Require permission tests",
-      "description": ""
+      "name": "Permission guard tests",
+      "description": "Exercises requirePermission directly: every listed permission required, FORBIDDEN otherwise, and a throw when requireTenant never ran."
     },
     "apps/api/src/middleware/security.test.ts": {
-      "name": "Security tests",
-      "description": ""
+      "name": "Security middleware tests",
+      "description": "Covers helmet headers, credentialed CORS for allowlisted origins only, the exposed request id and the 413 for oversized JSON bodies."
     },
     "apps/api/src/middleware/tenant-in-body.test.ts": {
-      "name": "Tenant in body tests",
-      "description": ""
+      "name": "Tenant-in-body guard tests",
+      "description": "Rejects tenantId or tenant_id in a body, query string, nested object or array with 400 TENANT_IN_BODY, and proves the router mounting."
     },
     "apps/api/src/modules/assets/assets.integration.test.ts": {
-      "name": "Assets tests",
-      "description": ""
+      "name": "Asset lifecycle tests",
+      "description": "Files assets over HTTP: property and tenant boundaries, retiring out of the picker while history stays, duplicate serials and soft deletion."
     },
     "apps/api/src/modules/attachments/attachments.integration.test.ts": {
-      "name": "Attachments tests",
-      "description": ""
+      "name": "Attachment upload tests",
+      "description": "Covers upload, the magic-byte type check, short-lived links, the timeline entry, and a sweep that purges only expired pending uploads."
     },
     "apps/api/src/modules/auth/email-change.integration.test.ts": {
       "name": "Email change tests",
-      "description": ""
+      "description": "Requires confirmation from both the old and new inbox, in either order, before the address moves; refuses spent or expired links."
     },
     "apps/api/src/modules/auth/reset.integration.test.ts": {
-      "name": "Reset tests",
-      "description": ""
+      "name": "Password reset tests",
+      "description": "Covers forgotten-password against real SQL: a 15-minute hashed single-use link, throttling, and a reset that revokes every session."
     },
     "apps/api/src/modules/auth/routes.integration.test.ts": {
-      "name": "Routes tests",
-      "description": ""
+      "name": "Auth route tests",
+      "description": "Drives the auth HTTP surface: register validation, verify and resend, the login cookie, /me, logout, the origin guard and reset."
     },
     "apps/api/src/modules/auth/service.integration.test.ts": {
-      "name": "Service tests",
-      "description": ""
+      "name": "Auth service tests",
+      "description": "Tests AuthService against Postgres: hashed single-use tokens, resend supersede and throttle, login attempts, and sliding session expiry."
     },
     "apps/api/src/modules/auth/session-cookie.test.ts": {
       "name": "Session cookie tests",
-      "description": ""
+      "description": "Checks the signed session cookie: HttpOnly and SameSite flags, Secure only when asked, and null for a tampered or foreign-secret value."
     },
     "apps/api/src/modules/auth/session-store.test.ts": {
       "name": "Session store tests",
-      "description": ""
+      "description": "Covers the Redis session store: roundtrip, expiry, touch, destroying every other session for a user, and a 503 when Redis is unreachable."
     },
     "apps/api/src/modules/auth/switch-tenant.integration.test.ts": {
-      "name": "Switch tenant tests",
-      "description": ""
+      "name": "Tenant switch tests",
+      "description": "Checks the route that moves a session onto an approved tenant, answering 404 for a foreign tenant and 400 when the body names tenantId."
     },
     "apps/api/src/modules/billing/billing.integration.test.ts": {
-      "name": "Billing tests",
-      "description": ""
+      "name": "Invoice and payment tests",
+      "description": "Covers invoices: issuing and PDF snapshots, recorded payments and overpayment refusal, concurrency, void rules and work-order billing."
     },
     "apps/api/src/modules/categories/categories.integration.test.ts": {
-      "name": "Categories tests",
-      "description": ""
+      "name": "Category tree tests",
+      "description": "Covers the three-level category tree: nested output, DEPTH_EXCEEDED, hidden disabled branches, cycle refusal and tenant isolation."
     },
     "apps/api/src/modules/demo/demo.integration.test.ts": {
-      "name": "Demo tests",
-      "description": ""
+      "name": "Sandbox demo tests",
+      "description": "Proves a sandbox visitor gets a login into their own throwaway tenant with a request allowance, and that tours never share state."
     },
     "apps/api/src/modules/demo/demo.test.ts": {
-      "name": "Demo tests",
-      "description": ""
+      "name": "Sandbox service tests",
+      "description": "Covers SandboxService and its route: the 404 when demo mode is off, the per-address budget, and an uncached 201 with one-time credentials."
     },
     "apps/api/src/modules/invitations/invitations.integration.test.ts": {
-      "name": "Invitations tests",
-      "description": ""
+      "name": "Invitation and roster tests",
+      "description": "Covers invitations and the roster: seven-day links, resend invalidation, acceptance by new and existing accounts, and capped role grants."
     },
     "apps/api/src/modules/invitations/routes.integration.test.ts": {
-      "name": "Routes tests",
-      "description": ""
+      "name": "Invitation route tests",
+      "description": "Drives the invitation endpoints: 401 for the list, a public preview and accept path, and a refusal for a cross-organization address."
     },
     "apps/api/src/modules/maintenance/comments.integration.test.ts": {
-      "name": "Comments tests",
-      "description": ""
+      "name": "Comment timeline tests",
+      "description": "Checks comments and the timeline: one event per mutation, internal notes hidden from residents, and newest-first paging without repeats."
     },
     "apps/api/src/modules/maintenance/integrity.integration.test.ts": {
-      "name": "Integrity tests",
-      "description": ""
+      "name": "Request integrity tests",
+      "description": "Covers cross-cutting rules: a separate close permission, resolved_at cleared on reopen, version conflicts, and suspended accounts kept out."
     },
     "apps/api/src/modules/maintenance/requests.integration.test.ts": {
-      "name": "Requests tests",
-      "description": ""
+      "name": "Maintenance request tests",
+      "description": "Covers the request lifecycle: raising with the category's priority, editing, cancelling, reopening inside the window, and status moves."
     },
     "apps/api/src/modules/maintenance/search.integration.test.ts": {
-      "name": "Search tests",
-      "description": ""
+      "name": "Arabic search tests",
+      "description": "Checks Arabic search normalisation: bare alef, alef maqsura, Arabic-Indic digits and diacritics, plus the trigram plan and empty queries."
     },
     "apps/api/src/modules/memberships/members.integration.test.ts": {
-      "name": "Members tests",
-      "description": ""
+      "name": "Organization membership tests",
+      "description": "Covers tenants and memberships: creation with system roles and a first admin, join requests, last-admin protection, and removal."
     }
   }
 }

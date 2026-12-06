@@ -1,114 +1,114 @@
 {
   "files": {
     "apps/api/src/modules/billing/invoice-pdf.ts": {
-      "name": "Invoice PDF",
-      "description": "Exports InvoicePdfInput, InvoicePdfDocument, renderInvoiceDocument."
+      "name": "Invoice PDF snapshot",
+      "description": "Turns an invoice into printable Arabic- or English-aware HTML once, printing the stored decimal total and a note that the page is a snapshot."
     },
     "apps/api/src/modules/billing/routes.ts": {
-      "name": "Billing routes",
-      "description": "Exports BillingRouterOptions, createBillingRouter."
+      "name": "Invoice routes",
+      "description": "Puts invoice reads, draft edits, issue, payments and void behind `invoice.manage`, with no DELETE and no general PATCH after issue."
     },
     "apps/api/src/modules/billing/service.ts": {
-      "name": "Service",
-      "description": "Exports BillingServiceOptions, BillingService."
+      "name": "Invoice state machine",
+      "description": "Drives invoices from draft to paid, allocating `INV-` numbers, refusing overpayment, freezing issued bills and storing the hashed issue PDF."
     },
     "apps/api/src/modules/vendors/routes.ts": {
-      "name": "Vendors routes",
-      "description": "Exports VendorsRouterOptions, createVendorsRouter."
+      "name": "Vendor and quote routes",
+      "description": "Splits the `/vendors/me` portal from the operations queue: the vendor list needs `vendor.manage`, quote decisions need `quote.approve`."
     },
     "apps/api/src/modules/vendors/service.ts": {
-      "name": "Service",
-      "description": "Exports VendorServiceOptions, VendorService."
+      "name": "Vendor directory and quotes",
+      "description": "Manages vendors, work-order assignments and quote decisions, treating the caller's link to a vendor record as the portal's authority."
     }
   },
   "routes": {
     "GET /organizations/:organizationId/invoices": {
-      "name": "Get organizations invoices",
-      "description": ""
+      "name": "Invoice list",
+      "description": "Lists the tenant's invoices newest first with status, work-order and text filters, plus the paid total and line count on each row."
     },
     "POST /organizations/:organizationId/invoices": {
-      "name": "Create organizations invoices",
-      "description": ""
+      "name": "Create draft invoice",
+      "description": "Creates a draft against a completed work order, allocating the next invoice number and writing `invoice_created` to the request timeline."
     },
     "GET /organizations/:organizationId/invoices/:invoiceId/pdf": {
-      "name": "Get invoices pdf",
-      "description": ""
+      "name": "Invoice PDF download",
+      "description": "Serves the stored issue snapshot, or a preview for a draft; a missing or hash-mismatched snapshot is a 409, never a re-render."
     },
     "GET /organizations/:organizationId/invoices/:invoiceId": {
-      "name": "Get organizations invoices",
-      "description": ""
+      "name": "Invoice detail",
+      "description": "Returns one invoice with its lines, receipts and void reason, answering 404 for an id outside the tenant."
     },
     "PATCH /organizations/:organizationId/invoices/:invoiceId": {
-      "name": "Update organizations invoices",
-      "description": ""
+      "name": "Edit draft invoice",
+      "description": "Rewrites a draft's lines, tax rate and due date under a version check, refusing once the invoice has been issued."
     },
     "POST /organizations/:organizationId/invoices/:invoiceId/issue": {
-      "name": "Create invoices issue",
-      "description": ""
+      "name": "Issue invoice",
+      "description": "Freezes a draft, stores its hashed PDF snapshot and writes `invoice_issued` to the timeline; refuses an empty or zero-total bill."
     },
     "POST /organizations/:organizationId/invoices/:invoiceId/payments": {
-      "name": "Create invoices payments",
-      "description": ""
+      "name": "Record payment",
+      "description": "Records a receipt with method, reference and recorder, moves the invoice to partially paid or paid, and refuses an overpayment."
     },
     "POST /organizations/:organizationId/invoices/:invoiceId/void": {
-      "name": "Create invoices void",
-      "description": ""
+      "name": "Void invoice",
+      "description": "Voids an unsettled invoice for a stated reason and writes `invoice_voided` to the timeline; a paid invoice cannot be voided."
     },
     "GET /organizations/:organizationId/vendors/me/work-orders": {
-      "name": "Get me work orders",
-      "description": ""
+      "name": "My firm's work orders",
+      "description": "Lists the work orders the caller's firm still holds, with the open quote status; no permission guard, since the vendor link is the authority."
     },
     "GET /organizations/:organizationId/vendors/me/work-orders/:workOrderId": {
-      "name": "Get me work orders",
-      "description": ""
+      "name": "My firm's work order",
+      "description": "Returns one job the caller's firm holds with its checklist and report text, leaving out the requester's name and contact details."
     },
     "GET /organizations/:organizationId/vendors/me/quotes": {
-      "name": "Get me quotes",
-      "description": ""
+      "name": "My firm's quotes",
+      "description": "Lists up to a hundred quotes the caller's firm drafted or submitted for the jobs it holds."
     },
     "POST /organizations/:organizationId/vendors/me/quotes": {
-      "name": "Create me quotes",
-      "description": ""
+      "name": "Quote as vendor",
+      "description": "Lets the caller's firm price a work order it holds, answering 404 for a job it never held and refusing a second live quote."
     },
     "GET /organizations/:organizationId/vendors/quotes": {
-      "name": "Get vendors quotes",
-      "description": ""
+      "name": "Quote queue",
+      "description": "Lists the tenant's vendor quotes, filterable by status and work order, under `vendor.manage` because each row carries a price."
     },
     "POST /organizations/:organizationId/vendors/quotes/:quoteId/submit": {
-      "name": "Create quotes submit",
-      "description": ""
+      "name": "Submit vendor quote",
+      "description": "Moves a draft quote to submitted; open to any member because the service decides whether the caller is the firm or an administrator."
     },
     "POST /organizations/:organizationId/vendors/quotes/:quoteId/decision": {
-      "name": "Create quotes decision",
-      "description": ""
+      "name": "Decide vendor quote",
+      "description": "Approves or rejects a submitted quote under `quote.approve`, recording who decided, when, and an optional note."
     },
     "GET /organizations/:organizationId/vendors": {
-      "name": "Get organizations vendors",
-      "description": ""
+      "name": "Vendor list",
+      "description": "Lists vendors with their live work-order count and quotes awaiting decision, behind `vendor.manage` like every other vendor read."
     },
     "POST /organizations/:organizationId/vendors": {
-      "name": "Create organizations vendors",
-      "description": ""
+      "name": "Add vendor",
+      "description": "Adds a firm to the vendor list, optionally linking it to a member account for the portal; a duplicate name or account is a conflict."
     },
     "POST /organizations/:organizationId/vendors/:vendorId/quotes": {
-      "name": "Create vendors quotes",
-      "description": ""
+      "name": "Record a vendor quote",
+      "description": "Books a quote an administrator took by telephone against an active vendor and a work order, refusing a second live quote."
     },
     "PATCH /organizations/:organizationId/vendors/:vendorId": {
-      "name": "Update organizations vendors",
-      "description": ""
+      "name": "Update vendor",
+      "description": "Edits a vendor's name, contact details, notes, portal link and active flag, translating a duplicate name into a conflict."
     },
     "DELETE /organizations/:organizationId/vendors/:vendorId": {
-      "name": "Delete organizations vendors",
-      "description": ""
+      "name": "Retire vendor",
+      "description": "Soft-deletes a vendor, refusing while it still holds open work orders so past assignments and quotes stay readable."
     },
     "POST /organizations/:organizationId/work-orders/:workOrderId/vendor": {
-      "name": "Create work orders vendor",
-      "description": ""
+      "name": "Assign vendor to job",
+      "description": "Hands a work order to a firm under `request.assign`, refusing a retired vendor, a finished order or one another firm already holds."
     },
     "POST /organizations/:organizationId/work-orders/:workOrderId/vendor/unassign": {
-      "name": "Create vendor unassign",
-      "description": ""
+      "name": "Unassign vendor",
+      "description": "Ends a firm's engagement by stamping the assignment's `unassigned_at`, answering 404 when no live assignment matches."
     }
   }
 }

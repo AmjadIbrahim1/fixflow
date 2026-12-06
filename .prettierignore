@@ -18,3 +18,6 @@ e2e/.auth
 # The architecture map is a generated artifact (graph.json and a 2.9 MB self-contained page).
 floorplan/
 
+# The vendored floorplan skill is third-party source, kept byte-identical to upstream.
+.agents/skills/
+

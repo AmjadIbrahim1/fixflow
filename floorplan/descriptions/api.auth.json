@@ -1,70 +1,70 @@
 {
   "files": {
     "apps/api/src/modules/auth/password.ts": {
-      "name": "Password",
-      "description": "Exports hashPassword, verifyPassword, assertPasswordStrength."
+      "name": "Password hashing policy",
+      "description": "Hashes passwords with Argon2id and rejects weak ones by length, repeats, sequences, a short common-password denylist and the account's own email."
     },
     "apps/api/src/modules/auth/routes.ts": {
-      "name": "Auth routes",
-      "description": "Exports AuthRouterOptions, createAuthRouter."
+      "name": "Account endpoints",
+      "description": "Delegates registration, verification, login, logout, tenant switch and password reset to AuthService, owning only the cookie and the status code."
     },
     "apps/api/src/modules/auth/service.ts": {
-      "name": "Service",
-      "description": "Exports LoginContext, PasswordResetContext, LoginOutcome, MeSession, AuthServiceOptions, AuthService, +1 more."
+      "name": "Account lifecycle service",
+      "description": "Holds every sign-up, sign-in and token rule — lifetimes, throttles, revocation — and queues the verification and reset emails."
     },
     "apps/api/src/modules/auth/session-cookie.ts": {
-      "name": "Session cookie",
-      "description": "Exports SessionCookieOptions, SessionCookie."
+      "name": "Signed session cookie",
+      "description": "Reads and writes the HttpOnly, SameSite=Lax cookie as a session id plus an HMAC, so a forged value is rejected before any Redis lookup."
     },
     "apps/api/src/modules/auth/session-store.ts": {
-      "name": "Session store",
-      "description": "Exports SESSION_TTL_SECONDS, SESSION_TOUCH_INTERVAL_MS, SessionRedisClient, CreateSessionInput, Session, SessionStoreOptions, +2 more."
+      "name": "Redis session store",
+      "description": "Indexes sessions in Redis by opaque random id, tracks them per user so sign-out-everywhere works, and reports outages as 503."
     }
   },
   "routes": {
     "POST /register": {
-      "name": "Create register",
-      "description": ""
+      "name": "Register account",
+      "description": "Creates an unverified account, hashes the password and queues a 24-hour verification link; a taken address or weak password is refused."
     },
     "POST /verify-email": {
-      "name": "Create verify email",
-      "description": ""
+      "name": "Verify email",
+      "description": "Spends a one-time verification token inside the transaction that marks the address verified; a used or expired link gets 410."
     },
     "POST /resend-verification": {
-      "name": "Create resend verification",
-      "description": ""
+      "name": "Resend verification link",
+      "description": "Queues a fresh verification link at most once a minute, always answering 202 so callers cannot learn which addresses exist."
     },
     "POST /login": {
-      "name": "Create login",
-      "description": ""
+      "name": "Sign in",
+      "description": "Checks the password behind a per-address rate limit, mints a Redis session and sets the signed cookie; unverified accounts get 403."
     },
     "POST /logout": {
-      "name": "Create logout",
-      "description": ""
+      "name": "Sign out",
+      "description": "Destroys the session the cookie points at and clears the cookie either way, replying 204 even when nobody was signed in."
     },
     "GET /me": {
-      "name": "Get me",
-      "description": ""
+      "name": "Current user",
+      "description": "Returns the signed-in user and active tenant, re-issuing the cookie only when the store actually slid the session forward."
     },
     "POST /session/tenant": {
-      "name": "Create session tenant",
-      "description": ""
+      "name": "Tenant switch",
+      "description": "Confirms the caller's single active membership and refreshes a stale session's tenant; any other organisation is refused with 409."
     },
     "POST /forgot-password": {
-      "name": "Create forgot password",
-      "description": ""
+      "name": "Request password reset",
+      "description": "Queues a 15-minute reset link at most once a minute per address, answering 202 alike for unknown, deactivated and known accounts."
     },
     "POST /reset-password": {
-      "name": "Create reset password",
-      "description": ""
+      "name": "Reset password",
+      "description": "Sets the new password, treats the link as proof of the inbox, destroys every session for the user and clears this browser's cookie."
     },
     "POST /change-email": {
-      "name": "Create change email",
-      "description": ""
+      "name": "Start email change",
+      "description": "Mails a confirmation to both the current and the new address, throttled per account; neither confirmation alone changes anything."
     },
     "POST /change-email/confirm": {
-      "name": "Create change email confirm",
-      "description": ""
+      "name": "Confirm email change",
+      "description": "Takes one side's token unauthenticated and only moves the account to the new address once both inboxes have agreed."
     }
   }
 }

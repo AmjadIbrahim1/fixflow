@@ -1,164 +1,164 @@
 {
   "files": {
     "apps/web/src/features/assets/assets-api.ts": {
-      "name": "Assets API",
-      "description": "Exports AssetStatus, AssetSummary, AssetListResponse, AssetDetailResponse, AssetListQuery, CreateAssetInput, +1 more."
+      "name": "Asset API client",
+      "description": "Wraps the asset list, detail, create and retire calls, with hand-copied types that keep the contract's Zod validators out of the browser."
     },
     "apps/web/src/features/assets/assets-page.tsx": {
-      "name": "Assets page",
-      "description": "Exports AssetsPage."
+      "name": "Asset inventory page",
+      "description": "Lists assets with server-side search and status filtering, creating them in a dialog and retiring — never deleting — from a row button."
     },
     "apps/web/src/features/assets/use-assets.ts": {
-      "name": "Use assets",
-      "description": "Exports useAssets, useAssetMutations."
+      "name": "Asset query hooks",
+      "description": "Caches the cursor-paged asset list and the create and retire mutations, invalidating the whole assets tree on every write."
     },
     "apps/web/src/features/dashboard/dashboard-api.ts": {
-      "name": "Dashboard API",
-      "description": "Exports DASHBOARD_OPEN_STATUSES, DashboardOpenStatus, DashboardWorkloadRow, DashboardTrendPoint, DashboardMetrics, dashboardApi."
+      "name": "Dashboard API client",
+      "description": "Types the dashboard snapshot and the open statuses it counts, reusing the SLA module's overdue row type instead of declaring a second one."
     },
     "apps/web/src/features/dashboard/dashboard-page.tsx": {
-      "name": "Dashboard page",
-      "description": "Exports DashboardPage."
+      "name": "Operations dashboard",
+      "description": "Shows six KPI cards, open-work split, technician workload and the oldest SLA breaches from one snapshot, with its own 403 screen."
     },
     "apps/web/src/features/dashboard/kpi-card.tsx": {
-      "name": "Kpi card",
-      "description": "Exports KpiCardProps, KpiCard."
+      "name": "KPI card",
+      "description": "Renders one labelled number with optional danger tone, trend arrow and inline sparkline, always showing the API's zero rather than a dash."
     },
     "apps/web/src/features/dashboard/overdue-table.tsx": {
-      "name": "Overdue table",
-      "description": "Exports OverdueTableProps, OverdueTable."
+      "name": "Dashboard overdue table",
+      "description": "Lists the five oldest SLA breaches with a link to the full queue, and fails inside its own card when the role cannot read that queue."
     },
     "apps/web/src/features/dashboard/status-distribution.tsx": {
-      "name": "Status distribution",
-      "description": "Exports StatusDistributionProps, StatusDistribution."
+      "name": "Open work by status",
+      "description": "Draws one stacked bar plus a count-and-share row per open status, painted with the same tokens the request badges use."
     },
     "apps/web/src/features/dashboard/trend-chart.tsx": {
-      "name": "Trend chart",
-      "description": "Exports TrendChartProps, TrendChart."
+      "name": "Resolution trend chart",
+      "description": "Plots the last seven days of resolutions with Recharts and repeats the same days in a hidden table for screen readers."
     },
     "apps/web/src/features/dashboard/use-dashboard.ts": {
-      "name": "Use dashboard",
-      "description": "Exports useDashboardMetrics, useDashboardOverdue."
+      "name": "Dashboard query hooks",
+      "description": "Polls the metrics snapshot every 60 seconds and reuses the SLA queue hook for the overdue rows instead of requesting them twice."
     },
     "apps/web/src/features/dashboard/workload-list.tsx": {
-      "name": "Workload list",
-      "description": "Exports WorkloadListProps, WorkloadList."
+      "name": "Technician workload list",
+      "description": "Shows a bar per person scaled to the busiest, so a dispatcher can see who is holding the most open work orders."
     },
     "apps/web/src/features/notifications/notification-bell.tsx": {
       "name": "Notification bell",
-      "description": "Exports NotificationBell."
+      "description": "Shows the unread count plus a dot that appears after a socket reconnect, and opens a non-modal panel of the latest eight rows."
     },
     "apps/web/src/features/notifications/notification-item.tsx": {
-      "name": "Notification item",
-      "description": "Exports NotificationItemProps, NotificationItem."
+      "name": "Notification row",
+      "description": "Renders one inbox row from its type and payload ids, linking to a request or work order and staying a plain button when it has neither."
     },
     "apps/web/src/features/notifications/notification-preferences-page.tsx": {
-      "name": "Notification preferences page",
-      "description": "Exports NotificationPreferencesPage."
+      "name": "Notification preferences",
+      "description": "Renders the server-materialised type-by-channel matrix as checkboxes and saves the whole grid back in one request."
     },
     "apps/web/src/features/notifications/notifications-api.ts": {
-      "name": "Notifications API",
-      "description": "Exports NotificationListParams, notificationsApi."
+      "name": "Notifications API client",
+      "description": "Wraps the inbox, unread count, read and read-all calls plus the preference GET and PATCH, all scoped to the session's member."
     },
     "apps/web/src/features/notifications/notifications-page.tsx": {
-      "name": "Notifications page",
-      "description": "Exports NotificationsPage."
+      "name": "Inbox page",
+      "description": "Shows the full notification feed page by page with an unread filter, mark-all-read and load more, sharing the bell's row component."
     },
     "apps/web/src/features/notifications/use-notifications.ts": {
-      "name": "Use notifications",
-      "description": "Exports useNotifications, useUnreadCount, useNotificationFeed, useNotificationMutations, useNotificationPreferences, useUpdateNotificationPreferences."
+      "name": "Notification query hooks",
+      "description": "Caches the unread count, cursor-paged feed and preference matrix, invalidating the inbox tree whenever rows are marked read."
     },
     "apps/web/src/features/properties/properties-api.ts": {
-      "name": "Properties API",
-      "description": "Exports PropertySummary, BuildingSummary, UnitSummary, UnitMemberSummary, PropertyListResponse, PropertyDetailResponse, +8 more."
+      "name": "Property hierarchy client",
+      "description": "Wraps the property, building, unit and unit-member calls, from the cursor-paged list through soft delete and restore."
     },
     "apps/web/src/features/properties/properties-page.tsx": {
       "name": "Properties page",
-      "description": "Exports PropertiesPage."
+      "description": "Lists properties in a TanStack table with server-side search and city filter, creating them in a dialog and deleting with an undo toast."
     },
     "apps/web/src/features/properties/property-detail-page.tsx": {
       "name": "Property detail page",
-      "description": "Exports PropertyDetailPage."
+      "description": "Shows one property's buildings and fetches a building's units only when it is opened, with dialogs for adding both."
     },
     "apps/web/src/features/properties/unit-detail-page.tsx": {
       "name": "Unit detail page",
-      "description": "Exports UnitDetailPage."
+      "description": "Shows one unit's occupancy badge, attached members and equipment, with the vacancy status derived from the member list below it."
     },
     "apps/web/src/features/properties/use-properties.ts": {
-      "name": "Use properties",
-      "description": "Exports useProperties, useProperty, useBuildingUnits, useUnit, usePropertyMutations."
+      "name": "Property query hooks",
+      "description": "Caches the property list, details, building units and unit detail, invalidating the whole properties tree because parent counts are derived."
     },
     "apps/web/src/features/requests/kanban/request-board.tsx": {
-      "name": "Request board",
-      "description": "Exports RequestBoard."
+      "name": "Request queue board",
+      "description": "Drags request cards across six status columns with dnd-kit, moving optimistically and rolling back with a message when the server refuses."
     },
     "apps/web/src/features/requests/request-detail-page.tsx": {
       "name": "Request detail page",
-      "description": "Exports RequestDetailPage."
+      "description": "Shows one request with its SLA badge, public and internal comment threads, the activity timeline and a reason-based cancel action."
     },
     "apps/web/src/features/requests/request-form.tsx": {
-      "name": "Request form",
-      "description": "Exports RequestForm."
+      "name": "New request form",
+      "description": "Validates a new request with Zod, checks up to five images before anything is created, and saves a draft to storage as you type."
     },
     "apps/web/src/features/requests/request-table.tsx": {
-      "name": "Request table",
-      "description": "Exports RequestTable."
+      "name": "Request queue table",
+      "description": "Lists the queue as a table of code, title, status, priority, requester and date, with its own loading, error and empty cards."
     },
     "apps/web/src/features/requests/requests-api.ts": {
-      "name": "Requests API",
-      "description": "Exports RequestStatus, RequestPriority, RequestStatusTarget, RequestSummary, RequestListResponse, RequestDetailResponse, +8 more."
+      "name": "Requests API client",
+      "description": "Types the request, comment, timeline and presigned upload calls, importing the SLA badge type rather than declaring a second shape."
     },
     "apps/web/src/features/requests/requests-page.tsx": {
-      "name": "Requests page",
-      "description": "Exports RequestsPage."
+      "name": "Request queue page",
+      "description": "Keeps search, status, priority and the table-or-board view in the URL, dropping the status filter when the board takes over."
     },
     "apps/web/src/features/requests/use-requests.ts": {
-      "name": "Use requests",
-      "description": "Exports useRequests, useRequest, useComments, useActivity, useRequestMutations."
+      "name": "Request query hooks",
+      "description": "Caches the queue, a single request, its comments and timeline, and invalidates the whole request tree after every mutation."
     },
     "apps/web/src/features/sla/overdue-page.tsx": {
-      "name": "Overdue page",
-      "description": "Exports SlaOverduePage."
+      "name": "SLA overdue queue",
+      "description": "Lists every request past an effective response or resolution target, most urgent first, with a link to the policy screen."
     },
     "apps/web/src/features/sla/policies-page.tsx": {
-      "name": "Policies page",
-      "description": "Exports SlaPoliciesPage."
+      "name": "SLA policy settings",
+      "description": "Creates SLA policies and edits them by saving a new version, keeping superseded versions listed as the record of what the target used to be."
     },
     "apps/web/src/features/sla/sla-api.ts": {
-      "name": "Sla API",
-      "description": "Exports SlaState, SlaBadge, SlaPolicy, OverdueRow, CreateSlaPolicyInput, UpdateSlaPolicyInput, +1 more."
+      "name": "SLA API client",
+      "description": "Types the SLA badge, policy and overdue-row payloads and wraps the policy list, create, new-version and overdue calls."
     },
     "apps/web/src/features/sla/sla-badge.tsx": {
-      "name": "Sla badge",
-      "description": "Exports formatRemaining, SlaBadgeProps, SlaBadge."
+      "name": "SLA badge",
+      "description": "Renders an icon, state word and colour with the time left or a pause note, and nothing at all when the tenant has no policy."
     },
     "apps/web/src/features/sla/use-sla.ts": {
-      "name": "Use sla",
-      "description": "Exports useSlaPolicies, useOverdueQueue, useSlaMutations."
+      "name": "SLA query hooks",
+      "description": "Polls the overdue queue every minute and invalidates the whole SLA tree when a policy or version is written."
     },
     "apps/web/src/features/work-orders/use-work-orders.ts": {
-      "name": "Use work orders",
-      "description": "Exports useWorkOrders, useMyWorkOrders, useWorkOrder, useWorkOrderMutations."
+      "name": "Work order query hooks",
+      "description": "Caches the board, the caller's own queue and one work order, invalidating both the work-order and request trees after every write."
     },
     "apps/web/src/features/work-orders/work-order-detail-page.tsx": {
       "name": "Work order detail page",
-      "description": "Exports WorkOrderDetailPage."
+      "description": "Shows the parent report, checklist, work log and status actions for one job, disabling the buttons for roles outside the executor set."
     },
     "apps/web/src/features/work-orders/work-order-grouping.ts": {
       "name": "Work order grouping",
-      "description": "Exports WorkOrderGroupKey, WorkOrderGroup, isOverdue, groupWorkOrders."
+      "description": "Splits a technician's orders into overdue, in progress, scheduled and done, comparing scheduled times against an injected now."
     },
     "apps/web/src/features/work-orders/work-order-status.tsx": {
-      "name": "Work order status",
-      "description": "Exports WorkOrderStatusBadge."
+      "name": "Work order status badge",
+      "description": "Maps the five work-order statuses to a tone, icon and English or Arabic label, keeping waiting for parts visually distinct from assigned."
     },
     "apps/web/src/features/work-orders/work-orders-api.ts": {
-      "name": "Work orders API",
-      "description": "Exports WorkOrderStatus, WorkOrderStatusAction, WorkOrderSummary, WorkOrderDetailResponse, WorkOrderListResponse, WorkOrderListQuery, +1 more."
+      "name": "Work orders API client",
+      "description": "Types the work-order payloads and wraps the board, my-queue, detail, status, checklist and work-log calls, plus optional SLA badges."
     },
     "apps/web/src/features/work-orders/work-orders-page.tsx": {
-      "name": "Work orders page",
-      "description": "Exports WorkOrdersPage."
+      "name": "Technician workspace",
+      "description": "Reads the caller's own queue from the me endpoint and renders it as grouped, mobile-first cards rather than a wide table."
     }
   }
 }

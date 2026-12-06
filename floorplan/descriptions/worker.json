@@ -1,16 +1,16 @@
 {
   "files": {
     "apps/worker/src/index.ts": {
-      "name": "Worker",
-      "description": "Exports createWorkerRuntime."
+      "name": "Worker composition root",
+      "description": "Re-exports createWorkerRuntime and the log type, keeping every I/O concern in main.ts so a test can start the runtime on a fake connection."
     },
     "apps/worker/src/main.ts": {
-      "name": "Worker main",
-      "description": ""
+      "name": "Worker process entrypoint",
+      "description": "Checks config, wires pools, mail, storage and realtime, consumes every queue, runs the SLA scan and sweep loops, and drains on a signal."
     },
     "apps/worker/src/processor.ts": {
-      "name": "Processor",
-      "description": "Exports JobEnvelope, JobOutcome, readTenantId, ProcessorDeps, ProcessorHandleInput, WorkerProcessor, +2 more."
+      "name": "Job processor loop",
+      "description": "Validates each payload, dead-letters one that cannot parse, then claims and performs the work in one transaction and rethrows for retry."
     }
   }
 }

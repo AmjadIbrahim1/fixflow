@@ -1,68 +1,68 @@
 {
   "files": {
     "apps/web/src/features/auth/accept-invitation-page.tsx": {
-      "name": "Accept invitation page",
-      "description": "Exports AcceptInvitationPage."
+      "name": "Accept invitation screen",
+      "description": "Reads the invitation token, then asks a new address for a name and password or sends an existing account to sign in; never signs in itself."
     },
     "apps/web/src/features/auth/auth-api.ts": {
-      "name": "Auth API",
-      "description": "Exports Me, OrganizationSummary, MyMembership, LoginInput, RegisterInput, CreateOrganizationInput, +1 more."
+      "name": "Auth API client",
+      "description": "Types and wraps the sign-in, registration, verification, password-reset, membership and organization calls in one hand-mirrored module."
     },
     "apps/web/src/features/auth/auth-fields.tsx": {
-      "name": "Auth fields",
-      "description": "Exports AuthInputProps, AuthInput, PasswordInputProps, PasswordInput, SubmitButtonProps, SubmitButton."
+      "name": "Auth form controls",
+      "description": "Provides the sign-in field, a password field with a reveal toggle and a pending-aware submit button, forwarding the a11y wiring unchanged."
     },
     "apps/web/src/features/auth/auth-layout.tsx": {
-      "name": "Auth layout",
-      "description": "Exports AuthLayout, AuthAlert, FormError, AuthNotice, BackToSite."
+      "name": "Auth screen shell",
+      "description": "Frames every unauthenticated screen with the public header and a decorative side panel, and supplies the alert, notice and back-to-site pieces."
     },
     "apps/web/src/features/auth/forgot-password-page.tsx": {
-      "name": "Forgot password page",
-      "description": "Exports ForgotPasswordPage."
+      "name": "Forgot password screen",
+      "description": "Takes an email address and always reports that a reset link was sent, so the form cannot be used to learn whether an account exists."
     },
     "apps/web/src/features/auth/invitation-api.ts": {
-      "name": "Invitation API",
-      "description": "Exports InvitationPreview, invitationApi."
+      "name": "Invitation API client",
+      "description": "Calls the token-only preview and accept endpoints with no session or tenant, and reports whether the invited address already has an account."
     },
     "apps/web/src/features/auth/join-page.tsx": {
-      "name": "Join page",
-      "description": "Exports JoinPage."
+      "name": "Join or create organization",
+      "description": "Lets a verified user search the directory and ask to join, or create an organization as its administrator, drafting the form to localStorage."
     },
     "apps/web/src/features/auth/login-page.tsx": {
-      "name": "Login page",
-      "description": "Exports LoginPage."
+      "name": "Sign-in screen",
+      "description": "Signs a user in from a Zod-validated form and returns them to a same-origin next path, replacing history so Back skips the form."
     },
     "apps/web/src/features/auth/pending-page.tsx": {
-      "name": "Pending page",
-      "description": "Exports PendingPage."
+      "name": "Pending approval screen",
+      "description": "Shows a member waiting for approval their organization and status, with sign-out as the only action; active members are sent to the app."
     },
     "apps/web/src/features/auth/register-page.tsx": {
-      "name": "Register page",
-      "description": "Exports RegisterPage."
+      "name": "Registration screen",
+      "description": "Creates an account behind a Zod schema and routes to email verification instead of signing in, because the server refuses an unverified login."
     },
     "apps/web/src/features/auth/require-auth.tsx": {
-      "name": "Require auth",
-      "description": "Exports RequireActiveMembership."
+      "name": "Membership route guard",
+      "description": "Redirects signed-out visitors to sign-in, memberless users to join and inactive members to pending; the API does the real refusing."
     },
     "apps/web/src/features/auth/reset-password-page.tsx": {
-      "name": "Reset password page",
-      "description": "Exports ResetPasswordPage."
+      "name": "Reset password screen",
+      "description": "Spends the reset token on a new password and keeps the form after a weak-password refusal, because the server rejects it without using the link."
     },
     "apps/web/src/features/auth/session-context.tsx": {
-      "name": "Session context",
-      "description": "Exports SessionState, SessionProvider, useSessionState."
+      "name": "Session state provider",
+      "description": "Resolves /auth/me once above the router and exposes loading, anonymous, authenticated or error to consumers, defaulting to anonymous."
     },
     "apps/web/src/features/auth/use-session.ts": {
-      "name": "Use session",
-      "description": "Exports authKeys, useMe, useMembership, useActiveOrganizationId, useLogin, useLogout, +1 more."
+      "name": "Session query hooks",
+      "description": "Provides the me, membership and active-organization queries plus sign-in, sign-out and register; sign-in clears the whole cache and sign-out reloads."
     },
     "apps/web/src/features/auth/verify-email-page.tsx": {
-      "name": "Verify email page",
-      "description": "Exports VerifyEmailPage."
+      "name": "Email verification screen",
+      "description": "Spends the verification token once on mount, reports the outcome, and offers a resend, invalidating cached auth answers on success."
     },
     "apps/web/src/features/landing/landing-page.tsx": {
-      "name": "Landing page",
-      "description": "Exports LandingPage."
+      "name": "Public landing page",
+      "description": "Renders the marketing page as a numbered work-order document, with the header and calls to action branching on whether a session exists."
     }
   }
 }

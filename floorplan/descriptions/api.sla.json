@@ -1,38 +1,38 @@
 {
   "files": {
     "apps/api/src/modules/sla/routes.ts": {
-      "name": "Sla routes",
-      "description": "Exports SlaRouterOptions, createSlaRouter."
+      "name": "SLA policy routes",
+      "description": "Serves policy reads and writes plus the overdue queue, gating reads on request.view_all and writes on sla.manage."
     },
     "apps/api/src/modules/sla/scan.ts": {
-      "name": "Scan",
-      "description": "Exports runSlaScan."
+      "name": "SLA scan re-export",
+      "description": "Re-exports the SLA scan from @fixflow/db so route callers and the scheduled worker run the same implementation."
     },
     "apps/api/src/modules/sla/service.ts": {
-      "name": "Service",
-      "description": "Exports StartClockInput, startClock, applyRequestStatus, restartClockForReopen, badgeFor, badgesFor, +3 more."
+      "name": "SLA engine",
+      "description": "Starts, pauses and completes SLA clocks, projects badges, and keeps one versioned policy per tenant and category."
     }
   },
   "routes": {
     "GET /organizations/:organizationId/sla/policies": {
-      "name": "Get sla policies",
-      "description": ""
+      "name": "SLA policies",
+      "description": "Lists the tenant's SLA policies with their response and resolution targets, for anyone who may read the whole queue."
     },
     "GET /organizations/:organizationId/sla/policies/:policyId": {
-      "name": "Get sla policies",
-      "description": ""
+      "name": "SLA policy detail",
+      "description": "Returns one policy version with its targets, multipliers and pause statuses, without rewriting any existing clock."
     },
     "POST /organizations/:organizationId/sla/policies": {
-      "name": "Create sla policies",
-      "description": ""
+      "name": "Create SLA policy",
+      "description": "Creates an active policy for the tenant or one category, refusing a resolution target shorter than the response target."
     },
     "POST /organizations/:organizationId/sla/policies/:policyId/versions": {
-      "name": "Create policies versions",
-      "description": ""
+      "name": "Supersede SLA policy",
+      "description": "Deactivates the policy and inserts its next version in one transaction, refusing a version that is already superseded."
     },
     "GET /organizations/:organizationId/sla/overdue": {
-      "name": "Get sla overdue",
-      "description": ""
+      "name": "Overdue queue",
+      "description": "Lists open clocks past their effective resolution deadline, most overdue first, skipping cancelled and rejected requests."
     }
   }
 }

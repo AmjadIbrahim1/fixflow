@@ -17,6 +17,7 @@
   },
   "ignore": [
     "floorplan/**",
+    ".agents/**",
     ".tmp/**",
     "packages/contracts/src/generated/**",
     "apps/api/openapi.json",

@@ -1,164 +1,172 @@
 {
   "files": {
     ".npmrc": {
-      "name": "",
-      "description": ""
+      "name": "pnpm install settings",
+      "description": "Pins the install shape: isolated node linker, auto-installed peers, lenient peer deps and workspace packages preferred over the registry."
     },
     ".prettierrc.json": {
-      "name": ".prettierrc",
-      "description": ""
+      "name": "Prettier formatting rules",
+      "description": "Fixes the house format: single quotes, trailing commas, 100-column lines, two-space indents and LF endings."
     },
     "apps/api/eslint.config.mjs": {
-      "name": "Eslint",
-      "description": ""
+      "name": "API lint config",
+      "description": "Lints the Express API with the shared type-aware Node preset, rooted at this app's tsconfig."
     },
     "apps/api/package.json": {
-      "name": "Package",
-      "description": ""
+      "name": "API package manifest",
+      "description": "Declares the API workspace: dev, build, test and openapi:write scripts plus Express, BullMQ, Drizzle and Sentry."
     },
     "apps/api/tsconfig.build.json": {
-      "name": "Tsconfig",
-      "description": ""
+      "name": "API build config",
+      "description": "Emits only src into dist for production, leaving the test files out of the compiled build."
     },
     "apps/api/tsconfig.json": {
-      "name": "Tsconfig",
-      "description": ""
+      "name": "API typecheck config",
+      "description": "Typechecks the API including its tests and scripts, mapping the @/* alias to src without emitting anything."
     },
     "apps/api/vitest.config.ts": {
-      "name": "Vitest",
-      "description": ""
+      "name": "API test config",
+      "description": "Runs the API suites on Node behind the NodeNext resolver, failing coverage below 80% of statements, branches, functions and lines."
     },
     "apps/web/eslint.config.mjs": {
-      "name": "Eslint",
-      "description": ""
+      "name": "Web lint config",
+      "description": "Lints the React app with the shared React preset instead of repeating the rule set in this package."
     },
     "apps/web/package.json": {
-      "name": "Package",
-      "description": ""
+      "name": "Web package manifest",
+      "description": "Declares the React workspace: dev, build and test scripts plus React 19, TanStack Query, Radix and Tailwind."
     },
     "apps/web/tsconfig.json": {
-      "name": "Tsconfig",
-      "description": ""
+      "name": "Web typecheck config",
+      "description": "Typechecks the React app against the Vite client types and Vitest globals, mapping @/* to src."
     },
     "apps/web/vite.config.ts": {
-      "name": "Vite",
-      "description": ""
+      "name": "Vite dev server and tests",
+      "description": "Configures the dev server plus the same-origin /api and /socket.io proxies the Lax session cookie needs, and the jsdom test run."
     },
     "apps/worker/eslint.config.mjs": {
-      "name": "Eslint",
-      "description": ""
+      "name": "Worker lint config",
+      "description": "Lints the background worker with the shared type-aware Node preset, rooted at the worker's tsconfig."
     },
     "apps/worker/package.json": {
-      "name": "Package",
-      "description": ""
+      "name": "Worker package manifest",
+      "description": "Declares the worker workspace: dev, build and mail:smoke scripts plus BullMQ, Redis, Nodemailer and Resend."
     },
     "apps/worker/tsconfig.build.json": {
-      "name": "Tsconfig",
-      "description": ""
+      "name": "Worker build config",
+      "description": "Compiles the worker's src into dist for production and excludes the test files."
     },
     "apps/worker/tsconfig.json": {
-      "name": "Tsconfig",
-      "description": ""
+      "name": "Worker typecheck config",
+      "description": "Typechecks the worker's src and scripts without emitting, for the CI typecheck step."
     },
     "apps/worker/vitest.config.ts": {
-      "name": "Vitest",
-      "description": ""
+      "name": "Worker test config",
+      "description": "Runs the worker tests on Node with a 30-second test timeout and a 60-second hook timeout for queue startup."
     },
     "package.json": {
-      "name": "Package",
-      "description": ""
+      "name": "Root workspace manifest",
+      "description": "Drives the pnpm monorepo: parallel dev, recursive build, lint, typecheck, database, Docker and e2e scripts, with husky on prepare."
     },
     "packages/config/eslint.config.mjs": {
-      "name": "Eslint",
-      "description": ""
+      "name": "Config package lint",
+      "description": "Lints the config package's own .mjs files with type-aware rules off, since the package has no tsconfig."
     },
     "packages/config/eslint/lib.mjs": {
-      "name": "Eslint lib",
-      "description": ""
+      "name": "Library lint preset",
+      "description": "Re-exports the library ESLint preset so packages consume it through the @fixflow/config/eslint/lib subpath."
     },
     "packages/config/eslint/node.mjs": {
-      "name": "Node",
-      "description": "Exports nodeConfig, reactConfig, libConfig."
+      "name": "Shared ESLint presets",
+      "description": "Defines the node, react and lib flat-config presets every workspace package extends, with import ordering and unused-import rules."
     },
     "packages/config/eslint/react.mjs": {
-      "name": "React",
-      "description": ""
+      "name": "React lint preset",
+      "description": "Re-exports the React ESLint preset from node.mjs so the web app imports it through the react subpath."
     },
     "packages/config/package.json": {
-      "name": "Package",
-      "description": ""
+      "name": "Config package exports",
+      "description": "Publishes @fixflow/config's subpaths — the tsconfig bases, three ESLint presets and the Vitest resolver — plus their tooling dependencies."
     },
     "packages/config/vitest/resolver.d.mts": {
-      "name": "Resolver",
-      "description": ""
+      "name": "Resolver type surface",
+      "description": "Declares the plugin's types so consuming tsconfigs get a typed import of the plain .mjs Vitest resolver."
     },
     "packages/config/vitest/resolver.mjs": {
-      "name": "Resolver",
-      "description": "Exports nodeNextTsResolver."
+      "name": "NodeNext TS resolver",
+      "description": "Maps relative `./x.js` specifiers back to the `.ts` sources on disk so Vitest can run NodeNext code before Vite gives up."
     },
     "packages/contracts/eslint.config.mjs": {
-      "name": "Eslint",
-      "description": ""
+      "name": "Contracts lint config",
+      "description": "Lints the contracts package with the shared library preset, which treats console output as an error."
     },
     "packages/contracts/package.json": {
-      "name": "Package",
-      "description": ""
+      "name": "Contracts package manifest",
+      "description": "Declares the zod contract package and the generate:api script that turns the API's OpenAPI file into a typed client."
     },
     "packages/contracts/tsconfig.build.json": {
-      "name": "Tsconfig",
-      "description": ""
+      "name": "Contracts build config",
+      "description": "Compiles the contracts sources into dist, leaving test files out of the published build."
     },
     "packages/contracts/tsconfig.json": {
-      "name": "Tsconfig",
-      "description": ""
+      "name": "Contracts typecheck config",
+      "description": "Typechecks the contracts package and its Vitest config without emitting."
     },
     "packages/contracts/vitest.config.ts": {
-      "name": "Vitest",
-      "description": ""
+      "name": "Contracts test config",
+      "description": "Runs the contracts tests on Node, picking up only the test files under src."
     },
     "packages/db/eslint.config.mjs": {
-      "name": "Eslint",
-      "description": ""
+      "name": "Database lint config",
+      "description": "Lints the database package with the library preset, ignoring the generated drizzle-schema file."
     },
     "packages/db/package.json": {
-      "name": "Package",
-      "description": ""
+      "name": "Database package manifest",
+      "description": "Declares the database package and its generate, migrate, roles, seed and studio scripts over drizzle-kit and Postgres."
     },
     "packages/db/tsconfig.build.json": {
-      "name": "Tsconfig",
-      "description": ""
+      "name": "Database build config",
+      "description": "Compiles the database package's src into dist, which drizzle-kit then loads as the schema source."
     },
     "packages/db/tsconfig.json": {
-      "name": "Tsconfig",
-      "description": ""
+      "name": "Database typecheck config",
+      "description": "Typechecks the database sources together with drizzle.config.ts and vitest.config.ts, without emitting."
     },
     "packages/db/vitest.config.ts": {
-      "name": "Vitest",
-      "description": ""
+      "name": "Database test config",
+      "description": "Runs the database suites against a Testcontainers Postgres one file at a time, using its own copy of the NodeNext resolver."
     },
     "packages/shared/eslint.config.mjs": {
-      "name": "Eslint",
-      "description": ""
+      "name": "Shared lint config",
+      "description": "Lints the shared package with the library preset, which bans console output."
     },
     "packages/shared/package.json": {
-      "name": "Package",
-      "description": ""
+      "name": "Shared package manifest",
+      "description": "Declares the shared package with root and ./storage entry points over the AWS S3 client and uuidv7."
     },
     "packages/shared/tsconfig.build.json": {
-      "name": "Tsconfig",
-      "description": ""
+      "name": "Shared build config",
+      "description": "Compiles the shared package into dist with exactOptionalPropertyTypes relaxed, excluding tests."
     },
     "packages/shared/tsconfig.json": {
-      "name": "Tsconfig",
-      "description": ""
+      "name": "Shared typecheck config",
+      "description": "Typechecks the shared package and its Vitest config without emitting."
     },
     "packages/shared/vitest.config.ts": {
-      "name": "Vitest",
-      "description": ""
+      "name": "Shared test config",
+      "description": "Runs the shared domain tests on Node and fails coverage below 80% of statements, branches, functions and lines."
     },
     "pnpm-workspace.yaml": {
-      "name": "Pnpm workspace",
-      "description": ""
+      "name": "pnpm workspace layout",
+      "description": "Declares the workspace as apps/* and packages/*, and allow-lists esbuild, argon2, sharp and the Sentry CLI to run install scripts."
+    },
+    ".env.example": {
+      "name": "Environment template",
+      "description": "Lists every setting the stack reads, with safe local defaults, so a fresh clone can copy it to .env and boot the API, worker and web app."
+    },
+    "packages/db/drizzle.config.ts": {
+      "name": "Drizzle Kit config",
+      "description": "Points drizzle-kit at the schema barrel and the migrations folder, and reads the owner DATABASE_URL so migrations run with the role that may alter tables."
     }
   }
 }

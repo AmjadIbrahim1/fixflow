@@ -1,26 +1,26 @@
 {
   "files": {
     "apps/api/src/realtime/emitter.ts": {
-      "name": "Emitter",
-      "description": "Exports RealtimeEmitter, noopRealtimeEmitter, RecordingRealtimeEmitter."
+      "name": "Realtime emitter port",
+      "description": "The interface services publish signals through after commit, plus a no-op and a recording implementation for processes and tests without sockets."
     },
     "apps/api/src/realtime/routes.ts": {
-      "name": "Realtime routes",
-      "description": "Exports RealtimeRouterOptions, createRealtimeRouter."
+      "name": "Ticket endpoint",
+      "description": "Exposes the one HTTP route of the socket layer, trading a session's tenant context for a single-use ticket."
     },
     "apps/api/src/realtime/socket-server.ts": {
-      "name": "Socket server",
-      "description": "Exports RealtimePrincipal, RealtimeSocketServerOptions, RealtimeSocketServer, attachRealtime."
+      "name": "Socket.IO server",
+      "description": "Authenticates each handshake with a one-time ticket, joins four fixed rooms plus authorised request rooms, and fans signals out to them."
     },
     "apps/api/src/realtime/tickets.ts": {
-      "name": "Tickets",
-      "description": "Exports TicketRedisClient, RealtimeTicketClaims, RealtimeTicket, RealtimeTicketStoreOptions, REALTIME_TICKET_TTL_SECONDS, RealtimeTicketStore."
+      "name": "Socket ticket store",
+      "description": "Issues opaque 60-second tickets into Redis and redeems them with GETDEL, so one ticket admits exactly one socket connection."
     }
   },
   "routes": {
     "POST /realtime/ticket": {
-      "name": "Create realtime ticket",
-      "description": ""
+      "name": "Request socket ticket",
+      "description": "Behind requireTenant: mints a single-use 60-second socket ticket from the session's membership and permissions, refusing without one."
     }
   }
 }

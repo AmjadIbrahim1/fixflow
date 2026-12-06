@@ -1,68 +1,68 @@
 {
   "files": {
     "packages/db/src/cleanup.ts": {
-      "name": "Cleanup",
-      "description": "Exports purgePendingAttachments, purgeDeletedAttachments, findOrphanInvoiceCandidates, listActiveTenantIds, listExpiredOrganizationIds, listExpiredSandboxOrganizationIds, +3 more."
+      "name": "Retention sweeps",
+      "description": "Deletes abandoned pending uploads, month-old soft-deleted attachments and organizations past their grace window, returning row counts."
     },
     "packages/db/src/client.ts": {
-      "name": "Client",
-      "description": "Exports CreatePoolOptions, createPool, createDatabase, DatabaseBundle, openDatabase."
+      "name": "Connection pool",
+      "description": "Builds the pg pool and Drizzle handle with bounded size, fast timeouts and an idle-error listener, so a restart cannot kill the process."
     },
     "packages/db/src/email.ts": {
-      "name": "Email",
-      "description": "Exports EmailExecutor, EmailRecipient, findEmailRecipient, markEmailInvalid."
+      "name": "Email recipient state",
+      "description": "Looks a user up by lowercased address and flags a hard-bounced one as invalid idempotently, so a repeated bounce changes nothing."
     },
     "packages/db/src/export-rows.ts": {
-      "name": "Export rows",
-      "description": "Exports EXPORT_BATCH_SIZE, EXPORT_RESOURCES, ExportResource, ExportScope, ExportFilters, ResolvedExportFilters, +11 more."
+      "name": "Export row reader",
+      "description": "Reads export batches through the same visibility rules as the queue, keyset-paginated on (created_at, id) a thousand rows at a time."
     },
     "packages/db/src/index.ts": {
-      "name": "DB",
-      "description": ""
+      "name": "Database package barrel",
+      "description": "Re-exports the client, schema, tenant wrapper, code counters, scans and export readers as the one surface the API and worker both import."
     },
     "packages/db/src/invoice-code.ts": {
-      "name": "Invoice code",
-      "description": "Exports nextInvoiceNumber, peekInvoiceCounter."
+      "name": "Invoice number counter",
+      "description": "Allocates the next per-tenant INV-000001 number atomically, never freeing a voided invoice's number, and peeks without advancing."
     },
     "packages/db/src/jobs.ts": {
-      "name": "Jobs",
-      "description": "Exports JobClaim, claimProcessedJob, pruneProcessedJobs."
+      "name": "Processed job claims",
+      "description": "Claims a BullMQ job by inserting into processed_jobs inside the work's transaction, so a redelivery runs the work only once."
     },
     "packages/db/src/notifications.ts": {
-      "name": "Notifications",
-      "description": "Exports PendingNotification, pendingNotifications, emailEnabledTypes, NotifyMembersInput, CreatedNotification, notifyMembers, +2 more."
+      "name": "Notification writes",
+      "description": "Inserts deduped in-app notifications addressed to memberships and reads the still-unsent ones with the recipient's email address and locale."
     },
     "packages/db/src/preventive.ts": {
-      "name": "Preventive",
-      "description": "Exports PreventiveScanReport, TenantPreventiveOutcome, PreventiveScanOptions, runPreventiveScan, scanTenantPreventive, nextRunForNewSchedule, +1 more."
+      "name": "Preventive sweep",
+      "description": "Turns due preventive schedules into requests and work orders one cycle at a time, blocking rather than duplicating while a job is open."
     },
     "packages/db/src/recipients.ts": {
-      "name": "Recipients",
-      "description": "Exports membersWithPermission, workOrderAssigneeMemberIds, memberRecipient."
+      "name": "Notification recipients",
+      "description": "Resolves the members holding a permission, with deny winning, and the live assignees of a request's work orders, as membership ids."
     },
     "packages/db/src/reminders.ts": {
-      "name": "Reminders",
-      "description": "Exports ReminderNotification, ReminderTarget, findReminderTargets, applyWorkOrderReminder, ResolutionOutcome, applyResolutionFollowUp."
+      "name": "Reminder sweep",
+      "description": "Discovers reminder and follow-up targets without tenant context, then re-decides each inside its tenant and writes the notification."
     },
     "packages/db/src/request-code.ts": {
-      "name": "Request code",
-      "description": "Exports nextRequestCode, peekRequestCounter."
+      "name": "Request code counter",
+      "description": "Allocates the next per-tenant REQ-000001 code atomically inside the caller's transaction, never reusing a deleted request's code."
     },
     "packages/db/src/roles.ts": {
-      "name": "Roles",
-      "description": ""
+      "name": "Database role grants",
+      "description": "Re-applies the database roles and grants in .env and then reads the privileges back, so a role still holding BYPASSRLS cannot print ok."
     },
     "packages/db/src/rows.ts": {
-      "name": "Rows",
-      "description": ""
+      "name": "Driver result rows",
+      "description": "Normalises a raw pg result, which some versions hand back as an array and others as { rows }, for every raw-SQL helper in the package."
     },
     "packages/db/src/sla-scan.ts": {
-      "name": "Sla scan",
-      "description": "Exports ScanOutcome, EscalationReason, scanTenant, tenantsWithDueClocks, ScanReport, SlaScanOptions, +1 more."
+      "name": "SLA breach scan",
+      "description": "Finds clocks past their next check, stamps the breach once, records one escalation per level, notifies, and catches up after downtime."
     },
     "packages/db/src/tenant.ts": {
-      "name": "Tenant",
-      "description": "Exports Database, Transaction, TenantContextMissingError, withTenant, withoutTenant, withUser, +2 more."
+      "name": "Tenant transaction wrapper",
+      "description": "Runs work in a transaction with app.current_tenant set locally, so RLS scopes every query and nothing leaks between pooled calls."
     }
   }
 }

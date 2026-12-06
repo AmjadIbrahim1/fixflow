@@ -1,66 +1,66 @@
 {
   "files": {
     "apps/api/src/modules/work-orders/auto-assign.ts": {
-      "name": "Auto assign",
-      "description": "Exports AutoAssignCandidate, pickAutoAssignee."
+      "name": "Auto-assign ranking",
+      "description": "Picks the least-loaded eligible technician for an order, breaking ties by same-property count and then member id."
     },
     "apps/api/src/modules/work-orders/routes.ts": {
-      "name": "Work orders routes",
-      "description": "Exports WorkOrderRouterOptions, createWorkOrderRouter."
+      "name": "Work order router",
+      "description": "Mounts the work-order, assignment, checklist and work-log endpoints, separating dispatcher grants from technician grants."
     },
     "apps/api/src/modules/work-orders/service.ts": {
-      "name": "Service",
-      "description": "Exports WorkOrderServiceOptions, WorkOrderService."
+      "name": "Work order lifecycle",
+      "description": "Creates, assigns, works and closes work orders, re-deriving the parent request's status from its live orders after each change."
     }
   },
   "routes": {
     "GET /organizations/:organizationId/work-orders": {
-      "name": "Get organizations work orders",
-      "description": ""
+      "name": "Work order board",
+      "description": "Lists orders for a dispatcher or only the caller's own assignments for a technician, filtering by status, request and unassigned."
     },
     "GET /organizations/:organizationId/me/work-orders": {
-      "name": "Get me work orders",
-      "description": ""
+      "name": "My work orders",
+      "description": "Lists only the orders the caller currently holds, with the same filters as the board."
     },
     "POST /organizations/:organizationId/maintenance-requests/:requestId/work-orders": {
-      "name": "Create maintenance requests work orders",
-      "description": ""
+      "name": "Create work order",
+      "description": "Splits a request into a work order with an optional checklist and auto-assigns it when the org enables that; needs request.assign."
     },
     "GET /organizations/:organizationId/work-orders/:workOrderId": {
-      "name": "Get organizations work orders",
-      "description": ""
+      "name": "Work order detail",
+      "description": "Returns one order with its checklist, work log and assignments; a technician who does not hold it gets 404."
     },
     "PATCH /organizations/:organizationId/work-orders/:workOrderId": {
-      "name": "Update organizations work orders",
-      "description": ""
+      "name": "Edit work order",
+      "description": "Edits the title or schedule while the order is live, rejecting a stale version with 409 and a finished order outright."
     },
     "POST /organizations/:organizationId/work-orders/:workOrderId/assign": {
-      "name": "Create work orders assign",
-      "description": ""
+      "name": "Assign technician",
+      "description": "Assigns a technician, refusing at the open-order cap unless overrideCapacity is sent and only warning when they are unavailable."
     },
     "POST /organizations/:organizationId/work-orders/:workOrderId/unassign": {
-      "name": "Create work orders unassign",
-      "description": ""
+      "name": "Unassign technician",
+      "description": "Ends one live assignment, logs the event and recounts that technician's load, answering 404 when no such assignment exists."
     },
     "POST /organizations/:organizationId/work-orders/:workOrderId/auto-assign": {
-      "name": "Create work orders auto assign",
-      "description": ""
+      "name": "Auto-assign order",
+      "description": "Staffs the order with the best eligible technician, leaving it unassigned and recording the attempt when nobody qualifies."
     },
     "POST /organizations/:organizationId/work-orders/:workOrderId/status": {
-      "name": "Create work orders status",
-      "description": ""
+      "name": "Move work order status",
+      "description": "Applies one legal work-order transition, stamps the start and completion times, and lets only a dispatcher cancel."
     },
     "POST /organizations/:organizationId/work-orders/:workOrderId/tasks": {
-      "name": "Create work orders tasks",
-      "description": ""
+      "name": "Add checklist item",
+      "description": "Appends a checklist line to a live order, numbering it last unless a position is given."
     },
     "PATCH /organizations/:organizationId/work-orders/:workOrderId/tasks/:taskId": {
-      "name": "Update work orders tasks",
-      "description": ""
+      "name": "Tick checklist item",
+      "description": "Renames or ticks a checklist line with who did it and when, refusing checklist writes on a finished order."
     },
     "POST /organizations/:organizationId/work-orders/:workOrderId/logs": {
-      "name": "Create work orders logs",
-      "description": ""
+      "name": "Log work minutes",
+      "description": "Records minutes and an optional note against a live order; needs workorder.log and refuses a finished order."
     }
   }
 }

@@ -1,0 +1,37 @@
+{
+  "updatedAt": "2026-12-06T06:05:00Z",
+  "tasks": [
+    {
+      "title": "Vendor the floorplan skill",
+      "request": "Install this skill in the project and run it on the project completely, then give me the result file and its path",
+      "summary": "The skill that draws this map now lives in the repository at .agents/skills/floorplan/ (upstream haydenschmitty/floorplan), so a clone can regenerate the map without fetching anything. The page is the same self-contained index.html; prettier and knip skip the vendored copy so the repo gates stay green.",
+      "items": [
+        {
+          "ref": "apps/api/src/modules/auth/routes.ts",
+          "change": "changed",
+          "note": "Card text only: the eight sign-in and identity requests now say what each one does (which is answered without a session, which mints the cookie, which is a fixed 202)."
+        },
+        {
+          "ref": "apps/api/src/modules/billing/service.ts",
+          "change": "changed",
+          "note": "Card text only: states the billing rules a reader needs before touching it — no edit path after issue, void only with a reason, overpayment refused."
+        },
+        {
+          "ref": "apps/web/src/features/requests/kanban/request-board.tsx",
+          "change": "changed",
+          "note": "Card text only: names it as the board that moves a card optimistically and rolls the move back when the status change is refused."
+        },
+        {
+          "ref": "packages/db/src/seed/sandbox.ts",
+          "change": "changed",
+          "note": "Card text only: says a sandbox is one throwaway tenant per visitor with a six-hour expiry and a 25-request quota."
+        },
+        {
+          "ref": "apps/worker/src/tenant-purge.ts",
+          "change": "changed",
+          "note": "Card text only: records the ordering rule the code enforces — objects are deleted before rows, and a tenant whose files cannot be removed is postponed, not purged."
+        }
+      ]
+    }
+  ]
+}

@@ -1,164 +1,200 @@
 {
   "files": {
     "apps/worker/src/mail/index.test.ts": {
-      "name": "Mail tests",
-      "description": ""
+      "name": "Mail driver factory tests",
+      "description": "Checks the mail driver factory refuses Resend without a key, and that a development build redirects every message to the test inbox."
     },
     "apps/worker/src/mail/resend.test.ts": {
-      "name": "Resend tests",
-      "description": ""
+      "name": "Resend driver tests",
+      "description": "Checks the Resend driver sends through the SDK and reads a rejected address as permanent while a rate limit or an outage stays retryable."
     },
     "apps/worker/src/mail/suppressed.test.ts": {
-      "name": "Suppressed tests",
-      "description": ""
+      "name": "Suppressed mail driver tests",
+      "description": "Checks the suppressed driver accepts a message without touching any transport, including when it is given no logger."
     },
     "apps/worker/src/preventive-sweep.test.ts": {
       "name": "Preventive sweep tests",
-      "description": ""
+      "description": "Checks the preventive sweep logs only a pass that generated, blocked or resumed a schedule, and lets a scan failure propagate."
     },
     "apps/worker/src/processor.test.ts": {
-      "name": "Processor tests",
-      "description": ""
+      "name": "Job runner tests",
+      "description": "Checks runJob claims each job once, dead-letters a tenant-scoped job with no tenant id, and rethrows transient failures for BullMQ's retry policy."
     },
     "apps/worker/src/processors/cleanup.test.ts": {
-      "name": "Cleanup tests",
-      "description": ""
+      "name": "Cleanup processor tests",
+      "description": "Checks the cleanup processor's retention windows for orphan uploads and deleted metadata, and that it only reclaims the draft invoice PDFs it finds."
     },
     "apps/worker/src/processors/email.test.ts": {
-      "name": "Email tests",
-      "description": ""
+      "name": "Email processor tests",
+      "description": "Checks the email processor renders each recipient's language and direction, suppresses hard-bounced addresses, and rethrows transient failures."
     },
     "apps/worker/src/processors/exports.test.ts": {
-      "name": "Exports tests",
-      "description": ""
+      "name": "Export processor tests",
+      "description": "Checks the export processor writes the file before queueing its mail, hands the caller's row scope to the read, and refuses an unknown resource."
     },
     "apps/worker/src/processors/notifications.test.ts": {
-      "name": "Notifications tests",
-      "description": ""
+      "name": "Notification digest processor tests",
+      "description": "Checks the digest processor sends one email per recipient, drops only opted-out types, and leaves rows pending so a retry cannot double-send."
     },
     "apps/worker/src/processors/reminders.test.ts": {
-      "name": "Reminders tests",
-      "description": ""
+      "name": "Reminder processor tests",
+      "description": "Checks the reminder processor re-reads the target before publishing a nudge or close, and treats a job naming no target as a no-op."
     },
     "apps/worker/src/realtime.test.ts": {
-      "name": "Realtime tests",
-      "description": ""
+      "name": "Worker publish tests",
+      "description": "Checks the worker publishes each signal to the rooms the shared rule names and swallows a broker failure instead of failing the sweep."
     },
     "apps/worker/src/reminder-sweep.test.ts": {
       "name": "Reminder sweep tests",
-      "description": ""
+      "description": "Checks the reminder sweep queues one job per due target under an id that repeats within the hour and changes in the next."
     },
     "apps/worker/src/reporter.test.ts": {
-      "name": "Reporter tests",
-      "description": ""
+      "name": "Error reporter tests",
+      "description": "Checks the Sentry reporter is a no-op without a DSN, tags a job failure with queue and job, and strips tokens and signed links from the message."
     },
     "apps/worker/src/scan-loop.test.ts": {
       "name": "Scan loop tests",
-      "description": ""
+      "description": "Checks the SLA scan loop refuses a second pass while one is in flight, reports only passes that found something, and survives a thrown pass."
     },
     "apps/worker/src/shutdown.test.ts": {
-      "name": "Shutdown tests",
-      "description": ""
+      "name": "Shutdown drain tests",
+      "description": "Checks drainWorkers pauses, waits for jobs in flight and force-closes past its deadline, even when a job refuses to settle."
     },
     "apps/worker/src/tenant-purge.test.ts": {
       "name": "Tenant purge tests",
-      "description": ""
+      "description": "Checks the tenant purge empties storage before its rows and postpones a tenant whose objects could not be removed."
     },
     "e2e/auth.spec.ts": {
-      "name": "Auth tests",
-      "description": ""
+      "name": "Sign-in journey tests",
+      "description": "Drives the real sign-in form: a resident reaches the dashboard, a wrong password is refused on the form, and signing out returns to the landing page."
     },
     "e2e/global-setup.ts": {
-      "name": "Global setup",
-      "description": "Exports globalSetup."
+      "name": "Playwright stack guard",
+      "description": "Waits for the API readiness probe, proves the seeded demo tenant can sign in, then writes one saved session per role; it never runs the seed itself."
     },
     "e2e/request-lifecycle.spec.ts": {
-      "name": "Request lifecycle tests",
-      "description": ""
+      "name": "Request lifecycle journey tests",
+      "description": "Runs the whole browser journey: resident files a request, dispatcher assigns a technician, technician completes it, resident reads the timeline."
     },
     "e2e/support/demo.ts": {
-      "name": "Demo",
-      "description": "Exports DEMO_PASSWORD, ACCOUNTS, uiLogin, activeTenant, findTechnicianMember, uniqueTitle."
+      "name": "Demo account helpers",
+      "description": "Signs in through the real Arabic login form and resolves the demo tenant, the technician's membership id and per-run unique titles."
     },
     "e2e/support/sessions.ts": {
-      "name": "Sessions",
-      "description": "Exports Role, STORAGE, ensureSessions."
+      "name": "Saved session states",
+      "description": "Signs each demo role in once, saves the cookie jar and reuses it while /auth/me still answers, staying inside the login throttle budget."
     },
     "e2e/tenant-isolation.spec.ts": {
-      "name": "Tenant isolation tests",
-      "description": ""
+      "name": "Tenant isolation journey tests",
+      "description": "Proves an authenticated admin cannot reach another tenant through the API, and that a request outside the tenant shows not-found in the browser."
     },
     "packages/contracts/src/jobs.test.ts": {
-      "name": "Jobs tests",
-      "description": ""
+      "name": "Job queue policy tests",
+      "description": "Checks every declared queue has retry and backoff options, a payload schema, and a reminder payload that names a work order or a request."
     },
     "packages/db/src/client.test.ts": {
-      "name": "Client tests",
-      "description": ""
+      "name": "Connection pool tests",
+      "description": "Checks the pool attaches an idle-error listener, forwards that error to a handler when given one, and applies the documented defaults."
     },
     "packages/db/src/database-roles.integration.test.ts": {
-      "name": "Database roles tests",
-      "description": ""
+      "name": "Database role privilege tests",
+      "description": "Applies the role SQL to a Testcontainers Postgres and asserts the runtime role has no BYPASSRLS or DDL, while reporting and discovery stay locked."
     },
     "packages/db/src/database-roles.test.ts": {
-      "name": "Database roles tests",
-      "description": ""
+      "name": "Database role SQL tests",
+      "description": "Checks the generated role statements revoke DDL and catalogue writes, keep the discovery role disabled, and quote passwords without letting one escape."
     },
     "packages/db/src/export-rows.test.ts": {
-      "name": "Export rows tests",
-      "description": ""
+      "name": "Export row query tests",
+      "description": "Checks export filters apply the row scope first, ignore an empty search instead of matching everything, and round-trip the keyset cursor."
     },
     "packages/db/src/jobs.integration.test.ts": {
-      "name": "Jobs tests",
-      "description": ""
+      "name": "Job claim tests",
+      "description": "Checks a processed-job claim goes to the first attempt only, is visible per tenant, rolls back with its transaction, and prunes by cutoff."
     },
     "packages/db/src/notifications.integration.test.ts": {
-      "name": "Notifications tests",
-      "description": ""
+      "name": "Notification digest query tests",
+      "description": "Checks digest queries return only unstamped rows, read opt-outs per type, treat an absent preference as enabled, and stamp exactly the rows given."
     },
     "packages/db/src/preventive.integration.test.ts": {
-      "name": "Preventive tests",
-      "description": ""
+      "name": "Preventive generation tests",
+      "description": "Checks a due schedule generates one request for five missed cycles, alerts instead of generating while one is open, and refuses a repeated cycle."
     },
     "packages/db/src/reminders.integration.test.ts": {
-      "name": "Reminders tests",
-      "description": ""
+      "name": "Reminder and retention tests",
+      "description": "Covers the assignee nudges and escalation, the three-day and seven-day follow-up, per-tenant discovery, and the upload and tenant purge windows."
     },
     "packages/db/src/schema/categories.integration.test.ts": {
-      "name": "Categories tests",
-      "description": ""
+      "name": "Category schema tests",
+      "description": "Checks the category tree allows a child of a root and refuses another tenant's parent, a category that parents itself and an unknown default priority."
     },
     "packages/db/src/schema/invoices.integration.test.ts": {
-      "name": "Invoices tests",
-      "description": ""
+      "name": "Invoice schema tests",
+      "description": "Checks invoice totals, state timestamps, fields frozen after issue, the payment cap, per-tenant numbering and one live invoice per work order."
     },
     "packages/db/src/schema/notifications.integration.test.ts": {
-      "name": "Notifications tests",
-      "description": ""
+      "name": "Notification schema tests",
+      "description": "Checks a notification row needs a same-tenant recipient, refuses a repeated event, and that preferences stay unique per user and channel."
     },
     "packages/db/src/schema/properties.integration.test.ts": {
-      "name": "Properties tests",
-      "description": ""
+      "name": "Property hierarchy tests",
+      "description": "Checks properties, buildings, units, unit members and assets: defaults, code reuse after a soft delete, cross-tenant refusals and one primary member."
     },
     "packages/db/src/schema/requests.integration.test.ts": {
-      "name": "Requests tests",
-      "description": ""
+      "name": "Request schema tests",
+      "description": "Checks request codes stay unique per tenant and sequential, a cancelled request needs a reason, and a unit from another tenant is refused."
     },
     "packages/db/src/schema/roles.integration.test.ts": {
-      "name": "Roles tests",
-      "description": ""
+      "name": "Role schema tests",
+      "description": "Checks the permission catalog format, duplicate role names inside one tenant, allow and deny rows, and grants that must share the role's tenant."
     },
     "packages/db/src/schema/schema.integration.test.ts": {
-      "name": "Schema tests",
-      "description": ""
+      "name": "Identity schema tests",
+      "description": "Checks organization, user and membership constraints: unique slugs, case-insensitive email, one membership per tenant and cascade on tenant delete."
     },
     "packages/db/src/schema/sla.integration.test.ts": {
-      "name": "Sla tests",
-      "description": ""
+      "name": "SLA schema tests",
+      "description": "Checks policy targets, one active version per chain, accepted pause statuses, and one clock per request that cannot cross tenants."
     },
     "packages/db/src/schema/vendors.integration.test.ts": {
-      "name": "Vendors tests",
-      "description": ""
+      "name": "Vendor schema tests",
+      "description": "Checks one live vendor per work order, quotes that stay inside the tenant, required submit and decide stamps, and EGP amounts rounded to two places."
+    },
+    "packages/db/src/schema/work-orders.integration.test.ts": {
+      "name": "Work order schema tests",
+      "description": "Checks lead and helper assignments, cross-tenant refusals, a completion time required on a completed order, and work logs capped at one day."
+    },
+    "packages/db/src/seed/sandbox.test.ts": {
+      "name": "Sandbox tenant tests",
+      "description": "Checks a visitor gets a working login, an active org_admin membership and something to file against, and that expiry lists and purges only sandboxes."
+    },
+    "packages/db/src/seed/seed.test.ts": {
+      "name": "Demo seed tests",
+      "description": "Checks seedDemo builds the demo tenant idempotently, with a verifiable password, role permissions and a second organization."
+    },
+    "packages/db/src/self-read.integration.test.ts": {
+      "name": "Identity read tests",
+      "description": "Checks a user can read their own membership with no tenant context, cannot write through it, and that the public directory stays outside RLS."
+    },
+    "packages/db/src/tenant-rls.integration.test.ts": {
+      "name": "Tenant RLS coverage tests",
+      "description": "Walks every tenant-owned table to prove reads, writes and cross-tenant references are isolated, and that no table is left without a policy."
+    },
+    "packages/db/src/tenant.integration.test.ts": {
+      "name": "RLS isolation tests",
+      "description": "Checks the runtime role cannot bypass RLS, reads zero rows with no tenant context, and cannot insert, update or delete another tenant's rows."
+    },
+    "packages/db/src/tenant.test.ts": {
+      "name": "Tenant context error tests",
+      "description": "Pins TenantContextMissingError as an Error carrying the shared code and a 500 status; the database behaviour is covered by the integration suite."
+    },
+    "packages/shared/src/csv.test.ts": {
+      "name": "CSV escaping tests",
+      "description": "Checks a risky leading character is neutralised before quoting, nulls render as empty fields and the header carries the UTF-8 BOM Excel needs."
+    },
+    "packages/shared/src/email/idempotency.test.ts": {
+      "name": "Email idempotency key tests",
+      "description": "Checks the email idempotency key is stable per event, recipient, entity and version, case-insensitive on address, and free of a colon for BullMQ."
     }
   }
 }

@@ -1,190 +1,190 @@
 {
   "files": {
     "apps/api/src/modules/assets/routes.ts": {
-      "name": "Assets routes",
-      "description": "Exports AssetsRouterOptions, createAssetsRouter."
+      "name": "Asset endpoints",
+      "description": "Mounts the asset list, CRUD and a separate retire verb, letting any active member read while asset.manage guards writes."
     },
     "apps/api/src/modules/assets/service.ts": {
-      "name": "Service",
-      "description": "Exports AssetServiceOptions, AssetService."
+      "name": "Asset registry",
+      "description": "Keeps the things that get maintained, holding each asset's unit inside its property and separating retired from deleted."
     },
     "apps/api/src/modules/attachments/routes.ts": {
-      "name": "Attachments routes",
-      "description": "Exports AttachmentsRouterOptions, createAttachmentsRouter, createSignedDownloadRouter."
+      "name": "Upload and attachment endpoints",
+      "description": "Takes image bytes through the API so their magic numbers are checked before storing, and mounts the public signed download."
     },
     "apps/api/src/modules/attachments/service.ts": {
-      "name": "Service",
-      "description": "Exports AttachmentServiceOptions, AttachmentService."
+      "name": "Attachment storage",
+      "description": "Reserves uploads, verifies the bytes are PNG, JPEG or WebP before storing, links them to requests and mints short-lived URLs."
     },
     "apps/api/src/modules/categories/routes.ts": {
-      "name": "Categories routes",
-      "description": "Exports CategoriesRouterOptions, createCategoriesRouter."
+      "name": "Category endpoints",
+      "description": "Exposes the category tree to every active member and its edits to category.manage; there is no delete route, only disable."
     },
     "apps/api/src/modules/categories/service.ts": {
-      "name": "Service",
-      "description": "Exports CategoryServiceOptions, CategoryService."
+      "name": "Category tree",
+      "description": "Builds the three-level category tree, dropping disabled branches from pickers, and refuses re-parents that would cycle or deepen it."
     },
     "apps/api/src/modules/properties/routes.ts": {
-      "name": "Properties routes",
-      "description": "Exports PropertiesRouterOptions, createPropertiesRouter."
+      "name": "Property hierarchy endpoints",
+      "description": "Mounts properties, buildings, units and unit members on one tenant-guarded router, with property.manage on every write."
     },
     "apps/api/src/modules/properties/service.ts": {
-      "name": "Service",
-      "description": "Exports PropertyServiceOptions, PropertyService."
+      "name": "Property hierarchy",
+      "description": "Keeps properties, their buildings and units, soft-deleting rows so old requests still resolve and restoring them when the code is free."
     }
   },
   "routes": {
     "GET /organizations/:organizationId/assets": {
-      "name": "Get organizations assets",
-      "description": ""
+      "name": "Asset list",
+      "description": "Lists assets newest first with filters for property, unit, status and text; including deleted ones needs asset.manage."
     },
     "POST /organizations/:organizationId/assets": {
-      "name": "Create organizations assets",
-      "description": ""
+      "name": "Add asset",
+      "description": "Registers an asset under a property, refusing a unit outside that property or a serial another asset already holds."
     },
     "GET /organizations/:organizationId/assets/:assetId": {
-      "name": "Get organizations assets",
-      "description": ""
+      "name": "Asset detail",
+      "description": "Shows one asset and its twenty newest requests; non-staff see only the requests they filed themselves."
     },
     "PATCH /organizations/:organizationId/assets/:assetId": {
-      "name": "Update organizations assets",
-      "description": ""
+      "name": "Edit asset",
+      "description": "Updates an asset's name, category, serial, install date or unit, re-checking that the unit sits in the property."
     },
     "POST /organizations/:organizationId/assets/:assetId/retire": {
-      "name": "Create assets retire",
-      "description": ""
+      "name": "Retire asset",
+      "description": "Takes an asset out of service and refuses a second retirement with 409 instead of answering 200 twice."
     },
     "DELETE /organizations/:organizationId/assets/:assetId": {
-      "name": "Delete organizations assets",
-      "description": ""
+      "name": "Delete asset",
+      "description": "Soft-deletes an asset so it leaves the lists while its history keeps resolving; needs asset.manage."
     },
     "POST /uploads/presign": {
-      "name": "Create uploads presign",
-      "description": ""
+      "name": "Reserve upload slot",
+      "description": "Records a pending image upload and returns the API URL for the bytes, refusing anything over five megabytes."
     },
     "POST /organizations/:organizationId/uploads/presign": {
-      "name": "Create uploads presign",
-      "description": ""
+      "name": "Reserve upload slot",
+      "description": "Records a pending image upload and returns the API URL for the bytes, refusing anything over five megabytes."
     },
     "PUT /uploads/:uploadId/content": {
-      "name": "Replace uploads content",
-      "description": ""
+      "name": "Upload image bytes",
+      "description": "Accepts raw bytes up to six megabytes, refuses a body that is not an image, and stores the file only when the type matches."
     },
     "PUT /organizations/:organizationId/uploads/:uploadId/content": {
-      "name": "Replace uploads content",
-      "description": ""
+      "name": "Upload image bytes",
+      "description": "Accepts raw bytes up to six megabytes, refuses a body that is not an image, and stores the file only when the type matches."
     },
     "GET /maintenance-requests/:requestId/attachments": {
-      "name": "Get maintenance requests attachments",
-      "description": ""
+      "name": "Request attachments",
+      "description": "Lists a request's images with a fresh five-minute URL each, once the caller is allowed to see the request."
     },
     "GET /organizations/:organizationId/maintenance-requests/:requestId/attachments": {
-      "name": "Get maintenance requests attachments",
-      "description": ""
+      "name": "Request attachments",
+      "description": "Lists a request's images with a fresh five-minute URL each, once the caller is allowed to see the request."
     },
     "POST /maintenance-requests/:requestId/attachments": {
-      "name": "Create maintenance requests attachments",
-      "description": ""
+      "name": "Attach upload",
+      "description": "Links a pending upload of the caller's to a visible request and records an attachment event on its timeline."
     },
     "POST /organizations/:organizationId/maintenance-requests/:requestId/attachments": {
-      "name": "Create maintenance requests attachments",
-      "description": ""
+      "name": "Attach upload",
+      "description": "Links a pending upload of the caller's to a visible request and records an attachment event on its timeline."
     },
     "GET /attachments/:attachmentId/url": {
-      "name": "Get attachments url",
-      "description": ""
+      "name": "Attachment download link",
+      "description": "Mints a five-minute download URL after checking visibility, answering 404 for another member's pending upload."
     },
     "GET /organizations/:organizationId/attachments/:attachmentId/url": {
-      "name": "Get attachments url",
-      "description": ""
+      "name": "Attachment download link",
+      "description": "Mints a five-minute download URL after checking visibility, answering 404 for another member's pending upload."
     },
     "GET /uploads/raw/:key": {
-      "name": "Get uploads raw",
-      "description": ""
+      "name": "Signed download",
+      "description": "Serves stored bytes when key, expiry and signature all match, answering 403 rather than revealing what is missing."
     },
     "GET /organizations/:organizationId/uploads/raw/:key": {
-      "name": "Get uploads raw",
-      "description": ""
+      "name": "Signed download",
+      "description": "Serves stored bytes when key, expiry and signature all match, answering 403 rather than revealing what is missing."
     },
     "GET /organizations/:organizationId/categories": {
-      "name": "Get organizations categories",
-      "description": ""
+      "name": "Category tree",
+      "description": "Returns the nested categories for a picker, hiding disabled branches and everything under them unless asked to include them."
     },
     "POST /organizations/:organizationId/categories": {
-      "name": "Create organizations categories",
-      "description": ""
+      "name": "Create category",
+      "description": "Adds a category under an optional parent, refusing a parent that would push the tree past three levels."
     },
     "PATCH /organizations/:organizationId/categories/:categoryId": {
-      "name": "Update organizations categories",
-      "description": ""
+      "name": "Edit category",
+      "description": "Renames, re-parents, reorders or disables a category, refusing a move under its own descendant or past the depth limit."
     },
     "GET /organizations/:organizationId/properties": {
-      "name": "Get organizations properties",
-      "description": ""
+      "name": "Property list",
+      "description": "Lists properties newest first with city and text filters; reading the soft-deleted ones requires property.manage."
     },
     "POST /organizations/:organizationId/properties": {
-      "name": "Create organizations properties",
-      "description": ""
+      "name": "Add property",
+      "description": "Creates a property with its code, address and city, refusing a code another live property already uses."
     },
     "GET /organizations/:organizationId/properties/:propertyId": {
-      "name": "Get organizations properties",
-      "description": ""
+      "name": "Property detail",
+      "description": "Shows one property with its buildings and each building's unit count, open to any active member."
     },
     "PATCH /organizations/:organizationId/properties/:propertyId": {
-      "name": "Update organizations properties",
-      "description": ""
+      "name": "Edit property",
+      "description": "Updates a property's name, code, address or city, refusing a code that is already taken in the organization."
     },
     "DELETE /organizations/:organizationId/properties/:propertyId": {
-      "name": "Delete organizations properties",
-      "description": ""
+      "name": "Delete property",
+      "description": "Soft-deletes the property and leaves its buildings and units in place so old requests still resolve."
     },
     "POST /organizations/:organizationId/properties/:propertyId/restore": {
-      "name": "Create properties restore",
-      "description": ""
+      "name": "Restore property",
+      "description": "Brings a soft-deleted property back, refusing with 409 when another live property has taken its code."
     },
     "GET /organizations/:organizationId/properties/:propertyId/buildings": {
-      "name": "Get properties buildings",
-      "description": ""
+      "name": "Property buildings",
+      "description": "Lists the live buildings of one property, ordered by name, with each one's unit count."
     },
     "POST /organizations/:organizationId/properties/:propertyId/buildings": {
-      "name": "Create properties buildings",
-      "description": ""
+      "name": "Add building",
+      "description": "Adds a building to a property, refusing a name already used inside that property."
     },
     "PATCH /organizations/:organizationId/buildings/:buildingId": {
-      "name": "Update organizations buildings",
-      "description": ""
+      "name": "Edit building",
+      "description": "Renames a building or changes its floor count, returning the building with its current unit count."
     },
     "DELETE /organizations/:organizationId/buildings/:buildingId": {
-      "name": "Delete organizations buildings",
-      "description": ""
+      "name": "Delete building",
+      "description": "Soft-deletes a building, keeping its units and any request that points at them intact."
     },
     "GET /organizations/:organizationId/buildings/:buildingId/units": {
-      "name": "Get buildings units",
-      "description": ""
+      "name": "Building units",
+      "description": "Lists a building's live units for the picker on a new request or an operator's unit screen."
     },
     "POST /organizations/:organizationId/buildings/:buildingId/units": {
-      "name": "Create buildings units",
-      "description": ""
+      "name": "Add unit",
+      "description": "Creates a unit in a building with its label, floor and bedroom count, refusing a duplicate label there."
     },
     "GET /organizations/:organizationId/units/:unitId": {
-      "name": "Get organizations units",
-      "description": ""
+      "name": "Unit detail",
+      "description": "Shows one unit with its occupants, its assets and the building and property it belongs to."
     },
     "PATCH /organizations/:organizationId/units/:unitId": {
-      "name": "Update organizations units",
-      "description": ""
+      "name": "Edit unit",
+      "description": "Updates a unit's label, floor, bedrooms or building, refusing a move to a deleted or foreign building."
     },
     "DELETE /organizations/:organizationId/units/:unitId": {
-      "name": "Delete organizations units",
-      "description": ""
+      "name": "Delete unit",
+      "description": "Soft-deletes a unit so it leaves the lists and pickers while past references still resolve."
     },
     "POST /organizations/:organizationId/units/:unitId/members": {
-      "name": "Create units members",
-      "description": ""
+      "name": "Link unit member",
+      "description": "Links an active member to a unit, demotes the previous primary contact and marks the unit occupied."
     },
     "DELETE /organizations/:organizationId/units/:unitId/members/:unitMemberId": {
-      "name": "Delete units members",
-      "description": ""
+      "name": "Unlink unit member",
+      "description": "Removes a person's link to a unit and marks the unit vacant again when nobody else is left."
     }
   }
 }

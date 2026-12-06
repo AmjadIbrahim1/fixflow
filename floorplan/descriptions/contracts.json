@@ -1,88 +1,88 @@
 {
   "files": {
     "packages/contracts/src/assets.ts": {
-      "name": "Assets",
-      "description": "Exports assetStatusSchema, assetSummarySchema, assetListQuerySchema, assetListResponseSchema, createAssetRequestSchema, updateAssetRequestSchema, +10 more."
+      "name": "Asset payloads",
+      "description": "Validates asset create, update and list payloads, with an active or retired status and a nullable unit for property-level equipment."
     },
     "packages/contracts/src/attachments.ts": {
-      "name": "Attachments",
-      "description": "Exports ALLOWED_UPLOAD_TYPES, presignUploadRequestSchema, presignUploadResponseSchema, attachUploadRequestSchema, attachmentSummarySchema, attachmentUrlResponseSchema, +5 more."
+      "name": "Upload handshake payloads",
+      "description": "Defines the two-step upload: presign takes png, jpeg or webp up to 5 MB and returns a URL, then attach binds it to a request."
     },
     "packages/contracts/src/auth.ts": {
-      "name": "Auth",
-      "description": "Exports emailSchema, passwordSchema, personNameSchema, localeSchema, registerRequestSchema, registerResponseSchema, +28 more."
+      "name": "Sign-in payloads",
+      "description": "Validates registration, sign-in, verification, reset and email-change payloads, normalising the address to lowercase at the boundary."
     },
     "packages/contracts/src/billing.ts": {
-      "name": "Billing",
-      "description": "Exports invoiceStatusSchema, paymentMethodSchema, invoiceLineSchema, paymentSchema, invoiceSchema, invoiceDetailSchema, +23 more."
+      "name": "Invoice payloads",
+      "description": "Describes invoices, lines and payments over HTTP with money as decimal strings, carrying the work-order and request names each bill was for."
     },
     "packages/contracts/src/categories.ts": {
-      "name": "Categories",
-      "description": "Exports categoryPrioritySchema, CategoryNode, categoryLeafSchema, categoryBranchSchema, categoryRootSchema, categoryListResponseSchema, +8 more."
+      "name": "Category tree payloads",
+      "description": "Returns the category tree with each node's own disabled flag and the effective one a picker must obey, plus the priority a request inherits."
     },
     "packages/contracts/src/index.ts": {
-      "name": "Contracts",
-      "description": ""
+      "name": "Contracts barrel",
+      "description": "Re-exports every Zod module as the one definition the API validates with, OpenAPI is generated from and the web client types from."
     },
     "packages/contracts/src/invitations.ts": {
-      "name": "Invitations",
-      "description": "Exports invitationSummarySchema, invitationListResponseSchema, invitationResponseSchema, createInvitationRequestSchema, invitationPreviewRequestSchema, invitationPreviewResponseSchema, +18 more."
+      "name": "Invitation payloads",
+      "description": "Separates the admin roster and invitation shapes from the three fields a public token holder may see, plus the accept payload."
     },
     "packages/contracts/src/jobs.ts": {
-      "name": "Jobs",
-      "description": "Exports QUEUE_NAMES, QueueName, DEAD_LETTER_QUEUE, QueueJobOptions, jobOptions, emailTemplate, +5 more."
+      "name": "Queue payloads",
+      "description": "Names every BullMQ queue with its payload schema and retry options, parsed on both the producing and the consuming side of Redis."
     },
     "packages/contracts/src/memberships.ts": {
-      "name": "Memberships",
-      "description": "Exports membershipStatusSchema, roleSummarySchema, myMembershipSchema, memberSummarySchema, memberListResponseSchema, myMembershipResponseSchema, +16 more."
+      "name": "Membership payloads",
+      "description": "Describes a user's membership, its pending, active or suspended status and roles, so the client shows a pending screen not a 403."
     },
     "packages/contracts/src/notifications.ts": {
-      "name": "Notifications",
-      "description": "Exports notificationTypeSchema, notificationChannelSchema, notificationSummarySchema, NotificationSummary, notificationListQuerySchema, NotificationListQuery, +14 more."
+      "name": "Notification payloads",
+      "description": "Describes inbox rows with an opaque per-type payload, the list query and the per-channel preference patch a member sends."
     },
     "packages/contracts/src/organization-settings.ts": {
-      "name": "Organization settings",
-      "description": "Exports slugSchema, timeZoneSchema, organizationSettingsSchema, organizationSettingsResponseSchema, updateOrganizationSettingsRequestSchema, deleteOrganizationResponseSchema, +6 more."
+      "name": "Settings payloads",
+      "description": "Validates the strict all-optional settings patch and returns identity columns and jsonb preferences flattened into one response."
     },
     "packages/contracts/src/organizations.ts": {
-      "name": "Organizations",
-      "description": "Exports organizationSummarySchema, organizationSearchQuerySchema, organizationSearchResponseSchema, createOrganizationRequestSchema, createOrganizationResponseSchema, OrganizationSummary, +4 more."
+      "name": "Organization payloads",
+      "description": "Defines the three-field summary a stranger may see, the search query with its two-character minimum, and the create payloads."
     },
     "packages/contracts/src/preventive.ts": {
-      "name": "Preventive",
-      "description": "Exports preventiveModeSchema, preventiveScheduleSchema, preventiveScheduleListResponseSchema, preventiveScheduleResponseSchema, preventiveRunSchema, preventiveScheduleDetailResponseSchema, +9 more."
+      "name": "Preventive schedule payloads",
+      "description": "Describes schedule payloads with resolved property and category names and a nextRunAt that stays null while a from_completion waits."
     },
     "packages/contracts/src/properties.ts": {
-      "name": "Properties",
-      "description": "Exports propertySummarySchema, propertyListResponseSchema, propertyListQuerySchema, createPropertyRequestSchema, updatePropertyRequestSchema, buildingSummarySchema, +33 more."
+      "name": "Property payloads",
+      "description": "Validates strict property, building and unit payloads, envelope-paged with a cursor and carrying deletedAt instead of hiding deleted rows."
     },
     "packages/contracts/src/realtime.ts": {
-      "name": "Realtime",
-      "description": "Exports realtimeTicketResponseSchema, RealtimeTicketResponse."
+      "name": "Socket ticket payload",
+      "description": "Describes the one-time ticket the browser fetches and presents in the Socket.IO handshake, with the instant it stops working."
     },
     "packages/contracts/src/reports.ts": {
-      "name": "Reports",
-      "description": "Exports dashboardOpenStatuses, DashboardOpenStatus, dashboardOpenByStatusSchema, dashboardWorkloadRowSchema, dashboardTrendPointSchema, dashboardMetricsSchema, +1 more."
+      "name": "Dashboard metrics payload",
+      "description": "Carries every number the operations dashboard shows in one response, with the four open statuses as a closed object, not a record."
     },
     "packages/contracts/src/requests.ts": {
-      "name": "Requests",
-      "description": "Exports requestStatusSchema, requestPrioritySchema, requestSourceSchema, requestSlaBadgeSchema, requestSummarySchema, requestDetailResponseSchema, +35 more."
+      "name": "Request payloads",
+      "description": "Validates request create, list, update and status payloads, keeping the body text out of the list schema and the SLA badge inline."
     },
     "packages/contracts/src/roles.ts": {
-      "name": "Roles",
-      "description": "Exports permissionEffectSchema, permissionKeySchema, permissionGrantSchema, roleSchema, roleListResponseSchema, roleDetailResponseSchema, +12 more."
+      "name": "Role matrix payloads",
+      "description": "Returns each role with its grants inline plus the whole permission catalogue and a member count, so the matrix renders in one round trip."
     },
     "packages/contracts/src/sla.ts": {
-      "name": "Sla",
-      "description": "Exports slaStateSchema, slaBadgeSchema, slaPolicySchema, slaPolicyListResponseSchema, slaPolicyDetailResponseSchema, createSlaPolicyRequestSchema, +12 more."
+      "name": "SLA payloads",
+      "description": "Defines the badge a request carries with its own due dates, and the versioned policy shapes the settings screen reads and edits."
     },
     "packages/contracts/src/vendors.ts": {
-      "name": "Vendors",
-      "description": "Exports moneyAmountSchema, positiveMoneyAmountSchema, quoteStatusSchema, vendorSchema, vendorListResponseSchema, vendorResponseSchema, +35 more."
+      "name": "Vendor payloads",
+      "description": "Validates vendors, assignments and quotes, keeping money as a decimal string and requester identity out of a vendor's own views."
     },
     "packages/contracts/src/work-orders.ts": {
-      "name": "Work orders",
-      "description": "Exports workOrderStatusSchema, workOrderAssignmentRoleSchema, workOrderStatusActionSchema, workOrderAssignmentSchema, workOrderTaskSchema, workLogSchema, +34 more."
+      "name": "Work order payloads",
+      "description": "Validates work-order create, assign, schedule and status payloads, with optimistic version checks and a parent status clients cannot write."
     }
   }
 }

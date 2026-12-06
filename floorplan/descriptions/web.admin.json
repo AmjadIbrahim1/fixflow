@@ -1,88 +1,88 @@
 {
   "files": {
     "apps/web/src/features/billing/billing-api.ts": {
-      "name": "Billing API",
-      "description": "Exports InvoiceStatus, PaymentMethod, PaymentRow, InvoiceDetail, InvoiceListResponse, InvoiceListQuery, +4 more."
+      "name": "Invoice API client",
+      "description": "Wraps the invoice endpoints — list, detail, create, issue, pay, void — and keeps money as decimal strings all the way to the screen."
     },
     "apps/web/src/features/billing/billing-page.tsx": {
-      "name": "Billing page",
-      "description": "Exports BillingPage."
+      "name": "Invoice list screen",
+      "description": "Lists invoices by status and starts a draft from a completed work order, letting the server prefill lines when none are priced."
     },
     "apps/web/src/features/billing/invoice-detail-page.tsx": {
-      "name": "Invoice detail page",
-      "description": "Exports InvoiceDetailPage."
+      "name": "Invoice detail screen",
+      "description": "Runs an invoice through its lifecycle: edit the draft, issue it, record a payment, void with a reason, download the stored PDF."
     },
     "apps/web/src/features/billing/use-billing.ts": {
-      "name": "Use billing",
-      "description": "Exports useInvoices, useInvoice, useBillingMutations."
+      "name": "Billing query hooks",
+      "description": "Provides TanStack Query hooks for invoices and invalidates the billing and request caches after every write, so the timeline cannot go stale."
     },
     "apps/web/src/features/preventive/preventive-api.ts": {
-      "name": "Preventive API",
-      "description": "Exports PreventiveMode, PreventiveRunRow, PreventiveScheduleRow, CreatePreventiveScheduleInput, UpdatePreventiveScheduleInput, preventiveApi."
+      "name": "Preventive schedule API",
+      "description": "Wraps the preventive-schedule endpoints and types nextRunAt as nullable, since a from_completion plan waits on the job it generated."
     },
     "apps/web/src/features/preventive/preventive-page.tsx": {
-      "name": "Preventive page",
-      "description": "Exports PreventivePage."
+      "name": "Preventive plans screen",
+      "description": "Lists maintenance plans by property and cadence, creating, pausing and deleting them; job generation belongs to the worker's sweep."
     },
     "apps/web/src/features/preventive/use-preventive.ts": {
-      "name": "Use preventive",
-      "description": "Exports usePreventiveSchedules, useScheduleCategories, flattenCategories, usePreventiveMutations."
+      "name": "Preventive query hooks",
+      "description": "Provides the schedule queries and writes plus flattenCategories, which turns the shared request category tree into locale-aware select options."
     },
     "apps/web/src/features/settings/members/members-api.ts": {
-      "name": "Members API",
-      "description": "Exports MemberStatus, RoleRef, RoleOption, MemberRow, InvitationRow, membersApi."
+      "name": "Roster API client",
+      "description": "Wraps the roster calls: list members, invite, approve, reject, replace roles, suspend, reactivate and remove, plus the slim role-options list."
     },
     "apps/web/src/features/settings/members/members-page.tsx": {
-      "name": "Members page",
-      "description": "Exports MembersPage."
+      "name": "Members and invitations screen",
+      "description": "Shows pending join requests above the roster and live invitations with their expiry, with dialogs to assign roles, suspend or remove a member."
     },
     "apps/web/src/features/settings/members/use-members.ts": {
-      "name": "Use members",
-      "description": "Exports useMembers, useRoleOptions, useInvitations, useMemberMutations."
+      "name": "Roster query hooks",
+      "description": "Provides the roster, role-option and invitation queries plus every membership write, invalidating the whole members tree after each."
     },
     "apps/web/src/features/settings/organization-settings-page.tsx": {
-      "name": "Organization settings page",
-      "description": "Exports OrganizationSettingsPage."
+      "name": "Organization settings screen",
+      "description": "Edits the tenant's identity, timezone and staffing rules, and deletes the organization behind a confirmation that signs every member out."
     },
     "apps/web/src/features/settings/roles/permission-matrix.tsx": {
-      "name": "Permission matrix",
-      "description": "Exports PermissionMatrixProps, PermissionMatrix."
+      "name": "Permission matrix table",
+      "description": "Renders the allow/deny/inherit matrix as grouped rows of native selects, so an untouched permission stays unset rather than becoming a deny."
     },
     "apps/web/src/features/settings/roles/roles-api.ts": {
-      "name": "Roles API",
-      "description": "Exports PermissionPosition, RoleGrant, RoleRow, RoleListResponse, CreateRoleInput, UpdateRoleInput, +1 more."
+      "name": "Roles API client",
+      "description": "Wraps the role endpoints and ships the permission catalogue alongside the list, so the editor can offer a capability no role holds yet."
     },
     "apps/web/src/features/settings/roles/roles-page.tsx": {
-      "name": "Roles page",
-      "description": "Exports RolesPage."
+      "name": "Roles and permissions screen",
+      "description": "Lists roles with holder counts and edits each matrix in a dialog; shipped roles are duplicate-only and disabled ones stay listed for history."
     },
     "apps/web/src/features/settings/roles/use-roles.ts": {
-      "name": "Use roles",
-      "description": "Exports useRoles, useRoleMutations."
+      "name": "Role query hooks",
+      "description": "Provides the role list query and the create, update and duplicate writes, invalidating the whole roles tree because every one changes the same response."
     },
     "apps/web/src/features/settings/settings-api.ts": {
-      "name": "Settings API",
-      "description": "Exports OrganizationLocale, OrganizationSettingsRow, OrganizationSettingsInput, DeleteOrganizationResult, settingsApi."
+      "name": "Organization settings API",
+      "description": "Wraps the settings read, the partial patch and the organization delete whose response is the last thing the session ever sees."
     },
     "apps/web/src/features/settings/settings-page.tsx": {
-      "name": "Settings page",
-      "description": "Exports SettingsPage."
+      "name": "Settings hub screen",
+      "description": "Shows the tenant's name, handle and timezone in the header, then links to the organization, roles, members and notifications screens."
     },
     "apps/web/src/features/settings/use-settings.ts": {
-      "name": "Use settings",
-      "description": "Exports useOrganizationSettings, useOrganizationSettingsMutations."
+      "name": "Settings query hooks",
+      "description": "Provides the settings query and its two writes, invalidating the membership after a rename and clearing the whole cache after a delete."
     },
     "apps/web/src/features/vendors/use-vendors.ts": {
-      "name": "Use vendors",
-      "description": "Exports useVendors, usePendingQuotes, useVendorMutations."
+      "name": "Vendor query hooks",
+      "description": "Provides the vendor list, the submitted-quotes approval queue and the vendor and decision writes, invalidating the vendors tree after each."
     },
     "apps/web/src/features/vendors/vendors-api.ts": {
-      "name": "Vendors API",
-      "description": "Exports QuoteStatus, VendorRow, QuoteRow, CreateVendorInput, UpdateVendorInput, vendorsApi."
+      "name": "Vendors API client",
+      "description": "Wraps the vendor and quote endpoints, keeping quote amounts as the server's decimal strings instead of parsing them into floats."
     },
     "apps/web/src/features/vendors/vendors-page.tsx": {
-      "name": "Vendors page",
-      "description": "Exports VendorsPage."
+      "name": "Vendors and quotes screen",
+      "description": "Lists outside firms with their open work orders and shows submitted quotes awaiting approval, leaving vendor assignment to the work-order screen."
     }
   }
 }

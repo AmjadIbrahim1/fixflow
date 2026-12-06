@@ -1,164 +1,188 @@
 {
   "files": {
     "apps/api/src/modules/memberships/routes.integration.test.ts": {
-      "name": "Routes tests",
-      "description": ""
+      "name": "Organization routes tests",
+      "description": "Drives the organization and membership endpoints over HTTP, from public directory search through tenant creation and cross-tenant refusals."
     },
     "apps/api/src/modules/notifications/email/queued-email-queue.test.ts": {
-      "name": "Queued email queue tests",
-      "description": ""
+      "name": "Queued email tests",
+      "description": "Checks the queued-email factory: validated payloads, tenantless auth mail, deduplicated job ids, Arabic and English rendering, silence in demo mode."
     },
     "apps/api/src/modules/notifications/notifications.integration.test.ts": {
-      "name": "Notifications tests",
-      "description": ""
+      "name": "Notification delivery tests",
+      "description": "Covers the notification pipeline end to end: fan-out, inbox scoping, read counts, preference suppression, cursor paging and idempotence."
     },
     "apps/api/src/modules/notifications/producer.test.ts": {
-      "name": "Producer tests",
-      "description": ""
+      "name": "Notification job scheduling tests",
+      "description": "Tests the notification scheduler: one job id per request, tenant and window, no colon in that id, firing after the window, silence in sandbox mode."
     },
     "apps/api/src/modules/organizations/org-settings.integration.test.ts": {
-      "name": "Org settings tests",
-      "description": ""
+      "name": "Organization settings tests",
+      "description": "Covers tenant settings over HTTP: defaults, partial patches, slug changes reserving a redirect, validation refusals, and the delete-then-purge window."
     },
     "apps/api/src/modules/preventive/preventive.integration.test.ts": {
-      "name": "Preventive tests",
-      "description": ""
+      "name": "Preventive schedule tests",
+      "description": "Generates requests from recurring schedules: catching up missed cycles, alerting instead of duplicating, from_completion resume, pause and stale-edit refusals."
     },
     "apps/api/src/modules/properties/properties.integration.test.ts": {
-      "name": "Properties tests",
-      "description": ""
+      "name": "Property hierarchy tests",
+      "description": "Walks the property → building → unit tree over HTTP: nested creation, cursor paging, soft delete and restore conflicts, unit members, assets and moves."
     },
     "apps/api/src/modules/reports/dashboard.integration.test.ts": {
-      "name": "Dashboard tests",
-      "description": ""
+      "name": "Dashboard report tests",
+      "description": "Checks the dashboard payload against seeded data: cached snapshots invalidated on write, tenant-scoped counts, zero-filled trends, answers when Redis is down."
     },
     "apps/api/src/modules/reports/export-csv.integration.test.ts": {
-      "name": "Export CSV tests",
-      "description": ""
+      "name": "CSV export tests",
+      "description": "Covers CSV exports: formula-injection escaping, the row cap answering 413, resident scoping, signed expiring download links and queued background exports."
     },
     "apps/api/src/modules/reports/export-pdf.integration.test.ts": {
-      "name": "Export PDF tests",
-      "description": ""
+      "name": "PDF export tests",
+      "description": "Renders and re-reads export PDFs: the request code in the text, shaped Arabic, English via ?lang=en and resident scoping; skips without a browser."
     },
     "apps/api/src/modules/reports/pdf-layout.test.ts": {
       "name": "PDF layout tests",
-      "description": ""
+      "description": "Asserts the printed report layout: right-to-left for Arabic and left-to-right for English, escaped resident text, filter caption, and columns inside the page."
     },
     "apps/api/src/modules/roles/roles.integration.test.ts": {
-      "name": "Roles tests",
-      "description": ""
+      "name": "Role permission tests",
+      "description": "Exercises the role roster and matrix: shipped roles, duplication, deny beating allow, edits applying to the next request, ungrantable permissions refused."
     },
     "apps/api/src/modules/sla/escalation.integration.test.ts": {
-      "name": "Escalation tests",
-      "description": ""
+      "name": "SLA escalation tests",
+      "description": "Runs the SLA scan: claiming a breach once under two passes, stepping priority up to critical, rescheduling the next check, skipping paused clocks."
     },
     "apps/api/src/modules/sla/sla.integration.test.ts": {
-      "name": "Sla tests",
-      "description": ""
+      "name": "SLA clock tests",
+      "description": "Tracks SLA clocks through the request lifecycle: creation, policy precedence, hold and pause, resolution restarts, versioned policies, overdue queue badge."
     },
     "apps/api/src/modules/vendors/vendors.integration.test.ts": {
-      "name": "Vendors tests",
-      "description": ""
+      "name": "Vendor portal tests",
+      "description": "Covers vendor access over HTTP: a firm seeing its job without resident details, one live quote, manager-only approval, retired and unlinked accounts refused."
     },
     "apps/api/src/modules/work-orders/auto-assign.test.ts": {
-      "name": "Auto assign tests",
-      "description": ""
+      "name": "Auto-assign picker tests",
+      "description": "Unit-tests pickAutoAssignee: least-loaded eligible technician, unavailable and at-cap exclusion, same-property tie-break, null when nobody qualifies."
     },
     "apps/api/src/modules/work-orders/work-orders.integration.test.ts": {
-      "name": "Work orders tests",
-      "description": ""
+      "name": "Work order tests",
+      "description": "Drives work orders over HTTP: technician-only lists, derived request status, stale-edit conflicts, availability warnings, checklists and work logs, auto-assign."
     },
     "apps/api/src/openapi/document.test.ts": {
-      "name": "Document tests",
-      "description": ""
+      "name": "Generated spec file tests",
+      "description": "Checks the OpenAPI JSON on disk: it exists, is 3.1, names and uniquely ids every operation, and lists a placeholder server rather than a dev machine."
     },
     "apps/api/src/openapi/openapi.test.ts": {
-      "name": "Openapi tests",
-      "description": ""
+      "name": "OpenAPI contract tests",
+      "description": "Asserts the served contract: every module's routes documented under their tag with the right cookie or permission guard, models as components, nothing invented."
     },
     "apps/api/src/realtime/realtime.integration.test.ts": {
-      "name": "Realtime tests",
-      "description": ""
+      "name": "Realtime socket tests",
+      "description": "Covers the socket: single-use ticket handshakes, tenant isolation, internal notes withheld from requesters, request.subscribe matching REST visibility, revocation."
     },
     "apps/api/src/realtime/tickets.test.ts": {
-      "name": "Tickets tests",
-      "description": ""
+      "name": "Realtime ticket tests",
+      "description": "Tests the one-time realtime ticket: claims written unchanged, a sixty-second expiry from issue, single consumption under racing handshakes, garbage rejected."
     },
     "apps/api/src/routes/docs.test.ts": {
-      "name": "Docs tests",
-      "description": ""
+      "name": "API docs endpoint tests",
+      "description": "Serves the OpenAPI JSON and Swagger UI under the API prefix without a session, and stops serving both when docs are disabled in settings."
     },
     "apps/api/src/routes/health.test.ts": {
-      "name": "Health tests",
-      "description": ""
+      "name": "Health probe tests",
+      "description": "Covers liveness, readiness and the queue backlog probe, including 503 responses that name every failing check without leaking the error behind it."
     },
     "apps/api/test/harness-isolation.test.ts": {
-      "name": "Harness isolation tests",
-      "description": ""
+      "name": "Test database isolation tests",
+      "description": "Proves the Testcontainers database stays isolated: migrated schema, truncation between tests, migration journal and permission seed kept, RLS runtime role handed out."
     },
     "apps/api/test/harness.test.ts": {
-      "name": "Harness tests",
-      "description": ""
+      "name": "Test app harness tests",
+      "description": "Covers createTestApp: it serves the liveness probe, defaults to a test environment, answers readiness without real infrastructure, and applies overrides."
     },
     "apps/api/test/helpers/app.ts": {
-      "name": "Helpers app",
-      "description": "Exports createTestApp, agent, request, createApp."
+      "name": "Test app factory",
+      "description": "Builds a quiet, hermetic Express app for tests — no CORS, logs or module services unless a test asks — and re-exports request and createApp."
     },
     "apps/api/test/helpers/database.ts": {
-      "name": "Database",
-      "description": "Exports TestDatabase, startTestDatabase."
+      "name": "Disposable test database",
+      "description": "Starts a PostgreSQL Testcontainer from the product's own SQL and drizzle files, returns a truncating handle, and tolerates Docker's stop/remove race on close."
     },
     "apps/api/test/helpers/fake-redis.ts": {
-      "name": "Fake redis",
-      "description": "Exports FakeRedis."
+      "name": "In-memory Redis stand-in",
+      "description": "Implements the session, rate-limit and GETDEL commands the app issues, with expiry and a failWith switch that simulates an unreachable store."
     },
     "apps/api/test/helpers/full-app.ts": {
-      "name": "Full app",
-      "description": "Exports FullTestApp, createFullTestApp."
+      "name": "Fully wired test app",
+      "description": "Mounts every module with in-memory storage and a stub PDF renderer so the route-authorization sweep reaches each guard instead of a 404."
     },
     "apps/api/test/helpers/pdf-text.ts": {
-      "name": "PDF text",
-      "description": "Exports ExtractedPdf, extractPdfText, hasShapedArabic."
+      "name": "PDF text extraction",
+      "description": "Reads a generated PDF back with pdf.js to return its page count, page size and text, plus a check for shaped Arabic presentation forms."
     },
     "apps/api/test/helpers/tenant-flow.ts": {
-      "name": "Tenant flow",
-      "description": "Exports TestAgent, TenantFlow, createTenantFlow."
+      "name": "Account and tenant flow",
+      "description": "Drives register, verify and login plus tenant creation over HTTP for integration suites, throwing at the step that fails instead of returning a broken agent."
     },
     "apps/api/test/integration/route-authorization.integration.test.ts": {
-      "name": "Route authorization tests",
-      "description": ""
+      "name": "Route guard sweep tests",
+      "description": "Sweeps a table of guarded routes: anonymous callers get 401 and permissionless members get 403, while auth, notification and directory routes stay self-service."
     },
     "apps/api/test/security.test.ts": {
-      "name": "Security tests",
-      "description": ""
+      "name": "Origin guard tests",
+      "description": "Checks a foreign origin is refused before the body parser runs, and that forwarded addresses are trusted for exactly the configured number of hops."
     },
     "apps/web/src/app/router.test.tsx": {
-      "name": "Router tests",
-      "description": ""
+      "name": "App router tests",
+      "description": "Covers client routing: unmatched paths render the 404 page, a signed-out visitor is sent to sign-in with the target remembered, and /app lands on the dashboard."
     },
     "apps/web/src/components/domain/status-badge.test.tsx": {
       "name": "Status badge tests",
-      "description": ""
+      "description": "Renders the small status label and priority label in both languages, and asserts each status has its own tone plus a signal that is not colour."
     },
     "apps/web/src/components/layout/app-context-menu.test.tsx": {
-      "name": "App context menu tests",
-      "description": ""
+      "name": "Context menu tests",
+      "description": "Opens the right-click menu for a signed-in member: focus, Escape, text fields and scrolling, outside clicks, navigation, and no menu for a visitor."
     },
     "apps/web/src/components/layout/app-shell.test.tsx": {
       "name": "App shell tests",
-      "description": ""
+      "description": "Asserts the sidebar uses logical utilities that flip in Arabic, renders every navigation link in both directions, and names the language it will switch to."
     },
     "apps/web/src/components/layout/nav-items.test.ts": {
-      "name": "Nav items tests",
-      "description": ""
+      "name": "Navigation gating tests",
+      "description": "Unit-tests navItemsFor: the service-level queue shows for managers and admins, hides from residents, and a destination appears when any held role allows it."
     },
     "apps/web/src/components/layout/public-header.test.tsx": {
       "name": "Public header tests",
-      "description": ""
+      "description": "Checks the public header shows the account holder's name when signed in, keeps the sign-in link otherwise, and shows neither while the session resolves."
     },
     "apps/web/src/components/layout/state-surfaces.test.tsx": {
-      "name": "State surfaces tests",
-      "description": ""
+      "name": "Loading and error surfaces tests",
+      "description": "Covers the loading live region and its decorative spinner, and an error boundary that turns router 404s into copy while reporting crashes once with the route."
+    },
+    "apps/web/src/components/layout/theme-toggle.test.tsx": {
+      "name": "Theme toggle tests",
+      "description": "Steps light → dark → system, checking the accessible name hints the next theme, each step repaints, and the labels follow the chosen language."
+    },
+    "apps/web/src/components/ui/dialog-focus.test.tsx": {
+      "name": "Dialog focus tests",
+      "description": "Checks a modal's keyboard behaviour: focus moves in on open, Tab and Shift+Tab stay trapped, the page behind is hidden from assistive tech, focus returns."
+    },
+    "apps/web/src/components/ui/dialog.test.tsx": {
+      "name": "Dialog positioning tests",
+      "description": "Asserts a modal anchors itself with Tailwind v4 utilities that are actually emitted and centres with logical properties only, so it mirrors in Arabic."
+    },
+    "apps/web/src/components/ui/primitives.test.tsx": {
+      "name": "Button and Field tests",
+      "description": "Covers Button defaulting to type=button and its asChild escape, and Field wiring label, hint and error through aria-describedby while marking required controls."
+    },
+    "apps/web/src/components/ui/smoke.test.tsx": {
+      "name": "Base component smoke tests",
+      "description": "Renders Button, Badge and Card together without React warnings, then checks dialog naming, Escape-closing focus return and the tone class reaching the theme."
+    },
+    "apps/web/src/features/assets/assets.test.tsx": {
+      "name": "Asset screen tests",
+      "description": "Exercises the assets screen: rows with property and status, server-side search, creation under a property, retire that keeps the row, and the empty message."
     }
   }
 }

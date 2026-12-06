@@ -1,24 +1,24 @@
 {
   "files": {
     "apps/worker/src/processors/cleanup.ts": {
-      "name": "Cleanup",
-      "description": "Exports CleanupStorage, CleanupStore, CleanupProcessorOptions, createCleanupProcessor."
+      "name": "Retention sweep",
+      "description": "Runs the cleanup queue: prunes stale job claims, expired pending uploads and soft-deleted attachment rows, then deletes orphaned invoice PDFs."
     },
     "apps/worker/src/processors/email.ts": {
-      "name": "Email",
-      "description": "Exports EmailRecipients, EmailProcessorOptions, createEmailProcessor."
+      "name": "Email sender",
+      "description": "Renders the queued template and sends it, skipping addresses already flagged invalid and flagging one the mailbox permanently rejects."
     },
     "apps/worker/src/processors/exports.ts": {
-      "name": "Exports",
-      "description": "Exports ExportStore, ExportProcessorOptions, createExportProcessor, createExportStorage."
+      "name": "CSV export writer",
+      "description": "Writes a queued CSV export to object storage, then queues the signed-link email; stops if the requester's membership is gone."
     },
     "apps/worker/src/processors/notifications.ts": {
-      "name": "Notifications",
-      "description": "Exports DigestStore, NotificationDigestOptions, createNotificationDigestProcessor."
+      "name": "Notification digest",
+      "description": "Batches a request's unsent notifications into one email per recipient, applying per-type preferences and stamping rows only after delivery."
     },
     "apps/worker/src/processors/reminders.ts": {
-      "name": "Reminders",
-      "description": "Exports ReminderStore, ReminderProcessorOptions, createReminderProcessor."
+      "name": "Reminder jobs",
+      "description": "Re-reads the work order or request the job names and applies the SLA reminder rule against a fresh clock, emitting any notification it creates."
     }
   }
 }

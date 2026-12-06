@@ -1,44 +1,44 @@
 {
   "files": {
     ".github/workflows/ci.yml": {
-      "name": "CI",
-      "description": ""
+      "name": "CI pipeline",
+      "description": "Gates every push and pull request with five jobs: quality checks, Postgres integration tests, a full build, knip and Playwright e2e."
     },
     ".github/workflows/release.yml": {
-      "name": "Release",
-      "description": ""
+      "name": "Image release workflow",
+      "description": "Builds the api, worker and web images on a semver tag, pushes them to GHCR, then pulls each tag back to prove it resolves."
     },
     "commitlint.config.mjs": {
-      "name": "Commitlint",
-      "description": ""
+      "name": "Commit message rules",
+      "description": "Enforces Conventional Commits with a 100-character header, free-form bodies and a fixed list of workspace scopes."
     },
     "infrastructure/compose/docker-compose.prod.yml": {
-      "name": "Docker compose",
-      "description": ""
+      "name": "Production compose stack",
+      "description": "Runs postgres, redis, api, worker and web from release images on one host, publishing only the web port and proxying /api through it."
     },
     "infrastructure/compose/docker-compose.yml": {
-      "name": "Docker compose",
-      "description": ""
+      "name": "Local service stack",
+      "description": "Starts the development backing services the apps on the host connect to: Postgres on 5433, Redis and Mailpit."
     },
     "infrastructure/docker/web-entrypoint.sh": {
-      "name": "Web entrypoint",
-      "description": ""
+      "name": "Web image entrypoint",
+      "description": "Checks API_UPSTREAM is an http(s) URL, substitutes it and the DNS resolver into the nginx template in /tmp, then execs nginx unprivileged."
     },
     "lint-staged.config.mjs": {
-      "name": "Lint staged",
-      "description": ""
+      "name": "Pre-commit checks",
+      "description": "Formats JSON, Markdown, YAML and CSS with Prettier and lints each workspace package over its own staged files."
     },
     "playwright.config.ts": {
-      "name": "Playwright",
-      "description": ""
+      "name": "Browser test config",
+      "description": "Drives the real dev stack with one Chromium worker and no mocking, keeping traces and screenshots from failures under an ar-EG locale."
     },
     "render.yaml": {
-      "name": "Render",
-      "description": ""
+      "name": "Render deployment blueprint",
+      "description": "Deploys the API and worker images to Render in Frankfurt, migrating before traffic and taking Postgres and Redis from external providers."
     },
     "vercel.json": {
-      "name": "Vercel",
-      "description": ""
+      "name": "Vercel front-end deploy",
+      "description": "Serves the Vite build from apps/web/dist and rewrites /api and /socket.io to the Render API so the app stays same-origin."
     }
   }
 }

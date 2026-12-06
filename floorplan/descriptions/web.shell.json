@@ -1,100 +1,100 @@
 {
   "files": {
     "apps/web/src/app/providers.tsx": {
-      "name": "Providers",
-      "description": "Exports ProvidersProps, Providers."
+      "name": "Provider stack",
+      "description": "Composes i18next, TanStack Query, the session provider and the toaster, and keeps the system theme following OS changes live."
     },
     "apps/web/src/app/root-layout.tsx": {
       "name": "Root layout",
-      "description": "Exports RootLayout."
+      "description": "Renders the matched route plus the portal quick-navigation menu once, inside RouterProvider so that menu can navigate."
     },
     "apps/web/src/app/router.tsx": {
-      "name": "Router",
-      "description": "Exports routes, createAppRouter."
+      "name": "Route table",
+      "description": "Lazy-loads each feature route into its own chunk and puts everything under /app behind RequireActiveMembership and the app shell."
     },
     "apps/web/src/components/domain/status-badge.tsx": {
-      "name": "Status badge",
-      "description": "Exports RequestStatus, Priority, statusLabel, priorityLabel, StatusBadgeProps, StatusBadge, +2 more."
+      "name": "Request status badge",
+      "description": "Renders a request status as a tinted badge with its icon and Arabic or English label, and exports the same words for filter selects."
     },
     "apps/web/src/components/layout/app-context-menu.tsx": {
-      "name": "App context menu",
-      "description": "Exports AppContextMenu."
+      "name": "Right-click quick nav",
+      "description": "Opens the role-filtered destinations and sign-out at the pointer on right-click, leaving the native menu in inputs and on selected text."
     },
     "apps/web/src/components/layout/app-shell.tsx": {
-      "name": "App shell",
-      "description": "Exports AppShell."
+      "name": "Signed-in app shell",
+      "description": "Lays out the logical-property sidebar, topbar and outlet, filters nav by role, and mounts one realtime invalidation listener per tab."
     },
     "apps/web/src/components/layout/language-switcher.tsx": {
       "name": "Language switcher",
-      "description": "Exports LanguageSwitcherProps, LanguageSwitcher."
+      "description": "Toggles between Arabic and English without a reload, so a half-filled form keeps its values; the label names the target language."
     },
     "apps/web/src/components/layout/loading-screen.tsx": {
-      "name": "Loading screen",
-      "description": "Exports LoadingScreen."
+      "name": "Route loading screen",
+      "description": "Shows a full-height spinner with a translated label while a lazily loaded route chunk resolves."
     },
     "apps/web/src/components/layout/nav-items.ts": {
-      "name": "Nav items",
-      "description": "Exports NavItem, NAV_ITEMS, navItemsFor."
+      "name": "Sidebar navigation",
+      "description": "Declares the sidebar destinations in frequency order and filters them by role key, hiding staff-only screens such as SLA, roles and billing."
     },
     "apps/web/src/components/layout/page.tsx": {
-      "name": "Layout page",
-      "description": "Exports PageProps, Page."
+      "name": "Page frame",
+      "description": "Wraps an operations screen in the shared header — one h1, an optional description, actions on the inline end — inside a centred column."
     },
     "apps/web/src/components/layout/public-header.tsx": {
       "name": "Public header",
-      "description": "Exports PublicHeader."
+      "description": "Renders the brand, language and theme controls plus a session-aware account entry for the landing and authentication screens."
     },
     "apps/web/src/components/layout/route-error.tsx": {
-      "name": "Route error",
-      "description": "Exports RouteError."
+      "name": "Route error boundary",
+      "description": "Shows a translated message with retry and home buttons instead of a stack trace, and reports the crash to Sentry unless it is a 404."
     },
     "apps/web/src/components/layout/theme-toggle.tsx": {
-      "name": "Theme toggle",
-      "description": "Exports ThemeToggle."
+      "name": "Theme cycle button",
+      "description": "Cycles the theme preference light, dark, system through the theme store, labelling the current choice for assistive tech."
     },
     "apps/web/src/components/layout/user-menu.tsx": {
-      "name": "User menu",
-      "description": "Exports UserMenu."
+      "name": "Account menu",
+      "description": "Shows the signed-in user's name and a working sign-out, a skeleton while the session query loads, and a sign-in link for visitors."
     },
     "apps/web/src/components/ui/badge.tsx": {
-      "name": "Badge",
-      "description": "Exports BadgeProps, Badge."
+      "name": "Tone badge",
+      "description": "Provides the cva span badge with ten tone variants, each pairing a text token with its soft background so it needs no dark variant."
     },
     "apps/web/src/components/ui/button.tsx": {
-      "name": "Button",
-      "description": "Exports ButtonProps, Button."
+      "name": "Button primitive",
+      "description": "Provides the cva button with five variants, four sizes and an asChild slot mode, defaulting type to button so it never submits a form."
     },
     "apps/web/src/components/ui/dialog.tsx": {
-      "name": "Dialog",
-      "description": "Exports DialogProps, Dialog."
+      "name": "Accessible dialog",
+      "description": "Wraps Radix Dialog with a title, optional description, footer and close button, and restores focus to the element that opened it."
     },
     "apps/web/src/components/ui/primitives.tsx": {
-      "name": "Primitives",
-      "description": "Exports Card, CardHeader, CardTitle, CardDescription, CardContent, InputProps, +3 more."
+      "name": "Form and card primitives",
+      "description": "Provides the card parts, Label, Input and a Field render prop that owns the htmlFor, aria-describedby and role=alert wiring."
     },
     "apps/web/src/hooks/realtime-invalidation.ts": {
-      "name": "Realtime invalidation",
-      "description": "Exports queryKeysForEvent, useRealtimeInvalidation."
+      "name": "Realtime cache invalidation",
+      "description": "Maps each socket event to the query keys it stales, drops events from another tenant, and refetches the realtime keys on reconnect."
     },
     "apps/web/src/hooks/use-socket.ts": {
-      "name": "Use socket",
-      "description": "Exports SocketSnapshot, setRealtimeClientFactory, useSocket, useRealtimeClient."
+      "name": "Shared socket hook",
+      "description": "Shares one reference-counted socket per tab through useSyncExternalStore, exposing status and a generation counter that rises on reconnect."
     },
     "apps/web/src/main.tsx": {
-      "name": "Web main",
-      "description": ""
+      "name": "Web entry point",
+      "description": "Installs Sentry, awaits setupI18n, renders the provider stack around the router, and flushes telemetry when the page is hidden."
     },
     "apps/web/src/stores/language-store.ts": {
       "name": "Language store",
-      "description": "Exports useLanguageStore."
+      "description": "Zustand store that changes i18next and the document direction in one action, so the interface never ends up half-flipped."
     },
     "apps/web/src/stores/theme-store.ts": {
       "name": "Theme store",
-      "description": "Exports useThemeStore, watchSystemTheme."
+      "description": "Holds the theme preference and the theme actually painted, persists the preference rather than the resolution, and follows OS changes."
     },
     "apps/web/src/styles/globals.css": {
-      "name": "Globals",
-      "description": ""
+      "name": "Design tokens",
+      "description": "Defines the OKLCH semantic and status tokens for both themes plus the base layer, Arabic font rules and the numeric utility."
     }
   }
 }

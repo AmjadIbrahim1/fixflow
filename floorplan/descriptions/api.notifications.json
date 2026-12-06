@@ -1,58 +1,58 @@
 {
   "files": {
     "apps/api/src/modules/demo/routes.ts": {
-      "name": "Demo routes",
-      "description": "Exports SandboxPort, createDemoRouter."
+      "name": "Sandbox start route",
+      "description": "Starts a demo sandbox from the caller's address and returns its one-time login with no-store caching, since the body holds a password."
     },
     "apps/api/src/modules/demo/service.ts": {
-      "name": "Service",
-      "description": "Exports SandboxServiceOptions, SandboxService."
+      "name": "Demo sandbox",
+      "description": "Mints a throwaway tenant per visitor address with its own expiry and request quota, answering 404 when demo mode is off."
     },
     "apps/api/src/modules/notifications/email/queued-email-queue.ts": {
-      "name": "Queued email queue",
-      "description": "Exports QueuedEmailQueueOptions, createQueuedEmailQueue."
+      "name": "Queued email adapter",
+      "description": "Turns one email message into a single BullMQ job deduplicated on event, recipient, entity and version, leaving rendering to the worker."
     },
     "apps/api/src/modules/notifications/producer.ts": {
-      "name": "Producer",
-      "description": "Exports NotifyInput, NotificationRef, notify, DEFAULT_BATCH_WINDOW_MS, NotificationScheduler, NotificationSchedulerOptions, +7 more."
+      "name": "Notification producers",
+      "description": "Writes inbox rows inside the mutation's transaction and schedules one batched digest per request after the commit."
     },
     "apps/api/src/modules/notifications/routes.ts": {
-      "name": "Notifications routes",
-      "description": "Exports NotificationRouterOptions, createNotificationRouter."
+      "name": "Inbox routes",
+      "description": "Serves the caller's own inbox, unread count and preferences behind the tenant guard, needing no permission beyond membership."
     },
     "apps/api/src/modules/notifications/service.ts": {
-      "name": "Service",
-      "description": "Exports NotificationServiceOptions, NotificationService."
+      "name": "Inbox and preferences",
+      "description": "Reads and marks the caller's notifications, and materialises the full type-by-channel preference matrix with on as the default."
     }
   },
   "routes": {
     "POST /demo/sandbox": {
-      "name": "Create demo sandbox",
-      "description": ""
+      "name": "Start sandbox",
+      "description": "Creates a demo tenant keyed on the caller's address and returns its one-time login, answering 404 when demo mode is off."
     },
     "GET /organizations/:organizationId/me/notifications": {
-      "name": "Get me notifications",
-      "description": ""
+      "name": "Notification inbox",
+      "description": "Lists the caller's notifications newest first on a keyset cursor, with an unread filter and switched-off types removed."
     },
     "GET /organizations/:organizationId/me/notifications/unread-count": {
-      "name": "Get notifications unread count",
-      "description": ""
+      "name": "Unread badge",
+      "description": "Counts the caller's unread notifications, ignoring the in-app types they have switched off."
     },
     "POST /organizations/:organizationId/me/notifications/read-all": {
-      "name": "Create notifications read all",
-      "description": ""
+      "name": "Mark all read",
+      "description": "Marks every unread notification in the caller's inbox read and reports how many rows changed."
     },
     "POST /organizations/:organizationId/me/notifications/:notificationId/read": {
-      "name": "Create notifications read",
-      "description": ""
+      "name": "Mark one read",
+      "description": "Marks one notification read, answering 404 for a row that is not the caller's rather than confirming it."
     },
     "GET /organizations/:organizationId/me/notification-preferences": {
-      "name": "Get me notification preferences",
-      "description": ""
+      "name": "Notification preferences",
+      "description": "Returns the caller's full type-by-channel preference matrix, defaulting every decision nobody has stored to on."
     },
     "PATCH /organizations/:organizationId/me/notification-preferences": {
-      "name": "Update me notification preferences",
-      "description": ""
+      "name": "Update preferences",
+      "description": "Upserts the caller's per-type, per-channel choices in one transaction and returns the recomputed matrix."
     }
   }
 }

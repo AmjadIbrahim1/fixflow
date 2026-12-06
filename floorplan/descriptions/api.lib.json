@@ -1,80 +1,80 @@
 {
   "files": {
     "apps/api/src/lib/async-handler.ts": {
-      "name": "Async handler",
-      "description": "Exports asyncHandler."
+      "name": "Async route wrapper",
+      "description": "Forwards a rejected promise from an async handler to Express's `next`, so a failed `await` becomes a 500 instead of a hung request."
     },
     "apps/api/src/lib/cursor.ts": {
-      "name": "Cursor",
-      "description": "Exports PageCursor, DEFAULT_PAGE_SIZE, encodeCursor, decodeCursor, paginate."
+      "name": "Keyset pagination",
+      "description": "Encodes the last row's timestamp and id as an opaque cursor and trims the over-fetched page into `data` plus `nextCursor`."
     },
     "apps/api/src/lib/email-queue.ts": {
-      "name": "Email queue",
-      "description": "Exports EmailMessage, EmailQueue, InMemoryEmailQueue."
+      "name": "Outbound email seam",
+      "description": "Defines the message a service hands to the mail queue and records messages in memory for tests instead of sending them."
     },
     "apps/api/src/lib/image-signature.ts": {
-      "name": "Image signature",
-      "description": ""
+      "name": "Image content sniffing",
+      "description": "Identifies PNG, JPEG and WebP by magic bytes rather than the declared content type, and rejects everything else under a 5 MB cap."
     },
     "apps/api/src/lib/logger.ts": {
-      "name": "Logger",
-      "description": "Exports LogLevel, CreateLoggerOptions, createLogger, scrubCredentials."
+      "name": "Redacting JSON logger",
+      "description": "Builds the pino logger, redacting credential paths and scrubbing connection strings out of error messages and stack traces."
     },
     "apps/api/src/lib/pdf-browser.ts": {
-      "name": "PDF browser",
-      "description": "Exports PdfPageOptions, PdfRenderer, PdfBrowserOptions, ResolveBrowserOptions, resolveBrowserExecutable, Limiter, +2 more."
+      "name": "Headless Chromium PDF renderer",
+      "description": "Renders HTML to PDF through one lazily launched, shared Chromium capped by a queue, answering 503 when no browser is installed."
     },
     "apps/api/src/lib/pg-errors.ts": {
-      "name": "Pg errors",
-      "description": ""
+      "name": "Postgres error codes",
+      "description": "Walks Drizzle's `cause` chain to recognise unique violations (23505) and retryable serialization or deadlock failures (40001, 40P01)."
     },
     "apps/api/src/lib/queue-depth.ts": {
-      "name": "Queue depth",
-      "description": "Exports QueueCounts, QueueDepthSource, QueueCountsReader, createQueueDepthSource, QueueBacklogReport, measurableQueues, +1 more."
+      "name": "Queue backlog probe",
+      "description": "Sums waiting plus delayed jobs across every queue and the dead-letter box, failing rather than reporting zero when Redis is unreadable."
     },
     "apps/api/src/lib/queue.ts": {
-      "name": "Queue",
-      "description": "Exports JobQueue, createJobQueue."
+      "name": "BullMQ job producer",
+      "description": "Validates a job payload and adds it to a reused BullMQ queue, taking the caller's job id so a repeated enqueue runs the work once."
     },
     "apps/api/src/lib/rate-limiter.ts": {
-      "name": "Rate limiter",
-      "description": "Exports RateLimitRedisClient, RateLimitOptions, RateLimitDecision, RateLimitExceededError, RateLimitUnavailableError, RateLimiter."
+      "name": "Redis fixed-window limiter",
+      "description": "Counts attempts per IP-and-email pair in a fixed Redis window and throws a 429 carrying `Retry-After` once the limit is passed."
     },
     "apps/api/src/lib/redis.ts": {
-      "name": "Redis",
-      "description": "Exports createRedisClient."
+      "name": "ioredis connection",
+      "description": "Opens the session and rate-limit Redis connection with one retry per command, so unreachable Redis answers 503 instead of hanging."
     },
     "apps/api/src/lib/request-id.ts": {
-      "name": "Request ID",
-      "description": "Exports REQUEST_ID_HEADER, isValidRequestId, resolveRequestId."
+      "name": "Request id validation",
+      "description": "Keeps an incoming `x-request-id` when it is header-safe and short, otherwise mints a UUID, so the id can be echoed into logs."
     },
     "apps/api/src/lib/require-session.ts": {
-      "name": "Require session",
-      "description": "Exports requireSession."
+      "name": "Session lookup guard",
+      "description": "Turns a session cookie value into a live session, throwing the same `SESSION_EXPIRED` 401 for a missing cookie and an expired one."
     },
     "apps/api/src/lib/sentry.ts": {
-      "name": "Sentry",
-      "description": "Exports TelemetryTransport, ApiSentryOptions, ApiSentryReporter, createApiSentryReporter."
+      "name": "Sentry error reporter",
+      "description": "Wraps `@sentry/node` so an empty DSN silently disables reporting, and every outgoing event is scrubbed and tagged with the request id."
     },
     "apps/api/src/lib/storage.ts": {
-      "name": "Storage",
-      "description": ""
+      "name": "Storage driver re-export",
+      "description": "Re-exports the shared storage drivers and signed-link helpers so the API and worker verify links with one HMAC implementation."
     },
     "apps/api/src/lib/tenant-cache.ts": {
-      "name": "Tenant cache",
-      "description": ""
+      "name": "Tenant-scoped read cache",
+      "description": "Caches per-tenant aggregates under a Redis generation counter, recomputing instead of failing when Redis is down."
     },
     "apps/api/src/lib/tenant-rows.ts": {
-      "name": "Tenant rows",
-      "description": "Exports notFound, conflictOn, requirePropertyInTenant."
+      "name": "Tenant row lookups",
+      "description": "Loads a property by tenant and id or throws a 404, and turns a unique violation into a 409 that names the clashing field."
     },
     "apps/api/src/lib/tenant-scope.ts": {
-      "name": "Tenant scope",
-      "description": "Exports TenantScope."
+      "name": "Tenant scope type",
+      "description": "Defines the tenant id, membership id and permission set services accept instead of reading authority off the request."
     },
     "apps/api/src/lib/validate.ts": {
-      "name": "Validate",
-      "description": "Exports parseBody, parseQuery, parseParam."
+      "name": "Contract input parsers",
+      "description": "Parses body, query and path params through a zod contract, raising a 400 `VALIDATION_ERROR` with dotted per-field details."
     }
   }
 }

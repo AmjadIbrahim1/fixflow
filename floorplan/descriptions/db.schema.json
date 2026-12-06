@@ -1,104 +1,104 @@
 {
   "files": {
     "packages/db/sql/001_uuidv7.sql": {
-      "name": "001 uuidv7",
-      "description": ""
+      "name": "uuidv7 backport function",
+      "description": "Defines a PL/pgSQL uuidv7() for PostgreSQL below 18, so primary keys stay time-sortable without needing pgcrypto."
     },
     "packages/db/sql/search.sql": {
-      "name": "Search",
-      "description": ""
+      "name": "Arabic search primitives",
+      "description": "Creates pg_trgm and unaccent plus an immutable normalize_arabic() that folds hamza, ta marbuta and Arabic-Indic digits for search."
     },
     "packages/db/src/schema/assets.ts": {
-      "name": "Assets",
-      "description": "Exports assets, Asset, NewAsset."
+      "name": "Maintained asset records",
+      "description": "Defines assets: a maintained unit, pump, lift or extinguisher under a property and optionally a unit, retired by status rather than deleted."
     },
     "packages/db/src/schema/auth-tokens.ts": {
-      "name": "Auth tokens",
-      "description": "Exports authTokens, AuthToken, NewAuthToken."
+      "name": "One-time auth tokens",
+      "description": "Defines auth_tokens, which stores only the SHA-256 hash of a verification, reset or email-change token with its expiry and single use."
     },
     "packages/db/src/schema/billing.ts": {
-      "name": "Billing",
-      "description": "Exports invoices, invoiceLines, payments, invoiceCounters, Invoice, NewInvoice, +5 more."
+      "name": "Invoice and payment tables",
+      "description": "Defines invoices tied to a work order, their lines, the payments recorded against them and the per-tenant invoice counter, in numeric(12,2)."
     },
     "packages/db/src/schema/categories.ts": {
-      "name": "Categories",
-      "description": "Exports maintenanceCategories, MaintenanceCategory, NewMaintenanceCategory."
+      "name": "Maintenance category tree",
+      "description": "Defines the tenant's category tree, each node carrying the default priority a request inherits when the requester picks it."
     },
     "packages/db/src/schema/drizzle-schema.ts": {
-      "name": "Drizzle schema",
-      "description": ""
+      "name": "drizzle-kit entry point",
+      "description": "Re-exports the runtime schema for drizzle-kit's compiled copy, so migrations and runtime never keep two hand-maintained table lists."
     },
     "packages/db/src/schema/index.ts": {
-      "name": "Schema",
-      "description": ""
+      "name": "Schema barrel",
+      "description": "Re-exports every table module in dependency order as the one schema object Drizzle and drizzle-kit are constructed with."
     },
     "packages/db/src/schema/invitations.ts": {
-      "name": "Invitations",
-      "description": "Exports invitations, Invitation, NewInvitation."
+      "name": "Manager invitations",
+      "description": "Defines invitations: a manager offering membership to someone without an account, tracked by token hash, role and expiry."
     },
     "packages/db/src/schema/jobs.ts": {
-      "name": "Jobs",
-      "description": "Exports processedJobs, ProcessedJob, NewProcessedJob."
+      "name": "Processed job ledger",
+      "description": "Defines processed_jobs, whose unique key on tenant, queue and job id answers whether a job's side effects were already committed."
     },
     "packages/db/src/schema/memberships.ts": {
-      "name": "Memberships",
-      "description": "Exports organizationMembers, OrganizationMember, NewOrganizationMember."
+      "name": "Tenant membership",
+      "description": "Defines organization_members tying a user to one tenant with pending, active or suspended status, the row the resolver loads per request."
     },
     "packages/db/src/schema/notifications.ts": {
-      "name": "Notifications",
-      "description": "Exports notifications, Notification, NewNotification, notificationPreferences, NotificationPreference, NewNotificationPreference."
+      "name": "Notification and preference tables",
+      "description": "Defines notifications addressed to a membership under their dedupe key, plus each member's per-type in-app and email preference."
     },
     "packages/db/src/schema/organization-directory.ts": {
-      "name": "Organization directory",
-      "description": "Exports organizationDirectory, OrganizationDirectoryEntry, NewOrganizationDirectoryEntry."
+      "name": "Public organization directory",
+      "description": "Defines organization_directory, the world-readable tenant list a stranger may search, holding no members, addresses or contact data."
     },
     "packages/db/src/schema/organizations.ts": {
-      "name": "Organizations",
-      "description": "Exports organizations, Organization, NewOrganization."
+      "name": "Tenant root table",
+      "description": "Defines organizations as the root every business row hangs off, with a CHECK-constrained slug, jsonb settings and two-phase soft deletion."
     },
     "packages/db/src/schema/permissions.ts": {
-      "name": "Permissions",
-      "description": "Exports permissions, Permission, NewPermission."
+      "name": "Permission catalogue",
+      "description": "Defines the global permission catalogue keyed by domain.action and seeded by migration only, so a grant cannot name a missing capability."
     },
     "packages/db/src/schema/preventive.ts": {
-      "name": "Preventive",
-      "description": "Exports preventiveSchedules, preventiveRuns, PreventiveSchedule, NewPreventiveSchedule, PreventiveRun, NewPreventiveRun."
+      "name": "Preventive schedule tables",
+      "description": "Defines preventive schedules with their mode and interval, and the runs recording which cycle generated which request and work order."
     },
     "packages/db/src/schema/properties.ts": {
-      "name": "Properties",
-      "description": "Exports properties, buildings, units, Property, NewProperty, Building, +3 more."
+      "name": "Property and unit tree",
+      "description": "Defines the property, building and unit tree, each level repeating tenant_id so RLS and composite keys keep a child inside its tenant."
     },
     "packages/db/src/schema/requests.ts": {
-      "name": "Requests",
-      "description": "Exports requestCounters, maintenanceRequests, activityEvents, requestComments, requestAttachments, relatedRequests, +7 more."
+      "name": "Request and timeline tables",
+      "description": "Defines maintenance requests with their code counters, activity timeline, comments, attachments and links between related requests."
     },
     "packages/db/src/schema/roles.ts": {
-      "name": "Roles",
-      "description": "Exports roles, rolePermissions, memberRoles, Role, NewRole, RolePermission, +3 more."
+      "name": "Role and grant tables",
+      "description": "Defines tenant roles, their permission grants and member assignments, with system roles flagged so they cannot be renamed or deleted."
     },
     "packages/db/src/schema/sla.ts": {
-      "name": "Sla",
-      "description": "Exports slaPolicies, slaInstances, slaEscalations, SlaPolicy, NewSlaPolicy, SlaInstance, +2 more."
+      "name": "SLA policy and clock tables",
+      "description": "Defines versioned SLA policies, the running clock instance per request and the escalation rows that make each level notify exactly once."
     },
     "packages/db/src/schema/slug-history.ts": {
       "name": "Slug history",
-      "description": "Exports slugHistory, SlugHistoryEntry, NewSlugHistoryEntry."
+      "description": "Defines slug_history, reserving every handle a tenant has held so an old /o/<slug> link still resolves and no other tenant claims it."
     },
     "packages/db/src/schema/unit-members.ts": {
-      "name": "Unit members",
-      "description": "Exports unitMembers, UnitMember, NewUnitMember."
+      "name": "Unit occupancy",
+      "description": "Defines unit_members, recording who owns or occupies a unit and from when, so a flat can change hands without losing that history."
     },
     "packages/db/src/schema/users.ts": {
-      "name": "Users",
-      "description": "Exports users, User, NewUser."
+      "name": "Global user accounts",
+      "description": "Defines global users with a case-insensitively unique email, an Argon2id password hash and the bounce and locale flags the worker maintains."
     },
     "packages/db/src/schema/vendors.ts": {
-      "name": "Vendors",
-      "description": "Exports vendors, workOrderVendorAssignments, vendorQuotes, Vendor, NewVendor, WorkOrderVendorAssignment, +2 more."
+      "name": "Vendor and quote tables",
+      "description": "Defines external vendors, their assignment to work orders and the quotes they submit, with money amounts and the quote's status."
     },
     "packages/db/src/schema/work-orders.ts": {
-      "name": "Work orders",
-      "description": "Exports workOrders, workOrderAssignments, workOrderTasks, workLogs, WorkOrder, NewWorkOrder, +3 more."
+      "name": "Work order tables",
+      "description": "Defines work orders split off a request, their lead and supporting assignments, task checklist, work logs and vendor links."
     }
   }
 }

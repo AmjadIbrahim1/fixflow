@@ -1,44 +1,44 @@
 {
   "files": {
     "apps/worker/src/dead-letter.ts": {
-      "name": "Dead letter",
-      "description": "Exports DeadLetterEntry, DeadLetterSink, MemoryDeadLetterSink, DeadLetterQueuePort, BullMqDeadLetterSink, deadLetterEntry."
+      "name": "Dead-letter sink",
+      "description": "Records a job that will never succeed, with its reason and verbatim payload, into the inert dead-letter queue under a deterministic id."
     },
     "apps/worker/src/logger.ts": {
-      "name": "Logger",
-      "description": "Exports LogFn, Logger, CreateLoggerOptions, createLogger."
+      "name": "Worker logger",
+      "description": "Emits pino JSON lines with authorization headers, cookies, passwords and tokens redacted, and flushes the buffer on shutdown."
     },
     "apps/worker/src/mail/index.ts": {
-      "name": "Mail",
-      "description": "Exports MailConfig, createMailDriver."
+      "name": "Mail driver factory",
+      "description": "Chooses Resend or SMTP once at startup, failing fast on a missing key, then wraps the choice in the development-inbox redirect."
     },
     "apps/worker/src/mail/redirect.ts": {
-      "name": "Redirect",
-      "description": "Exports DevRedirectOptions, redirectMailToDevInbox."
+      "name": "Development inbox redirect",
+      "description": "Sends every non-production message to one configured mailbox with a [DEV] subject prefix, and never fires in production."
     },
     "apps/worker/src/mail/resend.ts": {
-      "name": "Resend",
-      "description": "Exports ResendEmailsClient, ResendMailDriverOptions, createResendMailDriver."
+      "name": "Resend delivery",
+      "description": "Sends through the Resend SDK and classifies failures: a rejected recipient or malformed request is permanent, a rate limit retryable."
     },
     "apps/worker/src/mail/smtp.ts": {
-      "name": "Smtp",
-      "description": "Exports SmtpMailDriverOptions, createSmtpMailDriver."
+      "name": "SMTP delivery",
+      "description": "Sends through nodemailer and turns an SMTP 5xx into a permanent delivery error, so a bad address is never retried."
     },
     "apps/worker/src/mail/suppressed.ts": {
-      "name": "Suppressed",
-      "description": "Exports createSuppressedMailDriver."
+      "name": "Demo mail suppression",
+      "description": "Accepts every message in demo mode and logs it as suppressed, so the email queue drains while nothing leaves the process."
     },
     "apps/worker/src/queues.ts": {
-      "name": "Queues",
-      "description": ""
+      "name": "Queue policy re-export",
+      "description": "Re-exports the queue names, payload parsers and retry table from the contracts package, where the producer and consumer agree on them."
     },
     "apps/worker/src/realtime.ts": {
-      "name": "Realtime",
-      "description": "Exports RealtimePublisher, CreateRealtimePublisherOptions, createRealtimePublisher."
+      "name": "Realtime publisher",
+      "description": "Publishes a realtime signal through the Redis emitter to the rooms the audience rule names, logging rather than throwing on failure."
     },
     "apps/worker/src/reporter.ts": {
-      "name": "Reporter",
-      "description": "Exports TelemetryTransport, ErrorReporter, SentryReporterOptions, createErrorReporter."
+      "name": "Sentry error reporter",
+      "description": "Sends scrubbed failures to Sentry tagged with queue, job and source, and degrades to the structured logger when no DSN is configured."
     }
   }
 }

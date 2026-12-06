@@ -1,15 +1,7 @@
 {
   "files": {
-    ".env.example": {
-      "name": ".env",
-      "description": ""
-    },
     "apps/web/index.html": {
       "name": "Web",
-      "description": ""
-    },
-    "packages/db/drizzle.config.ts": {
-      "name": "Drizzle",
       "description": ""
     }
   }

@@ -1,70 +1,70 @@
 {
   "files": {
     "apps/api/src/modules/maintenance/activity.ts": {
-      "name": "Activity",
-      "description": "Exports ActivityServiceOptions, recordEvent, ActivityService, isStaff, requireVisibleRequest."
+      "name": "Request timeline",
+      "description": "Appends a request's timeline events and lists them newest first on a cursor, keeping internal-note events from residents."
     },
     "apps/api/src/modules/maintenance/comments.ts": {
-      "name": "Comments",
-      "description": "Exports CommentServiceOptions, CommentService."
+      "name": "Request comments",
+      "description": "Stores public and internal comments, filters internal rows out of resident reads, and queues the notification email."
     },
     "apps/api/src/modules/maintenance/routes.ts": {
-      "name": "Maintenance routes",
-      "description": "Exports MaintenanceRouterOptions, createMaintenanceRouter."
+      "name": "Maintenance request router",
+      "description": "Mounts the request, status, comment and timeline endpoints behind the tenant guard and their own permission checks."
     },
     "apps/api/src/modules/maintenance/search.ts": {
-      "name": "Search",
-      "description": "Exports normalizeSearchQuery, findMatchingUnitIds, requestSearchCondition."
+      "name": "Arabic request search",
+      "description": "Builds the queue's search predicate, folding Arabic through the shared SQL function so titles, codes and unit labels match."
     },
     "apps/api/src/modules/maintenance/service.ts": {
-      "name": "Service",
-      "description": "Exports MaintenanceServiceOptions, MaintenanceService."
+      "name": "Request lifecycle",
+      "description": "Runs create, edit, status, cancel, reopen and related links through the shared status machine, writing a timeline event per change."
     }
   },
   "routes": {
     "GET /organizations/:organizationId/maintenance-requests": {
-      "name": "Get organizations maintenance requests",
-      "description": ""
+      "name": "Request queue",
+      "description": "Lists the tenant's queue or only the caller's own requests depending on request.view_all, with status, priority and search filters."
     },
     "POST /organizations/:organizationId/maintenance-requests": {
-      "name": "Create organizations maintenance requests",
-      "description": ""
+      "name": "File request",
+      "description": "Files a request, starts its SLA clock, records the created event and notifies dispatch; needs request.create and the demo quota."
     },
     "GET /organizations/:organizationId/maintenance-requests/:requestId": {
-      "name": "Get organizations maintenance requests",
-      "description": ""
+      "name": "Request detail",
+      "description": "Returns one request with its related links; an id the caller may not see answers 404 rather than 403."
     },
     "PATCH /organizations/:organizationId/maintenance-requests/:requestId": {
-      "name": "Update organizations maintenance requests",
-      "description": ""
+      "name": "Edit request",
+      "description": "Edits title, description, priority or category while the request is open, logging the diff and rejecting a stale version with 409."
     },
     "POST /organizations/:organizationId/maintenance-requests/:requestId/status": {
-      "name": "Create maintenance requests status",
-      "description": ""
+      "name": "Move request status",
+      "description": "Applies one status move the caller's role may make, demanding request.close to settle and sending closed requests to reopen."
     },
     "POST /organizations/:organizationId/maintenance-requests/:requestId/cancel": {
-      "name": "Create maintenance requests cancel",
-      "description": ""
+      "name": "Cancel request",
+      "description": "Cancels a request with a reason from the fixed vocabulary and stops its clock; a settled request cannot be cancelled."
     },
     "POST /organizations/:organizationId/maintenance-requests/:requestId/reopen": {
-      "name": "Create maintenance requests reopen",
-      "description": ""
+      "name": "Reopen request",
+      "description": "Sends a closed request back to in progress inside its 7-day window and restarts the SLA clock."
     },
     "POST /organizations/:organizationId/maintenance-requests/:requestId/related": {
-      "name": "Create maintenance requests related",
-      "description": ""
+      "name": "Link related requests",
+      "description": "Links two requests as the same problem, logging the link once and ignoring a repeat; a request cannot relate to itself."
     },
     "GET /organizations/:organizationId/maintenance-requests/:requestId/comments": {
-      "name": "Get maintenance requests comments",
-      "description": ""
+      "name": "Request comments",
+      "description": "Returns the comment thread newest first, selecting internal rows only for staff and paging by cursor."
     },
     "POST /organizations/:organizationId/maintenance-requests/:requestId/comments": {
-      "name": "Create maintenance requests comments",
-      "description": ""
+      "name": "Add comment",
+      "description": "Adds a comment, requiring staff rights for an internal note and queueing the notification email for the other side."
     },
     "GET /organizations/:organizationId/maintenance-requests/:requestId/activity": {
-      "name": "Get maintenance requests activity",
-      "description": ""
+      "name": "Request activity feed",
+      "description": "Returns the request's activity feed newest first, omitting internal-note events for non-staff readers."
     }
   }
 }

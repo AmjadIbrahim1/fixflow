@@ -1,16 +1,16 @@
 {
   "files": {
     "packages/db/src/seed/index.ts": {
-      "name": "Seed",
-      "description": "Exports DEMO_TENANT_ID, DEMO_PASSWORD, DEMO_ACCOUNTS, SeedSummary, demoSummary, seedDemo."
+      "name": "Demo tenant seed",
+      "description": "Seeds the demo tenant and second organization with fixed ids so a re-run is a no-op, then prints logins; refuses NODE_ENV=production."
     },
     "packages/db/src/seed/sandbox.ts": {
-      "name": "Sandbox",
-      "description": "Exports SANDBOX_TTL_MS, SANDBOX_REQUEST_QUOTA, SANDBOX_SLUG_PREFIX, SandboxOptions, SandboxCredentials, createSandboxTenant."
+      "name": "Per-visitor sandbox",
+      "description": "Creates a throwaway tenant per visitor with its own admin, unit and SLA policy, storing the expiry and request quota in organization settings."
     },
     "packages/db/src/seed/second-organization.ts": {
-      "name": "Second organization",
-      "description": "Exports SECOND_TENANT_ID, SecondOrganizationSummary, secondOrganizationSummary, seedSecondOrganization, SECOND_ORGANIZATION_ACCOUNTS."
+      "name": "Second demo organization",
+      "description": "Seeds a smaller second tenant with its own two accounts and one request, so tenant isolation is demonstrated rather than assumed."
     }
   }
 }

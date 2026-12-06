@@ -1,164 +1,164 @@
 {
   "files": {
     "packages/db/drizzle/0000_magenta_kid_colt.sql": {
-      "name": "0000 magenta kid colt",
-      "description": ""
+      "name": "Add users table",
+      "description": "Creates the users table with a case-insensitive unique email index and a status lookup index."
     },
     "packages/db/drizzle/0001_first_silver_samurai.sql": {
-      "name": "0001 first silver samurai",
-      "description": ""
+      "name": "Add organizations and members",
+      "description": "Creates organizations with slug checks and organization_members, whose composite (tenant_id, id) keys later tenant tables reference."
     },
     "packages/db/drizzle/0002_minor_scream.sql": {
-      "name": "0002 minor scream",
-      "description": ""
+      "name": "Role and permission tables",
+      "description": "Creates the RBAC tables and seeds the permission catalogue that role_permissions references by foreign key."
     },
     "packages/db/drizzle/0003_tenant_isolation.sql": {
-      "name": "0003 tenant isolation",
-      "description": ""
+      "name": "Tenant isolation policies",
+      "description": "Enables and forces row-level security on the membership and role tables and on organizations, keyed to app.current_tenant."
     },
     "packages/db/drizzle/0004_rainy_carnage.sql": {
-      "name": "0004 rainy carnage",
-      "description": ""
+      "name": "Add auth tokens table",
+      "description": "Creates auth_tokens for verification, reset and email change, with at most one unused token per user and purpose."
     },
     "packages/db/drizzle/0005_tiny_molly_hayes.sql": {
-      "name": "0005 tiny molly hayes",
-      "description": ""
+      "name": "Add organization directory",
+      "description": "Creates organization_directory, a minimal id/name/slug copy of organizations indexed on lower(name) and slug."
     },
     "packages/db/drizzle/0006_self_membership_read.sql": {
-      "name": "0006 self membership read",
-      "description": ""
+      "name": "Read own memberships",
+      "description": "Adds a permissive SELECT policy letting a transaction read its own user's membership rows through app.current_user before any tenant is set."
     },
     "packages/db/drizzle/0007_fantastic_dark_phoenix.sql": {
-      "name": "0007 fantastic dark phoenix",
-      "description": ""
+      "name": "Property hierarchy tables",
+      "description": "Creates properties, buildings, units, unit_members and assets with composite tenant foreign keys and soft-delete partial unique indexes."
     },
     "packages/db/drizzle/0008_property_isolation.sql": {
-      "name": "0008 property isolation",
-      "description": ""
+      "name": "Property hierarchy isolation",
+      "description": "Applies the standard FORCE tenant policy to properties, buildings, units, unit_members and assets."
     },
     "packages/db/drizzle/0009_warm_wolverine.sql": {
-      "name": "0009 warm wolverine",
-      "description": ""
+      "name": "Add maintenance categories",
+      "description": "Creates maintenance_categories, a self-referencing Arabic/English tree carrying a default priority and a sort position."
     },
     "packages/db/drizzle/0010_category_isolation.sql": {
-      "name": "0010 category isolation",
-      "description": ""
+      "name": "Category isolation and permission",
+      "description": "Adds the tenant policy to maintenance_categories and inserts the category.manage key into the shared permission catalogue."
     },
     "packages/db/drizzle/0011_optimal_cable.sql": {
-      "name": "0011 optimal cable",
-      "description": ""
+      "name": "Request domain tables",
+      "description": "Creates maintenance_requests with its state CHECKs, plus the timeline, comments, attachments, related links and the code counter."
     },
     "packages/db/drizzle/0012_request_isolation.sql": {
-      "name": "0012 request isolation",
-      "description": ""
+      "name": "Request domain isolation",
+      "description": "Applies the standard tenant policy to the six request tables, including request_counters, so nothing is readable without app.current_tenant."
     },
     "packages/db/drizzle/0013_bent_wendell_vaughn.sql": {
-      "name": "0013 bent wendell vaughn",
-      "description": ""
+      "name": "Work order tables",
+      "description": "Creates work_orders, assignments, checklist tasks and work logs, with a version column and one live assignment per member and order."
     },
     "packages/db/drizzle/0014_work_order_isolation.sql": {
-      "name": "0014 work order isolation",
-      "description": ""
+      "name": "Work order isolation",
+      "description": "Applies the standard FORCE tenant policy to work_orders, work_order_assignments, work_order_tasks and work_logs."
     },
     "packages/db/drizzle/0015_tiresome_ben_urich.sql": {
-      "name": "0015 tiresome ben urich",
-      "description": ""
+      "name": "Add member availability",
+      "description": "Adds an availability column to organization_members, defaulting to available and CHECKed against available or unavailable."
     },
     "packages/db/drizzle/0016_request_asset_index.sql": {
-      "name": "0016 request asset index",
-      "description": ""
+      "name": "Request asset index",
+      "description": "Adds a tenant, asset and created_at index on maintenance_requests so a machine's request history reads in order."
     },
     "packages/db/drizzle/0017_minor_nuke.sql": {
-      "name": "0017 minor nuke",
-      "description": ""
+      "name": "SLA engine tables",
+      "description": "Creates SLA policies with response and resolution targets, their per-request instances with due times, and escalation records."
     },
     "packages/db/drizzle/0018_sla_isolation.sql": {
-      "name": "0018 sla isolation",
-      "description": ""
+      "name": "SLA engine isolation",
+      "description": "Applies the standard tenant policy to sla_policies, sla_instances and sla_escalations so the due-time scanner stays inside one tenant."
     },
     "packages/db/drizzle/0019_nice_turbo.sql": {
-      "name": "0019 nice turbo",
-      "description": ""
+      "name": "Add processed jobs ledger",
+      "description": "Creates processed_jobs, recording which queue job already ran per tenant so a retried job is skipped."
     },
     "packages/db/drizzle/0020_processed_jobs_isolation.sql": {
-      "name": "0020 processed jobs isolation",
-      "description": ""
+      "name": "Job ledger isolation",
+      "description": "Applies the standard tenant policy to processed_jobs, keeping each tenant's job claims unreadable and unwritable by others."
     },
     "packages/db/drizzle/0021_short_the_enforcers.sql": {
-      "name": "0021 short the enforcers",
-      "description": ""
+      "name": "Allow global job claims",
+      "description": "Makes processed_jobs.tenant_id nullable and adds a queue and job unique index for the tenantless claims auth email jobs write."
     },
     "packages/db/drizzle/0022_global_job_claims.sql": {
-      "name": "0022 global job claims",
-      "description": ""
+      "name": "Global claim policy",
+      "description": "Adds a permissive policy admitting processed_jobs rows with no tenant only when app.current_tenant is empty."
     },
     "packages/db/drizzle/0023_boring_jack_flag.sql": {
-      "name": "0023 boring jack flag",
-      "description": ""
+      "name": "Notification tables",
+      "description": "Creates notifications with dedupe keys and read/emailed timestamps, plus per-user, per-type, per-channel preferences."
     },
     "packages/db/drizzle/0024_notifications_isolation.sql": {
-      "name": "0024 notifications isolation",
-      "description": ""
+      "name": "Notification isolation",
+      "description": "Applies the standard tenant policy to notifications; preferences stay global because they follow the person, not the membership."
     },
     "packages/db/drizzle/0025_fluffy_jean_grey.sql": {
-      "name": "0025 fluffy jean grey",
-      "description": ""
+      "name": "Link notifications to requests",
+      "description": "Adds notifications.request_id and a partial index over the notifications that have not been emailed yet."
     },
     "packages/db/drizzle/0026_classy_vapor.sql": {
-      "name": "0026 classy vapor",
-      "description": ""
+      "name": "Narrow notification timestamp",
+      "description": "Narrows notifications.created_at to millisecond precision with time zone."
     },
     "packages/db/drizzle/0027_fuzzy_richard_fisk.sql": {
-      "name": "0027 fuzzy richard fisk",
-      "description": ""
+      "name": "Add reminder notification types",
+      "description": "Replaces the notification type CHECK so work_order_reminder and request_resolution_reminder rows are accepted."
     },
     "packages/db/drizzle/0028_windy_praxagora.sql": {
-      "name": "0028 windy praxagora",
-      "description": ""
+      "name": "Arabic search index",
+      "description": "Adds a generated, Arabic-normalised search_text column on maintenance_requests and a trigram GIN index over it."
     },
     "packages/db/drizzle/0029_fresh_husk.sql": {
-      "name": "0029 fresh husk",
-      "description": ""
+      "name": "Invitations and accept policy",
+      "description": "Creates invitations with unique token and live email indexes, plus the tenant policy and a token-scoped SELECT exception for acceptance."
     },
     "packages/db/drizzle/0030_fluffy_mercury.sql": {
-      "name": "0030 fluffy mercury",
-      "description": ""
+      "name": "Slug history and org permission",
+      "description": "Creates slug_history, adds organization.manage, and backfills the grant onto existing org_admin roles with RLS briefly unforced."
     },
     "packages/db/drizzle/0031_cynical_rhodey.sql": {
-      "name": "0031 cynical rhodey",
-      "description": ""
+      "name": "Vendor tables",
+      "description": "Creates vendors, their work-order assignments and vendor_quotes, with EGP-only amounts and one live quote per vendor per order."
     },
     "packages/db/drizzle/0032_vendor_isolation.sql": {
-      "name": "0032 vendor isolation",
-      "description": ""
+      "name": "Vendor isolation",
+      "description": "Applies the standard FORCE tenant policy to vendors, work_order_vendor_assignments and vendor_quotes."
     },
     "packages/db/drizzle/0033_vendor_permissions.sql": {
-      "name": "0033 vendor permissions",
-      "description": ""
+      "name": "Vendor permissions for managers",
+      "description": "Backfills vendor.manage and quote.approve onto existing manager roles, which shipped in the catalogue before any role held them."
     },
     "packages/db/drizzle/0034_workable_saracen.sql": {
-      "name": "0034 workable saracen",
-      "description": ""
+      "name": "Preventive maintenance tables",
+      "description": "Creates preventive_schedules with their interval mode and due index, and preventive_runs tying each cycle to a request and work order."
     },
     "packages/db/drizzle/0035_preventive_isolation.sql": {
-      "name": "0035 preventive isolation",
-      "description": ""
+      "name": "Preventive isolation and permission",
+      "description": "Adds the tenant policy and the preventive.manage backfill for schedules, and admits the preventive_blocked notification type."
     },
     "packages/db/drizzle/0036_minor_owl.sql": {
-      "name": "0036 minor owl",
-      "description": ""
+      "name": "Invoice tables",
+      "description": "Creates invoices with the total-equals-subtotal-plus-tax CHECK, invoice_lines and payments, all in EGP."
     },
     "packages/db/drizzle/0037_billing_isolation.sql": {
-      "name": "0037 billing isolation",
-      "description": ""
+      "name": "Billing isolation",
+      "description": "Applies the standard FORCE tenant policy to invoices, invoice_lines and payments, alongside the composite tenant foreign keys."
     },
     "packages/db/drizzle/0038_tiny_the_hand.sql": {
-      "name": "0038 tiny the hand",
-      "description": ""
+      "name": "Invoice numbering and PDF snapshot",
+      "description": "Adds invoice_counters, the issue-PDF snapshot with its status CHECK, and one active invoice per work order."
     },
     "packages/db/drizzle/0039_billing_guards.sql": {
-      "name": "0039 billing guards",
-      "description": ""
+      "name": "Billing guard triggers",
+      "description": "Adds triggers that freeze an issued invoice's money and lines, refuse overpayment, and block deleting a recorded payment."
     }
   }
 }

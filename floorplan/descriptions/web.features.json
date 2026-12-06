@@ -1,8 +1,8 @@
 {
   "files": {
     "apps/web/src/features/misc/not-found-page.tsx": {
-      "name": "Not found page",
-      "description": "Exports NotFoundPage."
+      "name": "Not found screen",
+      "description": "Shows the 404 message with a link back home, reached by any unmatched route and linked from the error boundary."
     }
   }
 }

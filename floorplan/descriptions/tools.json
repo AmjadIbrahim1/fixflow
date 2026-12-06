@@ -1,16 +1,16 @@
 {
   "files": {
     "apps/api/scripts/integration-report.ts": {
-      "name": "Integration report",
-      "description": ""
+      "name": "Integration test report",
+      "description": "Runs the API integration suite and prints a per-module test count, so a module that lost its whole suite still shows up in a green run."
     },
     "apps/api/scripts/write-openapi.ts": {
-      "name": "Write openapi",
-      "description": ""
+      "name": "OpenAPI document writer",
+      "description": "Builds the document from the route registry and writes apps/api/openapi.json, which the typed client is generated from."
     },
     "apps/worker/scripts/resend-smoke.ts": {
-      "name": "Resend smoke",
-      "description": ""
+      "name": "Resend smoke test",
+      "description": "Sends one message through the worker's real mail driver (refusing in production without MAIL_SMOKE_TO), then checks the key's domain access."
     }
   }
 }

@@ -1,40 +1,40 @@
 {
   "files": {
     "apps/api/src/middleware/auth-context.ts": {
-      "name": "Auth context",
-      "description": "Exports RequestAuth, getAuth, getTenantAuth, getTenantScope."
+      "name": "Request auth accessors",
+      "description": "Reads the caller, tenant and permission set a guard stored on the request, throwing a 500 when a route skipped that guard."
     },
     "apps/api/src/middleware/csrf.ts": {
-      "name": "Csrf",
-      "description": "Exports originGuard."
+      "name": "CSRF origin guard",
+      "description": "Rejects state-changing requests whose `Origin` or `Referer` is not allowlisted, while letting header-less non-browser callers through."
     },
     "apps/api/src/middleware/error-handler.ts": {
-      "name": "Error handler",
-      "description": "Exports ErrorHandlerOptions, FailureContext, errorHandler."
+      "name": "Single error handler",
+      "description": "Formats every failure into the error envelope, mapping zod and body-parser errors and reporting only genuine 5xx faults to Sentry."
     },
     "apps/api/src/middleware/not-found.ts": {
-      "name": "Middleware not found",
-      "description": "Exports notFoundHandler."
+      "name": "Unmatched route 404",
+      "description": "Throws a `NOT_FOUND` for any route nothing matched, so the error handler still shapes the response rather than Express."
     },
     "apps/api/src/middleware/request-id-middleware.ts": {
-      "name": "Request ID middleware",
-      "description": "Exports RequestContextOptions, requestContext."
+      "name": "Request context middleware",
+      "description": "Attaches a correlation id and a child pino logger to each request, echoing the id in the `x-request-id` response header before any handler."
     },
     "apps/api/src/middleware/require-permission.ts": {
-      "name": "Require permission",
-      "description": "Exports requirePermission."
+      "name": "Permission guard",
+      "description": "Refuses the request with a generic 403 unless the caller's request-time permission set holds every permission the route lists."
     },
     "apps/api/src/middleware/require-tenant.ts": {
-      "name": "Require tenant",
-      "description": "Exports RequireTenantOptions, requireTenant."
+      "name": "Tenant resolution guard",
+      "description": "Resolves identity from the session and the tenant from the path or active session, reloading membership on every request."
     },
     "apps/api/src/middleware/security.ts": {
-      "name": "Security",
-      "description": "Exports SecurityMiddlewareOptions, applySecurityMiddleware."
+      "name": "Security and parsing stack",
+      "description": "Mounts helmet, allowlisted CORS, compression, cookies, the origin check and the body parsers in that deliberate order on the app."
     },
     "apps/api/src/middleware/tenant-in-body.ts": {
-      "name": "Tenant in body",
-      "description": "Exports rejectTenantInBody."
+      "name": "Tenant-in-body refusal",
+      "description": "Rejects a request that names a tenant id in its body or query at any depth with `TENANT_IN_BODY`, instead of silently ignoring the field."
     }
   }
 }

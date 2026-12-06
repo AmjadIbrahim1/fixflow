@@ -1,3 +1,11 @@
 # Only the scan and worksheet cache is disposable; architecture.json,
-descriptions/, graph.json and index.html are the artifact a reader opens.
+# descriptions/, graph.json and index.html are the artifact a reader opens.
+#
+# This deliberately departs from the skill's default (which ignores the whole
+# folder): the map is the portfolio artifact the README links, so it is
+# committed. `build.mjs` rewrites this file on every run — restore it after a
+# rebuild if the map should stay tracked.
 .cache/
+
+# The portable export from `serve.mjs --export` is regenerated on demand.
+fixflow-map.html

@@ -1,16 +1,16 @@
 {
   "files": {
     "packages/db/drizzle/0040_billing_cascade_guards.sql": {
-      "name": "0040 billing cascade guards",
-      "description": ""
+      "name": "Cascade-aware billing guards",
+      "description": "Reworks the billing delete guards to permit cascade deletes using pg_trigger_depth() while still refusing a direct invoice delete."
     },
     "packages/db/src/database-roles.ts": {
-      "name": "Database roles",
-      "description": "Exports DEVELOPMENT_ROLE_PASSWORD, DatabaseRoleOptions, quoteLiteral, databaseRoleStatements, applyDatabaseRoles."
+      "name": "Database roles and grants",
+      "description": "Creates fixflow_app, fixflow_readonly and fixflow_discovery from env passwords, refusing the documented development password in production."
     },
     "packages/db/src/migrate.ts": {
-      "name": "Migrate",
-      "description": ""
+      "name": "Migration runner",
+      "description": "Applies the database roles, the bootstrap SQL and the ordered Drizzle migrations, then re-applies the roles to revoke catalogue writes."
     }
   }
 }

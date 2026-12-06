@@ -2,163 +2,187 @@
   "files": {
     "apps/web/src/components/layout/theme-toggle.test.tsx": {
       "name": "Theme toggle tests",
-      "description": ""
+      "description": "Checks the theme button names the current theme, hints the next, and cycles light → dark → system while repainting the document."
     },
     "apps/web/src/components/ui/dialog-focus.test.tsx": {
       "name": "Dialog focus tests",
-      "description": ""
+      "description": "Proves focus moves into an open dialog, Tab cannot reach the page behind, and the background is hidden from screen readers."
     },
     "apps/web/src/components/ui/dialog.test.tsx": {
-      "name": "Dialog tests",
-      "description": ""
+      "name": "Dialog position tests",
+      "description": "Pins the Tailwind v4 classes that centre the dialog in both directions, and rejects the inset-inline utility that silently misplaced it."
     },
     "apps/web/src/components/ui/primitives.test.tsx": {
-      "name": "Primitives tests",
-      "description": ""
+      "name": "Primitive component tests",
+      "description": "Checks Button's type default, disabled clicks and asChild rendering, plus Field's label, hint, error and required wiring."
     },
     "apps/web/src/components/ui/smoke.test.tsx": {
-      "name": "Smoke tests",
-      "description": ""
+      "name": "Base component tests",
+      "description": "Renders Button, Badge, Dialog and Card together, asserting the behaviour and console cleanliness a hand-rolled div would lose."
     },
     "apps/web/src/features/assets/assets.test.tsx": {
-      "name": "Assets tests",
-      "description": ""
+      "name": "Asset inventory tests",
+      "description": "Drives the asset page against a stateful fetch stub so create, retire and search send what the server expects and the list refreshes."
     },
     "apps/web/src/features/auth/auth-flow.test.tsx": {
-      "name": "Auth flow tests",
-      "description": ""
+      "name": "Authentication flow tests",
+      "description": "Runs sign-in, registration, email confirmation, pending membership and join against a stubbed fetch, including the guard's return path."
     },
     "apps/web/src/features/auth/form-a11y.test.tsx": {
-      "name": "Form a11y tests",
-      "description": ""
+      "name": "Form accessibility tests",
+      "description": "Submits the real registration form empty and then refused: focus lands on the first error, messages announce, typed values survive."
     },
     "apps/web/src/features/auth/session-redirect.test.tsx": {
-      "name": "Session redirect tests",
-      "description": ""
+      "name": "Signed-in redirect tests",
+      "description": "Checks the sign-in and registration screens forward a signed-in visitor to their requested page and keep the form for everyone else."
     },
     "apps/web/src/features/billing/billing.test.tsx": {
-      "name": "Billing tests",
-      "description": ""
+      "name": "Billing screen tests",
+      "description": "Checks invoices show paid and remaining, a completed job becomes a priced draft, and issuing then paying locks it from further edits."
     },
     "apps/web/src/features/dashboard/dashboard.test.tsx": {
-      "name": "Dashboard tests",
-      "description": ""
+      "name": "Dashboard screen tests",
+      "description": "Checks KPI cards, workload and the overdue table come from separate requests, and that refusals, empty data and retries read distinctly."
     },
     "apps/web/src/features/landing/landing-page.test.tsx": {
       "name": "Landing page tests",
-      "description": ""
+      "description": "Checks both languages, where the calls to action lead, the workflow stages in order, and no overflow trick at phone width."
     },
     "apps/web/src/features/notifications/notifications.test.tsx": {
-      "name": "Notifications tests",
-      "description": ""
+      "name": "Notification and realtime tests",
+      "description": "Covers the bell's unread count, per-event invalidation, tenant filtering, reconnect refresh and the notification preference matrix."
     },
     "apps/web/src/features/preventive/preventive.test.tsx": {
-      "name": "Preventive tests",
-      "description": ""
+      "name": "Preventive schedule tests",
+      "description": "Shows cadence and next run, words a from_completion schedule as waiting instead of blank, creates through the dialog and pauses."
     },
     "apps/web/src/features/properties/properties.test.tsx": {
-      "name": "Properties tests",
-      "description": ""
+      "name": "Property list tests",
+      "description": "Checks the list renders the rows, sends the city filter to the server, creates and refreshes, and shows an error with a retry."
     },
     "apps/web/src/features/requests/kanban/request-board.test.tsx": {
-      "name": "Request board tests",
-      "description": ""
+      "name": "Kanban board tests",
+      "description": "Moves a card between columns against a stub that applies the move, puts a refused move back with a reason, and counts each column."
     },
     "apps/web/src/features/requests/requests.test.tsx": {
-      "name": "Requests tests",
-      "description": ""
+      "name": "Request screen tests",
+      "description": "Checks a category is required, photos cap at five, residents get no internal tab, and the timeline renders newest first."
     },
     "apps/web/src/features/settings/members/members.test.tsx": {
-      "name": "Members tests",
-      "description": ""
+      "name": "Member roster tests",
+      "description": "Checks roles render, an invite carries the chosen role, a waiting request is approved, roles are replaced and removal needs a confirmation."
     },
     "apps/web/src/features/settings/organization-settings.test.tsx": {
       "name": "Organization settings tests",
-      "description": ""
+      "description": "Checks the settings form saves whole, rejects a cap outside its range, explains a taken handle and deletes only after confirmation."
     },
     "apps/web/src/features/settings/roles/roles.test.tsx": {
-      "name": "Roles tests",
-      "description": ""
+      "name": "Role editor tests",
+      "description": "Checks a shipped role offers Duplicate instead of Edit, a copy becomes editable, a deny saves, and an ungrantable permission is explained."
     },
     "apps/web/src/features/sla/sla.test.tsx": {
-      "name": "Sla tests",
-      "description": ""
+      "name": "SLA screen tests",
+      "description": "Covers the SLA badge's wording and empty states, the overdue queue, and policy edits saved as new versions with invalid targets refused."
     },
     "apps/web/src/features/vendors/vendors.test.tsx": {
-      "name": "Vendors tests",
-      "description": ""
+      "name": "Vendor screen tests",
+      "description": "Checks the vendor list, adding a firm, retiring one without losing history, approving the waiting quote and reporting a server refusal."
     },
     "apps/web/src/features/work-orders/work-orders.test.tsx": {
-      "name": "Work orders tests",
-      "description": ""
+      "name": "Technician workspace tests",
+      "description": "Asks for the technician's own work, ticks a checklist, and refuses a work log with no minutes or a status action the role cannot take."
     },
     "apps/web/src/i18n/fallback.test.ts": {
-      "name": "Fallback tests",
-      "description": ""
+      "name": "Translation fallback tests",
+      "description": "Pins the fallback order for a missing key — the other language, then the key path — with interpolation applied either way."
     },
     "apps/web/src/i18n/index.test.ts": {
-      "name": "I18n tests",
-      "description": ""
+      "name": "i18n setup tests",
+      "description": "Checks setup starts in Arabic with RTL and updates lang, direction, title and meta description on change, remembering the stored choice."
     },
     "apps/web/src/i18n/locales.test.ts": {
-      "name": "Locales tests",
-      "description": ""
+      "name": "Locale parity tests",
+      "description": "Compares the Arabic and English catalogues: same keys, no empties, nothing left untranslated, and index.html matching the Arabic copy."
     },
     "apps/web/src/i18n/screens.test.ts": {
-      "name": "Screens tests",
-      "description": ""
+      "name": "Screen copy coverage tests",
+      "description": "Reads the screens' t() calls and the server's recorded event types, failing when either lacks copy in Arabic or English."
     },
     "apps/web/src/lib/api.test.ts": {
-      "name": "API tests",
-      "description": ""
+      "name": "API client tests",
+      "description": "Checks the fetch wrapper sends the session cookie, prefixes the base url, serialises queries and maps every failure shape to ApiError."
     },
     "apps/web/src/lib/direction.test.ts": {
-      "name": "Direction tests",
-      "description": ""
+      "name": "Language direction tests",
+      "description": "Checks Arabic resolves to RTL, regional tags clamp to their base, other locales fall back to Arabic, and the stored choice is read."
     },
     "apps/web/src/lib/format.test.ts": {
-      "name": "Format tests",
-      "description": ""
+      "name": "Formatting tests",
+      "description": "Checks tables keep Western digits, Arabic prose gets Arabic-Indic, EGP keeps two decimals, and deadlines read as overdue or remaining."
     },
     "apps/web/src/lib/query-client.test.ts": {
-      "name": "Query client tests",
-      "description": ""
+      "name": "Query retry tests",
+      "description": "Checks the query client retries a 5xx or dropped connection once, never a 4xx or a mutation, and reports the failure through telemetry."
     },
     "apps/web/src/lib/sentry.test.ts": {
-      "name": "Sentry tests",
-      "description": ""
+      "name": "Sentry telemetry tests",
+      "description": "Checks telemetry stays off without a DSN, clamps a bad sample rate, tags crashes with request id and route, and scrubs emails."
     },
     "apps/web/src/lib/session-expiry.test.ts": {
       "name": "Session expiry tests",
-      "description": ""
+      "description": "Checks a 401 redirects only when a signed-in screen lost its session, not when the probe or sign-in calls answer 401."
     },
     "apps/web/src/lib/socket.test.ts": {
-      "name": "Socket tests",
-      "description": ""
+      "name": "Realtime socket tests",
+      "description": "Drives the socket client over a fake transport: fresh tickets per attempt, the status machine, room acks as values and the ack timeout."
     },
     "apps/web/src/lib/theme.test.ts": {
-      "name": "Theme tests",
-      "description": ""
+      "name": "Theme resolution tests",
+      "description": "Checks system follows the OS, an invalid stored value is ignored, painting sets the dark class, and persistence keeps the choice."
     },
     "apps/web/src/stores/theme-store.test.ts": {
       "name": "Theme store tests",
-      "description": ""
+      "description": "Checks the store saves system rather than what it resolved to, follows the OS until an explicit choice, and survives a storage error."
     },
     "apps/web/src/styles/reduced-motion.test.ts": {
       "name": "Reduced motion tests",
-      "description": ""
+      "description": "Reads globals.css to prove the reduced-motion block covers elements and pseudo-elements and beats Tailwind's own durations."
     },
     "apps/web/test/dev-server-binding.test.ts": {
       "name": "Dev server binding tests",
-      "description": ""
+      "description": "Reads vite.config.ts to prove the dev server binds the wildcard address and the port that resolves 127.0.0.1 links from emails."
     },
     "apps/web/test/setup.ts": {
-      "name": "Setup",
-      "description": ""
+      "name": "Shared test setup",
+      "description": "Configures jest-dom, a five-second async wait and stubs for matchMedia, ResizeObserver and the realtime socket, then cleans up."
     },
     "apps/worker/src/dead-letter.test.ts": {
-      "name": "Dead letter tests",
-      "description": ""
+      "name": "Dead letter sink tests",
+      "description": "Proves a dead-letter record reaches BullMQ with a colon-free id that repeats identically, and a missing job id stays visible as unknown."
+    },
+    "apps/worker/src/mail/index.test.ts": {
+      "name": "Mail driver tests",
+      "description": "Checks startup fails without a Resend key, and that non-production mail goes to DEV_TEST_EMAIL with a [DEV] subject."
+    },
+    "apps/worker/src/mail/resend.test.ts": {
+      "name": "Resend delivery tests",
+      "description": "Checks the Resend driver calls a rejected address or bad key permanent and a rate limit, server error or dead network transient."
+    },
+    "apps/worker/src/mail/suppressed.test.ts": {
+      "name": "Suppressed mail tests",
+      "description": "Checks the demo driver accepts a send without touching a transport and logs only the recipient, never the body."
+    },
+    "apps/worker/src/preventive-sweep.test.ts": {
+      "name": "Preventive sweep tests",
+      "description": "Checks the sweep logs counts only when it generated, blocked or resumed something, stays silent otherwise and lets failures propagate."
+    },
+    "apps/worker/src/processor.test.ts": {
+      "name": "Job processor tests",
+      "description": "Runs the real runJob: a tenantless scoped job and an id-less one dead-letter, a taken claim skips, a transient failure rethrows for retry."
+    },
+    "apps/worker/src/processors/cleanup.test.ts": {
+      "name": "Retention cleanup tests",
+      "description": "Checks the cleanup cutoffs through an injected clock, that it logs only real removals, and that it deletes only draft PDFs that exist."
     }
   }
 }

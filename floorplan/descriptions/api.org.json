@@ -1,150 +1,150 @@
 {
   "files": {
     "apps/api/src/modules/invitations/routes.ts": {
-      "name": "Invitations routes",
-      "description": "Exports InvitationsRouterOptions, createOrganizationInvitationsRouter, createPublicInvitationsRouter."
+      "name": "Invitation endpoints",
+      "description": "Wires the admin routers that list, create, resend and revoke invitations and the public preview-and-accept pair."
     },
     "apps/api/src/modules/invitations/service.ts": {
-      "name": "Service",
-      "description": "Exports InvitationServiceOptions, InvitationService."
+      "name": "Membership invitations",
+      "description": "Issues hashed seven-day invitation tokens, refusing addresses that already belong elsewhere, and turns acceptance into an active membership."
     },
     "apps/api/src/modules/memberships/routes.ts": {
-      "name": "Memberships routes",
-      "description": "Exports MembershipsRouterOptions, createMembershipsRouter, createOrganizationMembersRouter."
+      "name": "Membership endpoints",
+      "description": "Serves the caller's own membership and join request, and mounts the roster and member actions behind the tenant guard."
     },
     "apps/api/src/modules/memberships/service.ts": {
-      "name": "Service",
-      "description": "Exports TenantContext, MembershipServiceOptions, MembershipService."
+      "name": "Tenant membership rules",
+      "description": "Resolves the caller's tenant context and permissions, and enforces one live membership, approval and last-admin rules."
     },
     "apps/api/src/modules/organizations/routes.ts": {
-      "name": "Organizations routes",
-      "description": "Exports OrganizationsRouterOptions, createOrganizationsRouter."
+      "name": "Organization endpoints",
+      "description": "Exposes the public directory search and tenant creation, which re-issues the session cookie so it points at the new organization."
     },
     "apps/api/src/modules/organizations/service.ts": {
-      "name": "Service",
-      "description": "Exports OrganizationServiceOptions, OrganizationService."
+      "name": "Organization creation and search",
+      "description": "Creates a tenant with its six system roles, grants and first admin in one transaction, and searches the public directory by name."
     },
     "apps/api/src/modules/organizations/settings-routes.ts": {
-      "name": "Settings routes",
-      "description": "Exports OrganizationSettingsRouterOptions, createOrganizationSettingsRouter."
+      "name": "Organization settings endpoints",
+      "description": "Guards the settings read, update and delete with organization.manage and serves the public slug resolver without a session."
     },
     "apps/api/src/modules/organizations/settings.ts": {
-      "name": "Organizations settings",
-      "description": "Exports OrganizationSettingsServiceOptions, OrganizationSettingsService."
+      "name": "Organization settings service",
+      "description": "Patches tenant settings, reserves the old slug on rename, and schedules a deletion whose purge waits out a grace period."
     },
     "apps/api/src/modules/roles/routes.ts": {
-      "name": "Roles routes",
-      "description": "Exports RolesRouterOptions, createRolesRouter."
+      "name": "Role editor endpoints",
+      "description": "Serves the permission matrix and role create, duplicate and edit behind role.manage, plus a slim picker behind member.manage."
     },
     "apps/api/src/modules/roles/service.ts": {
-      "name": "Service",
-      "description": "Exports RoleServiceOptions, RoleService."
+      "name": "Role and permission matrix",
+      "description": "Reads and edits tenant roles, refusing system-role changes and any grant the actor lacks, and replaces the matrix on save."
     }
   },
   "routes": {
     "GET /invitations": {
-      "name": "Get invitations",
-      "description": ""
+      "name": "Open invitations",
+      "description": "Lists the tenant's live invitations with their role and expiry for a caller holding member.manage, hiding settled rows."
     },
     "POST /invitations": {
-      "name": "Create invitations",
-      "description": ""
+      "name": "Invite by email",
+      "description": "Queues an invitation mail, defaulting to the resident role and revoking any earlier live link for the same address."
     },
     "POST /invitations/:invitationId/resend": {
-      "name": "Create invitations resend",
-      "description": ""
+      "name": "Resend invitation",
+      "description": "Revokes the previous link and queues a fresh seven-day token to the same address, so only the newest one works."
     },
     "DELETE /invitations/:invitationId": {
-      "name": "Delete invitations",
-      "description": ""
+      "name": "Revoke invitation",
+      "description": "Withdraws a live invitation and marks it revoked, so its link later answers 410 instead of looking invalid."
     },
     "POST /invitations/preview": {
-      "name": "Create invitations preview",
-      "description": ""
+      "name": "Invitation preview",
+      "description": "Shows a link holder, with no session, which organization invited them, when the link expires, and whether they have an account."
     },
     "POST /invitations/accept": {
-      "name": "Create invitations accept",
-      "description": ""
+      "name": "Accept invitation",
+      "description": "Turns a token into an active membership, creating a verified account for a new address and refusing used, revoked or expired links."
     },
     "GET /me": {
-      "name": "Get me",
-      "description": ""
+      "name": "My membership",
+      "description": "Returns the caller's organization, status and roles, answering null data for a verified user who belongs nowhere yet."
     },
     "POST /join": {
-      "name": "Create join",
-      "description": ""
+      "name": "Request to join",
+      "description": "Joins the caller with the resident role when the tenant needs no approval, else records a pending request and mails its managers."
     },
     "GET /": {
-      "name": "Get root",
-      "description": ""
+      "name": "Member roster",
+      "description": "Lists every member with status and roles for a caller holding member.manage; a stranger gets 404 and an applicant 403."
     },
     "POST /:membershipId/approve": {
-      "name": "Create approve",
-      "description": ""
+      "name": "Approve member",
+      "description": "Activates a pending request with the chosen role, resident by default, then queues the approval email to the applicant."
     },
     "POST /:membershipId/reject": {
-      "name": "Create reject",
-      "description": ""
+      "name": "Reject join request",
+      "description": "Refuses a pending request by marking the membership suspended and emails the applicant that they were declined."
     },
     "DELETE /:membershipId": {
-      "name": "Delete root",
-      "description": ""
+      "name": "Remove member",
+      "description": "Suspends the membership, deletes its role grants and kills the member's sessions and sockets; the last admin is refused."
     },
     "PUT /:membershipId/roles": {
-      "name": "Replace roles",
-      "description": ""
+      "name": "Replace member roles",
+      "description": "Swaps the roles a member holds, refusing permissions the actor lacks and refusing to strip the last administrator."
     },
     "POST /:membershipId/suspend": {
-      "name": "Create suspend",
-      "description": ""
+      "name": "Suspend member",
+      "description": "Ends access at once but keeps the member's roles for a later restore, and destroys their sessions and live sockets."
     },
     "POST /:membershipId/reactivate": {
-      "name": "Create reactivate",
-      "description": ""
+      "name": "Reactivate member",
+      "description": "Restores a suspended member with the roles they kept, refusing if those grants are gone or they joined another organization."
     },
     "GET /search": {
-      "name": "Get search",
-      "description": ""
+      "name": "Find an organization",
+      "description": "Searches the public directory by name or slug with no session, requiring two characters and returning at most ten matches."
     },
     "POST /": {
-      "name": "Create root",
-      "description": ""
+      "name": "Create organization",
+      "description": "Creates a tenant with its six roles and the caller as org_admin, then re-mints the session cookie so it points there."
     },
     "GET /organizations/resolve/:slug": {
-      "name": "Get organizations resolve",
-      "description": ""
+      "name": "Resolve organization slug",
+      "description": "Maps a slug, including one an organization has renamed away from, to its current organization and flags the redirect."
     },
     "GET /organizations/:organizationId/settings": {
-      "name": "Get organizations settings",
-      "description": ""
+      "name": "Read organization settings",
+      "description": "Returns the tenant's name, slug, timezone and preference flags to a caller holding organization.manage."
     },
     "PATCH /organizations/:organizationId/settings": {
-      "name": "Update organizations settings",
-      "description": ""
+      "name": "Update organization settings",
+      "description": "Applies a settings patch, reserving the old slug when it renames and refusing a slug another tenant used before."
     },
     "DELETE /organizations/:organizationId": {
-      "name": "Delete organizations",
-      "description": ""
+      "name": "Schedule organization deletion",
+      "description": "Ends access immediately, drops the directory entry and returns the purge date, then signs out and evicts every member."
     },
     "GET /organizations/:organizationId/roles/options": {
-      "name": "Get roles options",
-      "description": ""
+      "name": "Role picker options",
+      "description": "Lists role ids and names for invitation and approval dialogs, behind member.manage rather than the role editor's permission."
     },
     "GET /organizations/:organizationId/roles": {
-      "name": "Get organizations roles",
-      "description": ""
+      "name": "Permission matrix",
+      "description": "Returns every role with its allow and deny grants and holder count; needs role.manage, so plain members cannot read it."
     },
     "POST /organizations/:organizationId/roles": {
-      "name": "Create organizations roles",
-      "description": ""
+      "name": "Create role",
+      "description": "Adds a tenant role with the posted grants, refusing the whole call when the editor does not hold one of them."
     },
     "POST /organizations/:organizationId/roles/:roleId/duplicate": {
-      "name": "Create roles duplicate",
-      "description": ""
+      "name": "Duplicate role",
+      "description": "Copies any role, including a shipped system one, into an editable tenant role with the same grants and a copy suffix."
     },
     "PATCH /organizations/:organizationId/roles/:roleId": {
-      "name": "Update organizations roles",
-      "description": ""
+      "name": "Edit role",
+      "description": "Updates a tenant role's name, description, matrix or disabled flag, replacing grants and refusing edits to system roles."
     }
   }
 }

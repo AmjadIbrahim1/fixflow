@@ -1,84 +1,84 @@
 {
   "files": {
     "apps/api/src/openapi/document.ts": {
-      "name": "Document",
-      "description": "Exports generateOpenApiDocument."
+      "name": "Document generator",
+      "description": "Generates the OpenAPI 3.1 document from the registry per request and fills in path-derived operationIds so SDK generators get stable names."
     },
     "apps/api/src/openapi/extend-zod.ts": {
-      "name": "Extend zod",
-      "description": ""
+      "name": "Zod OpenAPI patch",
+      "description": "Installs `.openapi()` on Zod as a one-line import side effect, so every path module can tag schemas before registering them."
     },
     "apps/api/src/openapi/paths/assets.ts": {
-      "name": "Assets",
-      "description": "Exports registerAssetPaths."
+      "name": "Assets contract",
+      "description": "Registers the asset list, detail, history, create and update operations, reusing the router's own request and response schemas."
     },
     "apps/api/src/openapi/paths/attachments.ts": {
-      "name": "Attachments",
-      "description": "Exports registerAttachmentPaths."
+      "name": "Attachments contract",
+      "description": "Documents the presign and attach upload flows and allowed content types, deliberately leaving the raw signed-download route out."
     },
     "apps/api/src/openapi/paths/auth.ts": {
-      "name": "Auth",
-      "description": "Exports registerAuthPaths."
+      "name": "Auth contract",
+      "description": "Documents register, verify, resend, login, logout, me, tenant switch, password reset and email change with the session-cookie scheme."
     },
     "apps/api/src/openapi/paths/billing.ts": {
-      "name": "Billing",
-      "description": "Exports registerBillingPaths."
+      "name": "Billing contract",
+      "description": "Registers the invoice draft, issue, payment and void operations for completed work orders, with their path parameters and errors."
     },
     "apps/api/src/openapi/paths/categories.ts": {
-      "name": "Categories",
-      "description": "Exports registerCategoryPaths."
+      "name": "Categories contract",
+      "description": "Describes the maintenance category tree as explicit root, branch and leaf levels rather than a recursive schema, plus create and update."
     },
     "apps/api/src/openapi/paths/invitations.ts": {
-      "name": "Invitations",
-      "description": "Exports registerInvitationPaths."
+      "name": "Invitations contract",
+      "description": "Documents invitations, the member roster, member role replacement and the role options the invite form offers."
     },
     "apps/api/src/openapi/paths/notifications.ts": {
-      "name": "Notifications",
-      "description": "Exports registerNotificationPaths."
+      "name": "Notifications contract",
+      "description": "Documents the caller's own inbox, unread count, read and read-all, and the per-user notification preferences."
     },
     "apps/api/src/openapi/paths/organizations.ts": {
-      "name": "Organizations",
-      "description": "Exports registerOrganizationPaths."
+      "name": "Organizations contract",
+      "description": "Documents organization search, join requests, the membership decision, organization settings and the tenant switch."
     },
     "apps/api/src/openapi/paths/preventive.ts": {
-      "name": "Preventive",
-      "description": "Exports registerPreventivePaths."
+      "name": "Preventive contract",
+      "description": "Registers recurring schedule list, detail, create and update for the plans the worker turns into requests and work orders."
     },
     "apps/api/src/openapi/paths/properties.ts": {
-      "name": "Properties",
-      "description": "Exports registerPropertyPaths."
+      "name": "Properties contract",
+      "description": "Documents properties, their buildings, units and unit members, including the restore operation for a retired property."
     },
     "apps/api/src/openapi/paths/realtime.ts": {
-      "name": "Realtime",
-      "description": ""
+      "name": "Realtime contract",
+      "description": "Documents only the bodyless ticket bootstrap behind the tenant guard, saying the socket protocol itself is out of scope for OpenAPI."
     },
     "apps/api/src/openapi/paths/reports.ts": {
-      "name": "Reports",
-      "description": "Exports registerReportPaths."
+      "name": "Reports contract",
+      "description": "Documents dashboard metrics plus the CSV and PDF exports of requests and work orders, parsed from one opaque file segment."
     },
     "apps/api/src/openapi/paths/requests.ts": {
-      "name": "Requests",
-      "description": "Exports registerRequestPaths."
+      "name": "Requests contract",
+      "description": "Registers raise, update, status change, comment, cancel, reopen, related requests, activity history and the feed."
     },
     "apps/api/src/openapi/paths/roles.ts": {
-      "name": "Roles",
-      "description": "Exports registerRolePaths."
+      "name": "Roles contract",
+      "description": "Documents the role editor: list, detail, create, update and duplicate, including the allow/deny permission matrix."
     },
     "apps/api/src/openapi/paths/sla.ts": {
-      "name": "Sla",
-      "description": "Exports registerSlaPaths."
+      "name": "SLA contract",
+      "description": "Registers policy list, detail, create and update plus the overdue queue's row shape, declared here because only this document reads it."
     },
     "apps/api/src/openapi/paths/vendors.ts": {
-      "name": "Vendors",
-      "description": "Exports registerVendorPaths."
+      "name": "Vendors contract",
+      "description": "Documents vendors, their assignment to work orders, quotes and the decision on each, and the vendor's own work-order view."
     },
     "apps/api/src/openapi/paths/work-orders.ts": {
-      "name": "Work orders",
-      "description": "Exports registerWorkOrderPaths."
+      "name": "Work orders contract",
+      "description": "Registers dispatch, assign, auto-assign, status changes, tasks and work logs for the jobs carved out of a request."
     },
     "apps/api/src/openapi/registry.ts": {
-      "name": "Registry",
-      "description": ""
+      "name": "OpenAPI registry",
+      "description": "Holds the shared registry every path module registers into, defines ErrorEnvelope and the session-cookie scheme, then calls each registration."
     }
   }
 }
