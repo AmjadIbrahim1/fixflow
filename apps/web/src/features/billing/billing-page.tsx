@@ -13,9 +13,9 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Card, CardContent, CardHeader, CardTitle, Field, Input } from '@/components/ui/primitives';
-import { useActiveOrganizationId } from '@/features/auth/use-session';
 import { useWorkOrders } from '@/features/work-orders/use-work-orders';
 import { errorMessageKey } from '@/lib/api-errors';
+import { useActiveOrganizationId } from '@/session/use-session';
 
 /**
  * The invoice list (P11-T2).

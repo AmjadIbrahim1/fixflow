@@ -7,9 +7,9 @@ import { NotificationItem } from './notification-item';
 import { useNotificationMutations, useNotifications, useUnreadCount } from './use-notifications';
 
 import { Button } from '@/components/ui/button';
-import { useActiveOrganizationId } from '@/features/auth/use-session';
 import { useSocket } from '@/hooks/use-socket';
 import { cn } from '@/lib/cn';
+import { useActiveOrganizationId } from '@/session/use-session';
 
 /**
  * The bell in the app header (P8-T5).

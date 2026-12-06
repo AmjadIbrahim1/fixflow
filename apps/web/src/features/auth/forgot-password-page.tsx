@@ -3,13 +3,13 @@ import { Mail } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { authApi } from './auth-api';
 import { AuthInput, SubmitButton } from './auth-fields';
 import { AuthLayout, AuthNotice, BackToSite, FormError } from './auth-layout';
 
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/primitives';
 import { errorMessageKey } from '@/lib/api-errors';
+import { authApi } from '@/session/auth-api';
 
 /**
  * "Forgot my password".

@@ -7,11 +7,11 @@ import { z } from 'zod';
 
 import { AuthInput, PasswordInput, SubmitButton } from './auth-fields';
 import { AuthLayout, BackToSite, FormError } from './auth-layout';
-import { useSessionState } from './session-context';
-import { useDemoStatus, useRegister } from './use-session';
 
 import { Field } from '@/components/ui/primitives';
 import { errorMessageKey } from '@/lib/api-errors';
+import { useSessionState } from '@/session/session-context';
+import { useDemoStatus, useRegister } from '@/session/use-session';
 import { useLanguageStore } from '@/stores/language-store';
 
 const schema = z.object({

@@ -3,9 +3,9 @@ import { useTranslation } from 'react-i18next';
 import { Navigate } from 'react-router';
 
 import { AuthLayout } from './auth-layout';
-import { useLogout, useMe, useMembership } from './use-session';
 
 import { Button } from '@/components/ui/button';
+import { useLogout, useMe, useMembership } from '@/session/use-session';
 
 /**
  * The screen a member sees between asking to join and being approved.

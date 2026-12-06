@@ -7,10 +7,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import LoginPage from './login-page';
 import RegisterPage from './register-page';
-import { SessionProvider } from './session-context';
 
 import { resources } from '@/i18n';
 import { createQueryClient } from '@/lib/query-client';
+import { SessionProvider } from '@/session/session-context';
 
 /**
  * A signed-in person is not shown the sign-in or registration form.

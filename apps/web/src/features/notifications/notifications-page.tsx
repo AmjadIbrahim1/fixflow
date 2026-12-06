@@ -7,8 +7,8 @@ import { useNotificationFeed, useNotificationMutations, useUnreadCount } from '.
 
 import { Page } from '@/components/layout/page';
 import { Button } from '@/components/ui/button';
-import { useActiveOrganizationId } from '@/features/auth/use-session';
 import { cn } from '@/lib/cn';
+import { useActiveOrganizationId } from '@/session/use-session';
 
 /**
  * The full inbox (P8-T5).

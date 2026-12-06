@@ -15,7 +15,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Card, CardContent, CardHeader, CardTitle, Field, Input } from '@/components/ui/primitives';
-import { useActiveOrganizationId } from '@/features/auth/use-session';
+import { useActiveOrganizationId } from '@/session/use-session';
 
 const buildingSchema = z.object({
   name: z.string().trim().min(1, 'properties.form.nameRequired').max(120),

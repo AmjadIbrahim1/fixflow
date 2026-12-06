@@ -5,8 +5,8 @@ import { Toaster } from 'sonner';
 
 import type { i18n as I18nInstance } from 'i18next';
 
-import { SessionProvider } from '@/features/auth/session-context';
 import { createQueryClient } from '@/lib/query-client';
+import { SessionProvider } from '@/session/session-context';
 import { useThemeStore, watchSystemTheme } from '@/stores/theme-store';
 
 export interface ProvidersProps {

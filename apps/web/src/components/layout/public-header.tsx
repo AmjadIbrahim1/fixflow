@@ -6,8 +6,8 @@ import { LanguageSwitcher } from './language-switcher';
 import { ThemeToggle } from './theme-toggle';
 
 import { Button } from '@/components/ui/button';
-import { useSessionState } from '@/features/auth/session-context';
 import { cn } from '@/lib/cn';
+import { useSessionState } from '@/session/session-context';
 
 /**
  * The header a visitor meets — the landing page and every authentication screen.

@@ -6,7 +6,7 @@ import { useOrganizationSettings } from './use-settings';
 
 import { Page } from '@/components/layout/page';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/primitives';
-import { useActiveOrganizationId } from '@/features/auth/use-session';
+import { useActiveOrganizationId } from '@/session/use-session';
 
 interface Section {
   to: string;

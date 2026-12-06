@@ -13,9 +13,9 @@ import type { Language } from '@/lib/direction';
 import { Page } from '@/components/layout/page';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/primitives';
-import { useActiveOrganizationId } from '@/features/auth/use-session';
 import { isApiError } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
+import { useActiveOrganizationId } from '@/session/use-session';
 
 /**
  * The operations dashboard (P9-T2).

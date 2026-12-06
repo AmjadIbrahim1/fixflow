@@ -14,8 +14,8 @@ import type { LucideIcon } from 'lucide-react';
 
 import { PublicHeader } from '@/components/layout/public-header';
 import { Button } from '@/components/ui/button';
-import { useSessionState } from '@/features/auth/session-context';
 import { cn } from '@/lib/cn';
+import { useSessionState } from '@/session/session-context';
 import { useLanguageStore } from '@/stores/language-store';
 
 /**

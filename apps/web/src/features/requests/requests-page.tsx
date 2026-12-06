@@ -15,7 +15,7 @@ import { Page } from '@/components/layout/page';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Card, Input } from '@/components/ui/primitives';
-import { useActiveOrganizationId } from '@/features/auth/use-session';
+import { useActiveOrganizationId } from '@/session/use-session';
 
 const STATUSES: RequestStatus[] = [
   'pending',

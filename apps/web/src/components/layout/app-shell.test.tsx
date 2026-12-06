@@ -79,7 +79,7 @@ async function renderShell(language: 'ar' | 'en') {
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={createQueryClient()}>
         <MemoryRouter initialEntries={['/app/dashboard']}>
-          <AppShell />
+          <AppShell notifications={<span data-testid="bell-stub" />} />
         </MemoryRouter>
       </QueryClientProvider>
     </I18nextProvider>,

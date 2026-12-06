@@ -1,5 +1,5 @@
 import { Menu, X } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, NavLink, Outlet } from 'react-router';
 
@@ -9,10 +9,9 @@ import { LanguageSwitcher } from '@/components/layout/language-switcher';
 import { navItemsFor } from '@/components/layout/nav-items';
 import { ThemeToggle } from '@/components/layout/theme-toggle';
 import { Button } from '@/components/ui/button';
-import { useMembership } from '@/features/auth/use-session';
-import { NotificationBell } from '@/features/notifications/notification-bell';
 import { useRealtimeInvalidation } from '@/hooks/realtime-invalidation';
 import { cn } from '@/lib/cn';
+import { useMembership } from '@/session/use-session';
 
 /**
  * The application shell.
@@ -21,8 +20,16 @@ import { cn } from '@/lib/cn';
  * the left in English without a direction-specific branch: `border-e` and
  * `inset-inline-start` resolve against `dir`. That is the whole RTL strategy —
  * one layout, logical properties, no mirrored copy of the CSS.
+ *
+ * **`notifications` is a slot, not an import (P13-T10).** The bell belongs to the
+ * notifications feature and the shell belongs to the layout kit; importing one
+ * from the other made every feature that renders the shell part of a cycle
+ * (`components → features → components`, 95 files). The shell renders whatever
+ * the app layer hands it, and `router.tsx` — already the composition root and
+ * already feature-aware — passes `<NotificationBell />`. Same element, same place
+ * in the header, no dependency pointing back.
  */
-export function AppShell() {
+export function AppShell({ notifications }: { notifications: ReactNode }) {
   const { t } = useTranslation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const membership = useMembership(true);
@@ -128,7 +135,7 @@ export function AppShell() {
 
           <div className="flex-1" />
 
-          <NotificationBell />
+          {notifications}
           <LanguageSwitcher />
           <ThemeToggle />
           <UserMenu />

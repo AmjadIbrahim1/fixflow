@@ -8,8 +8,8 @@ import { navItemsFor } from './nav-items';
 
 import type { KeyboardEvent } from 'react';
 
-import { useSessionState } from '@/features/auth/session-context';
-import { useLogout, useMembership } from '@/features/auth/use-session';
+import { useSessionState } from '@/session/session-context';
+import { useLogout, useMembership } from '@/session/use-session';
 
 /** Distance from the viewport edge, so the menu never touches it. */
 const EDGE = 8;

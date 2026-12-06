@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { settingsApi } from './settings-api';
 
-import { authKeys } from '@/features/auth/use-session';
+import { authKeys } from '@/session/use-session';
 
 /**
  * Query keys for the organization settings (P10-T3).

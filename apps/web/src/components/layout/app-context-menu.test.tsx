@@ -8,9 +8,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppContextMenu } from './app-context-menu';
 
-import { SessionProvider } from '@/features/auth/session-context';
 import { resources } from '@/i18n';
 import { createQueryClient } from '@/lib/query-client';
+import { SessionProvider } from '@/session/session-context';
 
 /**
  * The signed-in quick-navigation menu (owner request, 2026-12-05).

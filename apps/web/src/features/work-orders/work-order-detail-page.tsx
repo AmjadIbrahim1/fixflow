@@ -12,9 +12,9 @@ import { PriorityLabel } from '@/components/domain/status-badge';
 import { Page } from '@/components/layout/page';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, Input } from '@/components/ui/primitives';
-import { useActiveOrganizationId, useMembership } from '@/features/auth/use-session';
 import { SlaBadge } from '@/features/sla/sla-badge';
 import { formatDateTime } from '@/lib/format';
+import { useActiveOrganizationId, useMembership } from '@/session/use-session';
 
 /**
  * The actions a person can take on a job, in the order a job is worked.

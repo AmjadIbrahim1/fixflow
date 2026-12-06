@@ -9,7 +9,7 @@ import type { NotificationChannel, NotificationType } from '@fixflow/shared';
 
 import { Page } from '@/components/layout/page';
 import { Button } from '@/components/ui/button';
-import { useActiveOrganizationId } from '@/features/auth/use-session';
+import { useActiveOrganizationId } from '@/session/use-session';
 
 /**
  * The preference matrix (P8-T5, consuming P8-T3's endpoints).

@@ -8,7 +8,7 @@ import { Page } from '@/components/layout/page';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/primitives';
-import { useActiveOrganizationId } from '@/features/auth/use-session';
+import { useActiveOrganizationId } from '@/session/use-session';
 
 /**
  * One unit: where it is, who is attached to it, and what equipment lives in it

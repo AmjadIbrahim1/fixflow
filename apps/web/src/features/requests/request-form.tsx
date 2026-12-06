@@ -14,11 +14,11 @@ import type { PropertySummary } from '@/features/properties/properties-api';
 
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/primitives';
-import { useActiveOrganizationId } from '@/features/auth/use-session';
 import { useProperties } from '@/features/properties/use-properties';
 import { errorMessageKey } from '@/lib/api-errors';
 import { readDraft, saveDraft, clearDraft } from '@/lib/form-draft';
 import { translateError } from '@/lib/form-errors';
+import { useActiveOrganizationId } from '@/session/use-session';
 
 /** The largest image the API accepts, and how many may be attached (edgeCases Q65). */
 const MAX_IMAGES = 5;

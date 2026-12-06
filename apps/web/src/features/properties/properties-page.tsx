@@ -22,8 +22,8 @@ import { Page } from '@/components/layout/page';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Card, Field, Input } from '@/components/ui/primitives';
-import { useActiveOrganizationId } from '@/features/auth/use-session';
 import { formatDate } from '@/lib/format';
+import { useActiveOrganizationId } from '@/session/use-session';
 
 const columnHelper = createColumnHelper<PropertySummary>();
 

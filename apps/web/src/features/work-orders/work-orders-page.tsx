@@ -14,9 +14,9 @@ import { Page } from '@/components/layout/page';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/primitives';
-import { useActiveOrganizationId } from '@/features/auth/use-session';
 import { SlaBadge } from '@/features/sla/sla-badge';
 import { formatDateTime, formatDeadline } from '@/lib/format';
+import { useActiveOrganizationId } from '@/session/use-session';
 
 const GROUP_ORDER: WorkOrderGroupKey[] = ['overdue', 'inProgress', 'scheduled', 'done'];
 

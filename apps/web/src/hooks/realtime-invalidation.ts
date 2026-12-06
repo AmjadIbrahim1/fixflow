@@ -6,7 +6,7 @@ import { useRealtimeClient, useSocket } from './use-socket';
 
 import type { RealtimeEventName } from '@fixflow/shared';
 
-import { useActiveOrganizationId } from '@/features/auth/use-session';
+import { useActiveOrganizationId } from '@/session/use-session';
 
 /**
  * Turns realtime hints into cache invalidation (P8-T5).

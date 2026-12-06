@@ -1,11 +1,10 @@
 import { useTranslation } from 'react-i18next';
 import { Navigate, useLocation } from 'react-router';
 
-import { useMe, useMembership } from './use-session';
-
 import type { ReactNode } from 'react';
 
 import { LoadingScreen } from '@/components/layout/loading-screen';
+import { useMe, useMembership } from '@/session/use-session';
 
 /**
  * The app boundary.

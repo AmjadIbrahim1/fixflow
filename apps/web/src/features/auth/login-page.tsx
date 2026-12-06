@@ -7,11 +7,11 @@ import { z } from 'zod';
 
 import { AuthInput, PasswordInput, SubmitButton } from './auth-fields';
 import { AuthLayout, AuthNotice, BackToSite, FormError } from './auth-layout';
-import { useSessionState } from './session-context';
-import { useLogin } from './use-session';
 
 import { Field } from '@/components/ui/primitives';
 import { errorMessageKey } from '@/lib/api-errors';
+import { useSessionState } from '@/session/session-context';
+import { useLogin } from '@/session/use-session';
 
 /**
  * Sign in.

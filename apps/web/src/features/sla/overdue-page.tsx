@@ -12,7 +12,7 @@ import { PriorityLabel, StatusBadge } from '@/components/domain/status-badge';
 import { Page } from '@/components/layout/page';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/primitives';
-import { useActiveOrganizationId } from '@/features/auth/use-session';
+import { useActiveOrganizationId } from '@/session/use-session';
 
 /**
  * The overdue queue (P7-T5).

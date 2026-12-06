@@ -8,6 +8,7 @@ import { LoadingScreen } from '@/components/layout/loading-screen';
 import { RouteError } from '@/components/layout/route-error';
 import { RequireActiveMembership } from '@/features/auth/require-auth';
 import { NotFoundPage } from '@/features/misc/not-found-page';
+import { NotificationBell } from '@/features/notifications/notification-bell';
 
 /**
  * Route-level code splitting.
@@ -123,7 +124,7 @@ export const routes: RouteObject[] = [
         path: '/app',
         element: (
           <RequireActiveMembership>
-            <AppShell />
+            <AppShell notifications={<NotificationBell />} />
           </RequireActiveMembership>
         ),
         errorElement: <RouteError />,

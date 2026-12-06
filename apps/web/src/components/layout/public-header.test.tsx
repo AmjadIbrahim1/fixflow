@@ -7,9 +7,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PublicHeader } from './public-header';
 
-import { SessionProvider } from '@/features/auth/session-context';
 import { resources } from '@/i18n';
 import { createQueryClient } from '@/lib/query-client';
+import { SessionProvider } from '@/session/session-context';
 
 /**
  * The public header's account entry (regression, 2026-12-05).

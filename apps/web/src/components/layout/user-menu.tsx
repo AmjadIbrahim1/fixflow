@@ -2,7 +2,7 @@ import { LogOut, User } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
-import { useLogout, useMe } from '@/features/auth/use-session';
+import { useLogout, useMe } from '@/session/use-session';
 
 /**
  * Who you are, and the way out.

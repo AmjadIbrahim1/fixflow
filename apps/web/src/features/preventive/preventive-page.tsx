@@ -17,9 +17,9 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Card, CardContent, CardHeader, CardTitle, Field, Input } from '@/components/ui/primitives';
-import { useActiveOrganizationId } from '@/features/auth/use-session';
 import { useProperties } from '@/features/properties/use-properties';
 import { errorMessageKey } from '@/lib/api-errors';
+import { useActiveOrganizationId } from '@/session/use-session';
 
 /**
  * Preventive maintenance (P10-T5).

@@ -20,8 +20,8 @@ import {
   Field,
   Input,
 } from '@/components/ui/primitives';
-import { useActiveOrganizationId } from '@/features/auth/use-session';
 import { errorMessageKey } from '@/lib/api-errors';
+import { useActiveOrganizationId } from '@/session/use-session';
 
 /** The zones an Egyptian operations team actually picks, offered as suggestions. */
 const COMMON_ZONES = ['Africa/Cairo', 'Europe/London', 'Asia/Riyadh', 'Asia/Dubai', 'UTC'];

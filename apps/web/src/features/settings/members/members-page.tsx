@@ -12,9 +12,9 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Card, Field, Input } from '@/components/ui/primitives';
-import { useActiveOrganizationId } from '@/features/auth/use-session';
 import { errorMessageKey } from '@/lib/api-errors';
 import { formatDate } from '@/lib/format';
+import { useActiveOrganizationId } from '@/session/use-session';
 
 /** Which dialog is open, and about what. */
 type DialogState =
