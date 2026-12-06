@@ -1,4 +1,4 @@
-# FixFlow — Master Implementation Plan
+﻿# FixFlow — Master Implementation Plan
 
 > **ملخص عربي سريع:** الخطة مقسّمة إلى 14 مرحلة متتابعة (P0 → P13). كل مرحلة فيها مهام مرقّمة (P0-T1…) بملفاتها واختباراتها وأمر التحقق منها وشرط الخروج. لا نبدأ مرحلة قبل تنفيذ شرط خروج المرحلة السابقة والتحقق منه بالأدلة. كل مهمة تُنفّذ بـ TDD (اختبار يفشل → كود → اختبار ينجح → commit) وتُسجّل في `project.md`. الشريحة الرأسية (تسجيل دخول → طلب صيانة → إسناد → فني → إغلاق) تكتمل في نهاية P6، وكل ما بعدها تعميق وتوسيع.
 
@@ -1274,6 +1274,20 @@ its tests:
 - **Verify:** every one of the 133 API operations probed without a session; RBAC and tenancy probed with three real accounts; RLS probed in SQL as the runtime role; the seven gates run to completion.
 - **Status:** ✅ done 2026-12-06 — **112 × 401**, 16 × 400 only for malformed bodies (401 with a valid one), 1 × 404, 4 legitimate successes (`/health/live`, `/health/ready`, `/echo`, `logout` 204); resident/technician get **403** on admin surfaces and **404** for another tenant; `fixflow_app` is `NOSUPERUSER NOBYPASSRLS` and a tenant transaction sees 5 of 48 requests; a foreign `Origin` gets **403 `CSRF_ORIGIN_REJECTED`**; the dev password is refused when `NODE_ENV=production`. Gates: `pnpm test` **1 418 tests / 174 files**, `pnpm e2e` **9 passed**, typecheck ×7, lint ×7, build ×7 (after redirecting `TEMP` — an esbuild temp-file `Access is denied` on this machine, not a code fault), `knip`, `format:check`. **Verdict: not production-ready** — no deployment performed, no backup/restore story, `register`/`resend-verification`/`change-email` unthrottled, `/echo` public, and no external credential (Neon, Upstash, R2, Resend, Sentry) available to test. `project.md` §52.
 
+### P13-T12 — Inbox-free demo registration, and a mail driver that is not a demo decision
+
+- **Files:** `apps/api/src/modules/{auth/service.ts,demo/routes.ts}`, `apps/api/src/server.ts`, `packages/contracts/src/auth.ts`, `apps/web/src/features/auth/{register-page,login-page,auth-api,use-session}.tsx|ts`, `apps/web/src/lib/{api-errors.ts,api-errors.test.ts}`, `apps/web/src/i18n/locales/{ar,en}.json`, `apps/worker/src/main.ts`, `apps/worker/src/mail/suppressed.ts`, `infrastructure/compose/docker-compose.yml`, `.env.example`
+- **Deliverable:** a visitor must be able to create an account and sign in on a demo deployment that has no deliverable mailbox, and the register screen must say so before they type; outbound mail must follow an explicit setting rather than the demo flag; and the CSRF origin refusal must name the setting to fix instead of reporting a generic failure.
+- **Verify:** registering on demo mode creates a verified account with no token and no job and the account can sign in immediately; a non-demo service still requires verification; the same flow works from the LAN origin the dev server prints; a test pins the new error-code mapping; `MAIL_DRIVER=none` never calls a transport.
+- **Status:** ✅ done 2026-12-06 — the reported "تعذّر تنفيذ الطلب" was reproduced as `403 CSRF_ORIGIN_REJECTED` from the LAN origin and fixed on both layers (the code→copy map gained `originRejected`, and `.env` gained the origin). `DEMO_MODE=true` now creates the account verified, queues nothing and answers `requiresEmailVerification:false` (contract widened from `z.literal(true)` to `z.boolean()`); `GET /api/v1/demo/status` — mounted only with the demo — drives the note and the redirect in the UI. `MAIL_DRIVER` gained `none` and demo mode stopped deciding the transport; Mailpit left the dev compose and the docs. **Tests: +11** (3 api demo-mode integration, 4 web demo journey, 4 error-mapping). Live in Chromium from `192.168.1.62:5173`: note → register **201** → banner → login **200** → `/join`. `project.md` §53.
+
+### P13-T13 — SEO audit (Claude SEO)
+
+- **Files:** `docs/seo/fixflow-audit/**` (report, plan, envelope, fix kit, raw evidence)
+- **Deliverable:** run the `claude-seo` plugin against the project's only public surface and produce a scored, evidence-backed report plus a sequenced action plan, without pretending that unmeasured things were measured.
+- **Verify:** `validate_audit_data.py` passes; every finding cites an observation; the fix kit is generated but not applied; the report states what could not be measured.
+- **Status:** ✅ done 2026-12-06 — cloned `AgriciDaniel/claude-seo`; its crawler refuses a loopback host by design, so the audit used the plugin's own `page_checks.py` on the raw response and the Chromium-rendered DOM, Lighthouse 12 against the production build, and HTTP probes of `/robots.txt`, `/sitemap.xml`, `/manifest.webmanifest`, `/favicon.ico`. **Health score 45/100** (`validate_audit_data.py` → 7 checks, 0 errors, 0 warnings): Technical 35, Content 45, On-Page 70, Schema 0, AI readiness 25, Images 70, Performance 68. The headline defects: robots.txt and sitemap.xml both answer 200 with the SPA shell, the raw HTML has no `h1`/copy/links, nothing carries canonical/OG/JSON-LD, and LCP measured 5.4 s with 870 KiB of JS. No Search Console, CrUX, backlink or keyword data was available and none was invented. `project.md` §53.4.
+
 ### Phase 13 — Exit verification
 
 Live demo URL returns 200; login with demo credentials works; one full request lifecycle executed on production; `/health/ready` green; Sentry shows no unresolved errors from the walkthrough; README steps reproduced on a clean machine.
@@ -1331,7 +1345,7 @@ Live demo URL returns 200; login with demo credentials works; one full request l
 | P10 Admin, vendors, preventive | ✅ done & verified                                                                                                                                      | 2026-12-03       |
 | P11 Billing                    | ✅ done & verified                                                                                                                                      | 2026-12-03       |
 | P12 Testing & quality          | ✅ done & verified (T1–T5; hosted run 47525377385 green)                                                                                                | 2026-12-05       |
-| P13 DevOps & demo              | 🟨 in progress (T1 Dockerfiles ✅; T2 compose profile ✅; T3 image publish ✅; T4 deployment config ✅; T5 observability ✅; T6 seed + sandbox ✅; T7 docs ✅; T8 map ✅; T9 architecture diagnosis ✅; T10 purged-tenant job safety ✅; T11 closing audit ✅ — tasks complete; phase exit gate (live demo) open, and the audit lists four operational gaps before production) | —                |
+| P13 DevOps & demo              | 🟨 in progress (T1 Dockerfiles ✅; T2 compose profile ✅; T3 image publish ✅; T4 deployment config ✅; T5 observability ✅; T6 seed + sandbox ✅; T7 docs ✅; T8 map ✅; T9 architecture diagnosis ✅; T10 purged-tenant job safety ✅; T11 closing audit ✅; T12 inbox-free demo registration + mail driver ✅; T13 SEO audit ✅ — tasks complete; phase exit gate (live demo) open, and the audit lists four operational gaps before production) | —                |
 
 Status legend: ⬜ not started · 🟨 in progress · ✅ done & verified · ⛔ blocked (note why in `project.md`).
 

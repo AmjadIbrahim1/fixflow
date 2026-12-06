@@ -1,4 +1,4 @@
-# FixFlow — Project Log & Status
+﻿# FixFlow — Project Log & Status
 
 > **Living document.** Every completed task gets a status row ticked and a log line appended. Read this first when resuming a session; read `Plan.md` for the full task detail.
 >
@@ -4162,3 +4162,127 @@ recurring worker defect. What blocks a real deployment is operational, in this o
 Once 1–4 are closed, the remaining readiness questions are the ordinary ones for a demo: a custom
 domain (still deferred), the audit log (still deferred by decision), and a calendar view (deferred
 by decision).
+
+---
+
+## 53. The sign-in that always failed, inbox-free demo registration, Resend for real, and an SEO audit (2026-12-06)
+
+### 53.1 The bug the owner reported
+
+**Symptom:** creating an account or signing in from the browser answered "تعذّر تنفيذ الطلب. حاول مرة
+أخرى." with correct credentials.
+
+**Reproduced exactly**, in a real browser, by opening the app at the address the dev server prints as
+"Network" (`http://192.168.1.62:5173`) instead of `127.0.0.1`:
+
+```text
+POST /api/v1/auth/login -> 403 CSRF_ORIGIN_REJECTED
+alerts: ["تعذّر تنفيذ الطلب. حاول مرة أخرى."]
+```
+
+**Cause, two layers.** The API's CSRF origin guard allows only the origins in `CORS_ORIGINS`
+(`127.0.0.1:5173`, `localhost:5173`), so the LAN origin was refused — correctly. What made it
+*undiagnosable* is that `CSRF_ORIGIN_REJECTED` was not in the web's code→copy map, so it fell through
+to `errors.generic`, the one message that suggests the problem is transient. A person could retry
+forever.
+
+**Fix, both layers.**
+
+1. `apps/web/src/lib/api-errors.ts` maps `CSRF_ORIGIN_REJECTED` to `auth.errors.originRejected`, which
+   names the setting: "open the app at the address in `WEB_PUBLIC_URL`, or add your address to
+   `CORS_ORIGINS`". Arabic and English copy added; a new `api-errors.test.ts` pins the mapping, the
+   fallback, and the "anything that is not an API error" case.
+2. `.env` gained the LAN origin. `.env.example` now explains that any other address must be added,
+   and that a missing origin is a specific 403 rather than a vague failure.
+
+Every protected route was re-probed unauthenticated afterwards: 112 × `401`, 16 × `400` for a
+malformed body (401 with a valid one), and the four legitimate public successes. No auth bypass.
+
+### 53.2 Registration without an inbox (demo mode)
+
+**Why it was needed:** the demo's Resend account has no verified domain, so the provider accepts only
+its owner's address and rejects everything else —
+
+```text
+Resend rejected the message (403): You can only send testing emails to your own email address
+(…) To send emails to other recipients, please verify a domain at resend.com/domains
+```
+
+— which means a new visitor could register and then never confirm, because the "check your inbox"
+screen promised a link the provider would not deliver.
+
+**What changed.** `DEMO_MODE=true` now makes `POST /api/v1/auth/register` create the account **already
+verified** and queue no message (no token row, no job), and answer
+`{"requiresEmailVerification": false}`. The register screen asks
+`GET /api/v1/demo/status` — which only exists while demo mode is on — and shows the owner's requested
+note above the form, then sends a verified account straight to `/login?created=1`, where a success
+banner confirms it. A deployment without demo mode is untouched: it asks for an inbox exactly as
+before, and a test asserts the two modes do not drift.
+
+The contract widened from `requiresEmailVerification: z.literal(true)` to `z.boolean()`, because the
+client must choose the next screen from the server's answer rather than from a build flag.
+
+### 53.3 Resend for real, and Mailpit gone
+
+`MAIL_DRIVER` gained a third value, **`none`**, and demo mode stopped deciding it. Before, a demo
+suppressed outbound mail by definition, which made two unrelated decisions into one: a demo could not
+use a real provider, and a deployment that wanted silence had to call itself a demo. Now:
+
+- `MAIL_DRIVER=resend` (this environment) really calls Resend; the provider's own answers — 403 for a
+  non-owner recipient, 422 for an `example.com` address — prove the call reached it;
+- `MAIL_DRIVER=none` is the explicit silence, which is what a **public** demo should set;
+- Mailpit is gone from `infrastructure/compose/docker-compose.yml`, its container was stopped, and
+  `pnpm infra:up` now starts Postgres and Redis only. The README, `docs/demo.md`,
+  `docs/ar/quick-start.md` and `.env.example` no longer tell anyone to watch a local inbox.
+
+### 53.4 The Claude SEO audit
+
+The `claude-seo` plugin (`AgriciDaniel/claude-seo`) was cloned and executed against the only public
+surface the project has. Its crawler refused the loopback host by design (SSRF guard), so the audit
+ran the plugin's own **`page_checks.py`** on two captures — the raw HTTP response and the
+Chromium-rendered DOM — plus **Lighthouse 12** against the production build, and probed
+`/robots.txt`, `/sitemap.xml`, `/manifest.webmanifest`, `/favicon.ico` over HTTP.
+
+**Result: health score 45/100** (`audit-data.json` passes the plugin's `validate_audit_data.py`: 7
+checks, 0 errors, 0 warnings).
+
+| Category | Weight | Score |
+| --- | --- | --- |
+| Technical SEO | 22% | 35 |
+| Content Quality | 23% | 45 |
+| On-Page SEO | 20% | 70 |
+| Schema / Structured Data | 10% | 0 |
+| AI Search Readiness | 10% | 25 |
+| Images | 5% | 70 |
+| Performance (CWV) | 10% | 68 |
+
+The three findings that matter: **`/robots.txt` and `/sitemap.xml` answer 200 with the SPA's HTML
+shell** (2,691 bytes, identical to `index.html`), so no crawler receives a rule set; **the raw
+response contains no `h1`, no copy and no link** (2.7 KB of `#root` plus a module script), so only a
+JavaScript renderer sees the page; and there is **no canonical, no Open Graph and no structured data**
+anywhere. Lighthouse measured **LCP 5.4 s** and **870 KiB** on the production build (performance 68);
+the dev-server run (52, FCP 17.3 s) is recorded separately so it is not mistaken for the deployed
+number.
+
+Deliverables live in `fixflow/docs/seo/fixflow-audit/`: `FULL-AUDIT-REPORT.md`, `ACTION-PLAN.md`,
+`audit-data.json`, `fixes/` (robots.txt, sitemap.xml, meta block, JSON-LD graph, llms.txt — generated,
+**not applied**) and `raw/` (the two `page_checks` outputs and a Lighthouse summary; the 1 MB
+Lighthouse reports are reproducible with one command and were not committed).
+
+**Limits, stated:** no public deployment means no crawl, no Search Console, no CrUX, no backlinks and
+no keyword volumes. None of those numbers was invented; categories were scored from the evidence in
+each finding.
+
+### 53.5 Verification
+
+| Check | Result |
+| --- | --- |
+| `pnpm test` | exit 0 — **175 files / 1 429 tests** (197 shared · 6 contracts · 219 db · **604 api** · **309 web** · 94 worker); +11 on the previous 1 418 |
+| `pnpm e2e` | **9 passed / 17.6 s** (7 journeys, real Chromium against the live stack) |
+| `pnpm -r typecheck` | ✓ ×7 |
+| `pnpm -r lint` | ✓ ×7 |
+| `pnpm -r build` | ✓ ×7 (with `TEMP` redirected, as in §52.3) |
+| `pnpm knip` | ✓ |
+| `pnpm format:check` | ✓ |
+| Live, LAN origin | register **201** `requiresEmailVerification:false` → login **200** → `/join`; the note, the banner and the redirect all observed in Chromium |
+| Live, API probes | 112 × 401, 16 × 400 (401 with a valid body), 4 public successes |
