@@ -44,6 +44,10 @@
     {
       "source": "/socket.io/:path*",
       "destination": "https://fixflow-api-0l3s.onrender.com/socket.io/:path*"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
     }
   ]
 }
