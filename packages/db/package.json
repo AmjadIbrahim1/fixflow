@@ -47,7 +47,7 @@
   },
   "devDependencies": {
     "@fixflow/config": "workspace:*",
-    "@testcontainers/postgresql": "^10.16.0",
+    "@testcontainers/postgresql": "^12.2.2",
     "@types/node": "^22.10.7",
     "@types/pg": "^8.11.10",
     "@vitest/coverage-v8": "2.1.9",
