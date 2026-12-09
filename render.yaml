@@ -18,7 +18,7 @@ services:
     name: fixflow-api
     runtime: image
     image:
-      url: ghcr.io/amjadibrahim1/fixflow-api:0.3.0
+      url: ghcr.io/amjadibrahim1/fixflow-api:0.3.1
     # Co-located with the Neon project (us-east-2) and the Vercel web tier
     # (iad1). Frankfurt added ~90 ms to every database round trip.
     region: virginia
@@ -95,7 +95,7 @@ services:
     name: fixflow-worker
     runtime: image
     image:
-      url: ghcr.io/amjadibrahim1/fixflow-worker:0.3.0
+      url: ghcr.io/amjadibrahim1/fixflow-worker:0.3.1
     region: virginia
     plan: 0.5c-512mb
     maxShutdownDelaySeconds: 45
