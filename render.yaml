@@ -136,8 +136,12 @@ services:
         sync: false
       - key: R2_BUCKET
         value: fixflow-uploads
+      # The public demo has no verified sending domain yet, so it sends nothing:
+      # `MAIL_DRIVER=none` is the documented state for exactly this, and the job
+      # still completes so the queue drains (apps/worker/src/main.ts:140).
+      # Switch to `resend` and set MAIL_FROM + RESEND_API_KEY once a domain verifies.
       - key: MAIL_DRIVER
-        value: resend
+        value: none
       - key: MAIL_FROM
         sync: false
       - key: RESEND_API_KEY

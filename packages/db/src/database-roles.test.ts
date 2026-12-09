@@ -25,7 +25,21 @@ describe('databaseRoleStatements', () => {
   it('keeps the runtime role unable to bypass row-level security', () => {
     // A role with BYPASSRLS makes every tenant policy decorative. The attribute is
     // set explicitly on every run, so a role restored from a dump cannot keep one.
-    expect(sql).toMatch(/ALTER ROLE fixflow_app WITH LOGIN NOSUPERUSER NOBYPASSRLS/);
+    expect(sql).toMatch(/ALTER ROLE fixflow_app WITH LOGIN NOBYPASSRLS/);
+  });
+
+  it('never names NOSUPERUSER outside a guarded demotion', () => {
+    // PostgreSQL requires the SUPERUSER attribute merely to *mention* it, so a bare
+    // `ALTER ROLE … NOSUPERUSER` answers 42501 on a managed provider whose owner is
+    // not a superuser — Neon's project owner is not — even though a freshly created
+    // role is already NOSUPERUSER. That is what stopped the first Neon migration.
+    expect(sql).not.toMatch(/ALTER ROLE \w+ WITH [^;]*NOSUPERUSER/);
+
+    // The demotion still runs, but only for a role that is actually superuser.
+    expect(sql).toContain('AND rolsuper) THEN');
+    for (const role of ['fixflow_app', 'fixflow_readonly', 'fixflow_discovery']) {
+      expect(sql).toContain(`EXECUTE 'ALTER ROLE ${role} NOSUPERUSER'`);
+    }
   });
 
   it('revokes writes on the permission catalogue from the runtime role', () => {
@@ -47,26 +61,26 @@ describe('databaseRoleStatements', () => {
   });
 
   it('leaves the reporting role unable to log in unless a password is supplied', () => {
-    expect(sql).toMatch(/ALTER ROLE fixflow_readonly WITH NOLOGIN/);
+    expect(sql).toMatch(/ALTER ROLE fixflow_readonly WITH NOLOGIN NOBYPASSRLS/);
 
     const withPassword = databaseRoleStatements({
       appPassword: 'a-long-generated-password',
       readonlyPassword: 'another-long-password',
     }).join('\n');
 
-    expect(withPassword).toMatch(/ALTER ROLE fixflow_readonly WITH LOGIN/);
+    expect(withPassword).toMatch(/ALTER ROLE fixflow_readonly WITH LOGIN NOBYPASSRLS/);
     expect(withPassword).toContain("PASSWORD 'another-long-password'");
   });
 
   it('keeps the discovery role disabled until a password is configured', () => {
-    expect(sql).toMatch(/ALTER ROLE fixflow_discovery WITH NOLOGIN NOSUPERUSER NOBYPASSRLS/);
+    expect(sql).toMatch(/ALTER ROLE fixflow_discovery WITH NOLOGIN NOBYPASSRLS/);
 
     const withPassword = databaseRoleStatements({
       appPassword: 'a-long-generated-password',
       discoveryPassword: 'a-discovery-password',
     }).join('\n');
 
-    expect(withPassword).toMatch(/ALTER ROLE fixflow_discovery WITH LOGIN NOSUPERUSER BYPASSRLS/);
+    expect(withPassword).toMatch(/ALTER ROLE fixflow_discovery WITH LOGIN BYPASSRLS/);
     expect(withPassword).toContain("PASSWORD 'a-discovery-password'");
   });
 

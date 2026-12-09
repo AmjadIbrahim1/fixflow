@@ -20,33 +20,54 @@
 -- Do not depend on within-millisecond ordering anywhere.
 -- ---------------------------------------------------------------------------
 
-CREATE OR REPLACE FUNCTION uuidv7() RETURNS uuid
-LANGUAGE plpgsql
-VOLATILE
-PARALLEL SAFE
-AS $$
-DECLARE
-  ts_bytes   bytea;
-  rand_bytes bytea;
-  uuid_bytes bytea;
+-- The backport is created only where it is needed. On PostgreSQL 18 the built-in
+-- cannot be replaced at all: `CREATE OR REPLACE FUNCTION` requires owning the
+-- function it replaces, and the built-in belongs to the system. Nothing in the
+-- schema calls `public.uuidv7()` by name — every column default says `uuidv7()`,
+-- which resolves through `pg_catalog` first — so skipping it on 18 changes
+-- nothing. Without this guard the first Neon migration (a PostgreSQL 18 project)
+-- stopped at `must be owner of function uuidv7`.
+DO $$
 BEGIN
-  -- int8send is 8 bytes big-endian; drop the leading two to keep 6.
-  ts_bytes := substring(
-    int8send((extract(epoch FROM clock_timestamp()) * 1000)::bigint) FROM 3
-  );
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE p.proname = 'uuidv7'
+      AND n.nspname = 'pg_catalog'
+  ) THEN
+    EXECUTE $fn$
+      CREATE OR REPLACE FUNCTION public.uuidv7() RETURNS uuid
+      LANGUAGE plpgsql
+      VOLATILE
+      PARALLEL SAFE
+      AS $body$
+      DECLARE
+        ts_bytes   bytea;
+        rand_bytes bytea;
+        uuid_bytes bytea;
+      BEGIN
+        -- int8send is 8 bytes big-endian; drop the leading two to keep 6.
+        ts_bytes := substring(
+          int8send((extract(epoch FROM clock_timestamp()) * 1000)::bigint) FROM 3
+        );
 
-  -- Reuse the core generator for randomness rather than requiring pgcrypto.
-  rand_bytes := substring(uuid_send(gen_random_uuid()) FROM 7 FOR 10);
-  uuid_bytes := ts_bytes || rand_bytes;
+        -- Reuse the core generator for randomness rather than requiring pgcrypto.
+        rand_bytes := substring(uuid_send(gen_random_uuid()) FROM 7 FOR 10);
+        uuid_bytes := ts_bytes || rand_bytes;
 
-  -- version 7 -> high nibble of byte 6
-  uuid_bytes := set_byte(uuid_bytes, 6, (get_byte(uuid_bytes, 6) & 15) | 112);
-  -- RFC 9562 variant -> high bits of byte 8
-  uuid_bytes := set_byte(uuid_bytes, 8, (get_byte(uuid_bytes, 8) & 63) | 128);
+        -- version 7 -> high nibble of byte 6
+        uuid_bytes := set_byte(uuid_bytes, 6, (get_byte(uuid_bytes, 6) & 15) | 112);
+        -- RFC 9562 variant -> high bits of byte 8
+        uuid_bytes := set_byte(uuid_bytes, 8, (get_byte(uuid_bytes, 8) & 63) | 128);
 
-  RETURN encode(uuid_bytes, 'hex')::uuid;
+        RETURN encode(uuid_bytes, 'hex')::uuid;
+      END
+      $body$;
+    $fn$;
+
+    EXECUTE $cm$COMMENT ON FUNCTION public.uuidv7() IS
+      'Time-ordered UUIDv7 (RFC 9562). Backport for PostgreSQL < 18.'$cm$;
+  END IF;
 END
 $$;
-
-COMMENT ON FUNCTION uuidv7() IS
-  'Time-ordered UUIDv7 (RFC 9562). Backport for PostgreSQL < 18.';

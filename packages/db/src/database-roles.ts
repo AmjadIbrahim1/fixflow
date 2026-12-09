@@ -59,6 +59,34 @@ export function quoteLiteral(value: string): string {
   return `'${value.replaceAll("'", "''")}'`;
 }
 
+/** The three roles this script owns. Interpolated into DDL as identifiers. */
+type RoleName = 'fixflow_app' | 'fixflow_readonly' | 'fixflow_discovery';
+
+/**
+ * Demotes a role that a restore or a hand-edit left superuser.
+ *
+ * `NOSUPERUSER` is the one attribute a managed PostgreSQL refuses to a non-superuser
+ * **even when the value would not change**: PostgreSQL requires the SUPERUSER
+ * attribute merely to *mention* it, so `ALTER ROLE … NOSUPERUSER` raises `42501` on
+ * Neon, whose project owner is not a superuser, although a freshly created role is
+ * already `NOSUPERUSER`. Emitting it unconditionally is what stopped the first Neon
+ * migration, so the statement is now guarded.
+ *
+ * The invariant survives: a role that is already not superuser is left alone, and a
+ * role that *is* one is either demoted or the run fails loudly. Failing is the only
+ * acceptable outcome there — a superuser runtime role makes every RLS policy
+ * decorative, which is the exact failure this attribute exists to prevent.
+ */
+function demoteSuperuser(role: RoleName): string {
+  return `DO $$
+     BEGIN
+       IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${role}' AND rolsuper) THEN
+         EXECUTE 'ALTER ROLE ${role} NOSUPERUSER';
+       END IF;
+     END
+     $$;`;
+}
+
 /**
  * Builds the statements that create and grant the roles.
  *
@@ -100,21 +128,25 @@ export function databaseRoleStatements(options: DatabaseRoleOptions): string[] {
      END
      $$;`,
     // Attributes are enforced on every run: a role recreated by hand or restored
-    // from a dump must not keep a BYPASSRLS it acquired elsewhere.
-    `ALTER ROLE fixflow_app WITH LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD ${quoteLiteral(appPassword)};`,
+    // from a dump must not keep a BYPASSRLS it acquired elsewhere. SUPERUSER is
+    // enforced by the guarded demotion above, because it cannot be named here.
+    demoteSuperuser('fixflow_app'),
+    `ALTER ROLE fixflow_app WITH LOGIN NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD ${quoteLiteral(appPassword)};`,
   ];
 
   statements.push(
+    demoteSuperuser('fixflow_readonly'),
     options.readonlyPassword === undefined || options.readonlyPassword === ''
-      ? 'ALTER ROLE fixflow_readonly WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;'
-      : `ALTER ROLE fixflow_readonly WITH LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD ${quoteLiteral(options.readonlyPassword)};`,
+      ? 'ALTER ROLE fixflow_readonly WITH NOLOGIN NOBYPASSRLS NOCREATEDB NOCREATEROLE;'
+      : `ALTER ROLE fixflow_readonly WITH LOGIN NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD ${quoteLiteral(options.readonlyPassword)};`,
   );
 
   const discoveryPassword = options.discoveryPassword ?? '';
   statements.push(
+    demoteSuperuser('fixflow_discovery'),
     discoveryPassword === ''
-      ? 'ALTER ROLE fixflow_discovery WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;'
-      : `ALTER ROLE fixflow_discovery WITH LOGIN NOSUPERUSER BYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD ${quoteLiteral(discoveryPassword)};`,
+      ? 'ALTER ROLE fixflow_discovery WITH NOLOGIN NOBYPASSRLS NOCREATEDB NOCREATEROLE;'
+      : `ALTER ROLE fixflow_discovery WITH LOGIN BYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD ${quoteLiteral(discoveryPassword)};`,
   );
 
   statements.push(
