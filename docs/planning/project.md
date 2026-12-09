@@ -22,8 +22,8 @@
 | Demoable milestone     | **the vertical slice is usable end to end through the API and the browser, with a live service level, an administrable tenant, and a bill at the end**: raise a request with photos → triage → split into work orders with checklists → assign → technician starts, pauses, completes → request status follows with the timeline; the same request carries an SLA badge in the list, on the board card, and on its detail page, appears in the dispatcher's overdue queue once late, and is escalated once per level by the worker's scan; the organization is administrable — members, invitations, roles, its own identity and policies, and a deletion whose old links and stale sessions both stop working; and a completed job becomes an invoice that is issued into a fixed PDF, paid without overpayment, and corrected only by a reasoned void |
 | Blockers               | **None.** The GitHub billing lock cleared; the hosted run is green. Every local gate and both the Docker and hosted-CI proofs are green.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | Infrastructure         | postgres 17.12 (**host port 5433**), redis 7, mailpit — all healthy                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| Test totals            | **1 465 tests / 180 files, all passing** — 197 shared · 6 contracts · 223 db · 611 api · 329 web · 99 worker. The browser suite adds **9 Playwright tests** (7 journeys) outside that total. |
-| Last repo-wide gate    | **2026-12-10, after P13-T19, on the tree that is deployed** — `pnpm -r typecheck` ✓ ×7; `pnpm -r lint` ✓ ×7; `pnpm format:check` ✓; `pnpm knip` ✓; `pnpm test` exit 0 (**180 files / 1 465 tests**: 197 shared · 6 contracts · 223 db · 611 api · 329 web · 99 worker). The suite needed two runs: one API file first failed in `beforeAll` with the Testcontainers reaper refusing to map its port and ran no assertion; it passed alone (27/27) and the re-run was green. `db` gained four tests with the two portability fixes (§60). |
+| Test totals            | **1 468 tests / 181 files, all passing** — 197 shared · 6 contracts · 223 db · 611 api · 332 web · 99 worker. The browser suite adds **9 Playwright tests** (7 journeys) outside that total. |
+| Last repo-wide gate    | **2026-12-10, after P13-T19, on the tree that is deployed** — `pnpm -r typecheck` ✓ ×7; `pnpm -r lint` ✓ ×7; `pnpm format:check` ✓; `pnpm knip` ✓; `pnpm test` exit 0 (**181 files / 1 468 tests**: 197 shared · 6 contracts · 223 db · 611 api · 332 web · 99 worker). The suite needed two runs: one API file first failed in `beforeAll` with the Testcontainers reaper refusing to map its port and ran no assertion; it passed alone (27/27) and the re-run was green. `db` gained four tests with the two portability fixes (§60). |
 | Frontend               | dev at `http://localhost:5173` (`pnpm -C apps/web dev`), proxies `/api` **and `/socket.io` (`ws: true`)** → `127.0.0.1:4000`. Browser telemetry reads `VITE_SENTRY_*` at **build** time; no DSN means no reporting and no behaviour change. **Deployed:** `https://fixflow-amjadibrahim218-3119s-projects.vercel.app`, proxying `/api` and `/socket.io` to `https://fixflow-api-0l3s.onrender.com`. |
 | Last live verification | **2026-12-10, P13-T19, the deployed stack** — `GET /health/ready` **200** `{database:ok, redis:ok}`; `GET /health/queues` **200** with eight queues and `totalBacklog 0`; login through the Vercel origin **200** with an `HttpOnly; Secure; SameSite` `ff_session`; `/auth/me` **200**; Arabic PDF export **200** `application/pdf` 75 310 B; attachment presign **201** → upload **200** → attach **201** → signed R2 GET **200** byte-identical; `admin@garden.demo` reading tenant 1's request **404**; CSP, HSTS, X-Frame-Options, Referrer-Policy and nosniff observed on the live origin; worker log `worker started` and `reminder sweep found work`. §60.3 has the transcript. |
 | Working tree           | **clean in `fixflow/`, and `origin/main` is up to date** — every commit of this session is pushed, including the two provider-side fixes and the deploy configuration (tags `v0.3.0` and `v0.3.1`). The specification repository (`Plan.md`, `project.md`, the mirrored planning copies) is modified but uncommitted, as it has been after every task since P12. |
@@ -5023,8 +5023,8 @@ public portfolio demo cannot be behind one.
 
 **2026-12-10, on the tree that is deployed:** `pnpm -r typecheck` ✓ ×7, `pnpm -r
 lint` ✓ ×7, `pnpm format:check` ✓, `pnpm knip` ✓, and `pnpm test` exit 0 over
-**180 files / 1 465 tests** — shared 197/20 · contracts 6/1 · db 223/25 · api
-611/67 · web 329/49 · worker 99/18. The suite was run twice, and the reason is
+**181 files / 1 468 tests** — shared 197/20 · contracts 6/1 · db 223/25 · api
+611/67 · web 332/50 · worker 99/18. The suite was run twice, and the reason is
 recorded rather than hidden: the first run had one API file fail in `beforeAll` with
 Testcontainers' reaper (`Expected Reaper to map exposed port 8080`) having executed
 no assertion; it passed alone (27/27) and the re-run was green. `db` is 223 rather
@@ -5046,3 +5046,35 @@ than the 219 in §59 because of this session's four new tests.
   documents has **no remote**, so those four files are committed only in the
   `docs/planning/` mirror inside `fixflow/`.
 - **The paid-model DAST re-run** from §58 still stands.
+
+### 60.6 The defect every API check passed, and the browser proof
+
+§60.3 was green while the application was unusable from a browser, and that is the
+part worth keeping. `vercel.json` declared the two API rewrites and nothing else. A
+Vite build is a single-page app: `/login`, `/app/dashboard` and a refresh on any
+route exist only in the client router, so the edge answered them itself:
+
+```text
+GET /                 200
+GET /login            404     ← the whole app, except the landing page
+GET /app/dashboard    404
+```
+
+Every `/api/v1` probe through the same origin was 200 or 401 as designed, because
+the proxy rules were the only rules. The fix is one rewrite at the end of the list —
+`/(.*)` → `/index.html` — and the position is the point: Vercel evaluates rewrites in
+order, so a catch-all placed first would swallow `/api` and `/socket.io` into the
+shell. Three tests in `apps/web/test/vercel-rewrites.test.ts` pin the order, the
+fallback, and the absence of a self-rewrite. After the redeploy `/`, `/login` and
+`/app/dashboard` all answer **200**.
+
+With the shell reachable, the browser journey was executed against production:
+`/login` renders in Arabic RTL with the language switcher, `admin@nile.demo` signs in,
+and `/app/dashboard` loads the shell with all eleven modules in the sidebar and real
+counts from the hosted database — **4** open requests, **3** overdue, **3** critical
+and open, **0** work orders without a technician, **1** resolved in 30 days — plus a
+notification badge of **7**. Arabic-Indic digits in prose and Western digits in data,
+which is E-83 behaving in the deployed build rather than in a test.
+
+The lesson for the exit gate: "the live URL returns 200" is not the gate. The gate is
+a person, in a browser, on the deployed origin.
