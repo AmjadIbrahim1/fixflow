@@ -105,11 +105,14 @@ services:
         value: production
       - key: LOG_LEVEL
         value: info
+      # Render refuses a cross-service reference to a variable that is itself a
+      # reference, so this reads the API's real URL variable directly rather than
+      # the API's API_PUBLIC_URL (which is a `fromService` alias for it).
       - key: API_PUBLIC_URL
         fromService:
           name: fixflow-api
           type: web
-          envVarKey: API_PUBLIC_URL
+          envVarKey: RENDER_EXTERNAL_URL
       - key: WEB_PUBLIC_URL
         sync: false
       - key: DATABASE_URL
