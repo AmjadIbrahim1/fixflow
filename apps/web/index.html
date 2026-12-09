@@ -17,33 +17,13 @@
       flash of the wrong theme; the class must be on <html> before the bundle
       runs. Language and direction are set from the same stored preference so
       the first paint is already correct in both directions.
-    -->
-    <script>
-      (function () {
-        try {
-          // Mirrors `lib/theme.ts` and `lib/direction.ts` exactly — a different
-          // rule here paints one frame and then flips, which is worse than either
-          // answer alone. Junk values fall back the same way the runtime does.
-          var stored = localStorage.getItem('ff-theme');
-          if (stored !== 'light' && stored !== 'dark' && stored !== 'system') {
-            stored = 'system';
-          }
-          var dark =
-            stored === 'dark' ||
-            (stored === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-          document.documentElement.classList.toggle('dark', dark);
-          document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
 
-          // `ar-EG` must paint RTL like `ar`: the runtime clamps to the base subtag.
-          var lang = (localStorage.getItem('ff-lang') || 'ar').toLowerCase().split('-')[0];
-          if (lang !== 'ar' && lang !== 'en') lang = 'ar';
-          document.documentElement.lang = lang;
-          document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
-        } catch (error) {
-          /* localStorage can throw in private mode; defaults are already set. */
-        }
-      })();
-    </script>
+      It is an external, parser-blocking file rather than an inline script so the
+      Content-Security-Policy can say `script-src 'self'` with no hash to keep in
+      sync (P13-T18). A blocking <script src> still runs before the body paints,
+      so the flash is avoided exactly as before.
+    -->
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>

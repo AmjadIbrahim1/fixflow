@@ -1,6 +1,6 @@
 import { properties, type Transaction } from '@fixflow/db';
 import { AppError } from '@fixflow/shared';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 
 import { isUniqueViolation } from './pg-errors.js';
 
@@ -40,17 +40,34 @@ export function conflictOn(error: unknown, field: string, message: string): unkn
   return new AppError('CONFLICT', 409, message, [{ path: field, message: 'already in use' }]);
 }
 
-/** Loads a property inside this tenant, or throws `404`. */
+/**
+ * Loads a property inside this tenant, or throws `404`.
+ *
+ * A soft-deleted property is not "a property": treating it as one let a
+ * `PATCH /properties/:id` rename a row the list endpoint no longer shows and the
+ * delete endpoint refuses to touch again, so the two halves of the API disagreed
+ * about whether the row existed. `includeDeleted` is the explicit opt-in for the
+ * two callers that legitimately need the tombstone — restore and its conflict
+ * check — and every other caller gets the live row or a 404, the same answer a
+ * different tenant's id produces.
+ */
 export async function requirePropertyInTenant(
   tx: Transaction,
   tenantId: string,
   propertyId: string,
   message = 'العقار غير موجود.',
+  options: { includeDeleted?: boolean } = {},
 ) {
   const [row] = await tx
     .select()
     .from(properties)
-    .where(and(eq(properties.tenantId, tenantId), eq(properties.id, propertyId)));
+    .where(
+      and(
+        eq(properties.tenantId, tenantId),
+        eq(properties.id, propertyId),
+        options.includeDeleted === true ? undefined : isNull(properties.deletedAt),
+      ),
+    );
 
   if (!row) throw notFound(message);
   return row;

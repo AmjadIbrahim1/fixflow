@@ -187,12 +187,23 @@ export async function listExpiredSandboxOrganizationIds(
  * lifecycle rule owns those bytes. Guessing keys is not a purge.
  */
 export async function tenantStorageKeys(tx: Transaction, tenantId: string): Promise<string[]> {
-  const rows = await tx
+  const attachmentRows = await tx
     .select({ storageKey: requestAttachments.storageKey })
     .from(requestAttachments)
     .where(eq(requestAttachments.tenantId, tenantId));
 
-  return rows.map((row) => row.storageKey);
+  // An issued invoice PDF is named only by invoices.issued_pdf_key, and the
+  // tenant cascade deletes that row. If this list omits it, the object is
+  // unreachable forever — the purged tenant can never name its own bytes again.
+  const invoiceRows = await tx
+    .select({ storageKey: invoices.issuedPdfKey })
+    .from(invoices)
+    .where(and(eq(invoices.tenantId, tenantId), isNotNull(invoices.issuedPdfKey)));
+
+  return [
+    ...attachmentRows.map((row) => row.storageKey),
+    ...invoiceRows.flatMap((row) => (row.storageKey === null ? [] : [row.storageKey])),
+  ];
 }
 
 /**

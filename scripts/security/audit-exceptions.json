@@ -1,0 +1,25 @@
+{
+  "$comment": "Accepted production advisories. Every entry must name the advisory id, the module, why it is not reachable, the upgrade that retires it, and a review date. scripts/security/audit-gate.mjs fails on a high/critical advisory that is absent here and on an entry past its reviewBy date.",
+  "advisories": [
+    {
+      "id": "1116251",
+      "module": "drizzle-orm",
+      "severity": "high",
+      "title": "Drizzle ORM SQL injection via improperly escaped SQL identifiers (CVE-2026-39356)",
+      "reason": "The advisory is reachable only through dynamic identifiers or aliases (sql.identifier(), .as(), raw SQL built from request input). A repository audit found zero such call sites: every identifier comes from the static Drizzle schema.",
+      "reachable": "no",
+      "upgrade": "drizzle-orm 0.45.2 with drizzle-kit 0.31 (schema output and migration baseline must be re-generated and re-verified)",
+      "reviewBy": "2027-03-31"
+    },
+    {
+      "id": "1243066",
+      "module": "zod",
+      "severity": "high",
+      "title": "zod uncontrolled resource consumption via array validation (CVE-2023-54404)",
+      "reason": "The affected pattern is an unbounded array schema. The API bounds every array it accepts, and request bodies are capped at 1 MB (413 above that). The fix is zod 4, a major migration across the contracts and the OpenAPI generator.",
+      "reachable": "no (bounded arrays and body limit)",
+      "upgrade": "zod ^4.6.6 with @asteasolutions/zod-to-openapi ^8 (scheduled, P13-T19)",
+      "reviewBy": "2027-03-31"
+    }
+  ]
+}

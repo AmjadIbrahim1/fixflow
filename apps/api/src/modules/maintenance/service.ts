@@ -224,13 +224,23 @@ export class MaintenanceService {
     const detail = await withTenant(this.db, scope.tenantId, async (tx) => {
       /**
        * Sandbox quota (P13-T6 / edge Q100), inside the transaction that writes
-       * the request so the count and the insert cannot disagree.
+       * the request.
        *
        * `429` rather than `403`: the caller is allowed to create requests — they
        * have simply spent a demo allowance — and the response says so with a
        * stable code the UI can translate.
+       *
+       * **The count and the insert are serialised per tenant.** Under READ
+       * COMMITTED, five simultaneous creates all read the same "24 of 25" and all
+       * commit, which is what the scan demonstrated: 29 rows against a stated
+       * allowance of 25. The advisory lock is transaction-scoped, so commit or
+       * rollback releases it and it cannot leak; it runs on the demo path only.
        */
       if (this.requestQuota !== undefined) {
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtext(${`fixflow.demo_quota:${scope.tenantId}`}))`,
+        );
+
         const [row] = await tx
           .select({ value: sql<number>`count(*)::int` })
           .from(maintenanceRequests)
@@ -487,6 +497,7 @@ export class MaintenanceService {
 
     const detail = await withTenant(this.db, scope.tenantId, async (tx) => {
       const existing = await loadVisibleRequest(tx, scope, requestId);
+      assertCanWriteRequest(scope, existing);
 
       if (!EDITABLE_STATUSES.has(existing.status)) {
         throw new AppError('ILLEGAL_TRANSITION', 409, 'لا يمكن تعديل طلب تمت معالجته.', [
@@ -863,7 +874,8 @@ export class MaintenanceService {
     input: RelatedRequestRequest,
   ): Promise<RequestDetailResponse> {
     return withTenant(this.db, scope.tenantId, async (tx) => {
-      await loadVisibleRequest(tx, scope, requestId);
+      const source = await loadVisibleRequest(tx, scope, requestId);
+      assertCanWriteRequest(scope, source);
 
       if (input.relatedRequestId === requestId) {
         throw new AppError('VALIDATION_ERROR', 400, 'لا يمكن ربط الطلب بنفسه.', [
@@ -908,6 +920,24 @@ export class MaintenanceService {
  * an existence oracle across residents (edge Q23's reasoning, applied to
  * requests).
  */
+/**
+ * Write authority is not read visibility. `isStaff` (request.view_all or
+ * workorder.update_status) lets a technician see any tenant request, but editing
+ * its title, priority, category or links is triage — the requester's own row or
+ * a dispatcher's `request.assign`. Deriving one from the other let the default
+ * technician role rewrite any resident's request.
+ */
+function assertCanWriteRequest(scope: TenantScope, request: { requesterMemberId: string }): void {
+  if (request.requesterMemberId === scope.membershipId) return;
+  if (scope.permissions.has('request.assign')) return;
+
+  throw new AppError(
+    'FORBIDDEN',
+    403,
+    'لا يمكنك تعديل طلب لا تملكه أو توجيهه. تحتاج صلاحية إسناد الطلبات.',
+  );
+}
+
 async function loadVisibleRequest(tx: Transaction, scope: TenantScope, requestId: string) {
   const [row] = await tx
     .select(requestSelection)
@@ -1043,21 +1073,38 @@ async function requireUnitOfProperty(
 
 /** Loads a live category and returns its default priority (R4). */
 async function requireCategory(tx: Transaction, tenantId: string, categoryId: string) {
-  const [row] = await tx
+  const rows = await tx
     .select({
       id: maintenanceCategories.id,
+      parentId: maintenanceCategories.parentId,
+      isDisabled: maintenanceCategories.isDisabled,
       defaultPriority: maintenanceCategories.defaultPriority,
     })
     .from(maintenanceCategories)
     .where(
-      and(
-        eq(maintenanceCategories.tenantId, tenantId),
-        eq(maintenanceCategories.id, categoryId),
-        isNull(maintenanceCategories.deletedAt),
-      ),
+      and(eq(maintenanceCategories.tenantId, tenantId), isNull(maintenanceCategories.deletedAt)),
     );
+
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const row = byId.get(categoryId);
   if (!row) throw notFound('التصنيف غير موجود.');
-  return row;
+
+  // A disabled category is not offered by the picker, and disabling a parent
+  // hides its whole subtree. The server must enforce the same rule or a caller
+  // can file against a hidden id and inherit its default priority/SLA.
+  const seen = new Set<string>();
+  let current: (typeof rows)[number] | undefined = row;
+  while (current !== undefined && !seen.has(current.id)) {
+    if (current.isDisabled) {
+      throw new AppError('VALIDATION_ERROR', 400, 'هذا التصنيف معطّل ولا يمكن اختياره.', [
+        { path: 'categoryId', message: 'the category or an ancestor is disabled' },
+      ]);
+    }
+    seen.add(current.id);
+    current = current.parentId === null ? undefined : byId.get(current.parentId);
+  }
+
+  return { id: row.id, defaultPriority: row.defaultPriority };
 }
 
 async function requireAssetOfProperty(

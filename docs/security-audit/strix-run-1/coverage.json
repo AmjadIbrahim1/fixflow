@@ -1,0 +1,1626 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-07 07:49:55 UTC",
+  "run_id": "scan-target_bb60",
+  "run_name": "scan-target_bb60",
+  "scope": {
+    "targets": [
+      {
+        "type": "local_code",
+        "details": {
+          "target_path": "D:\\A\\Projects\\New folder\\.tmp\\scan-target",
+          "workspace_subdir": "scan-target"
+        },
+        "original": "D:\\A\\Projects\\New folder\\.tmp\\scan-target"
+      },
+      {
+        "type": "web_application",
+        "details": {
+          "target_url": "http://host.docker.internal:4000"
+        },
+        "original": "http://host.docker.internal:4000"
+      },
+      {
+        "type": "web_application",
+        "details": {
+          "target_url": "http://host.docker.internal:5173"
+        },
+        "original": "http://host.docker.internal:5173"
+      }
+    ],
+    "scan_mode": "standard",
+    "scope_mode": "auto",
+    "diff_scope": {
+      "active": false,
+      "mode": "auto"
+    },
+    "instruction": "FixFlow — authorized security test of the owner's own application.\n\nAUTHORIZATION: the owner of this repository asked for this scan. Both targets are the\nowner's: the source tree mounted at /workspace and the local development stack reachable\nfrom the sandbox at http://host.docker.internal:4000 (API) and http://host.docker.internal:5173 (web).\nDo NOT test any other host.\n\nARCHITECTURE (what the agents cannot infer quickly):\n- Multi-tenant maintenance/work-order SaaS. Monorepo: apps/api (Express 5 + Drizzle +\n  PostgreSQL with row-level security), apps/web (React 19 + Vite), apps/worker (BullMQ),\n  packages/db (schema, migrations, RLS policies), packages/shared, packages/contracts.\n- Session auth is an HttpOnly cookie `ff_session` containing a signed, Redis-backed\n  session id. There is no JWT. `POST /api/v1/auth/login` with JSON {email,password}.\n- Tenancy: every tenant-scoped table has `tenant_id`; the API enters\n  `withTenant(...)` which sets `app.current_tenant` and the RLS policies filter on it.\n  The tenant comes from the session's active organization, never from a request field.\n- Authorization is enforced in the SERVICE layer (`requirePermission`), not in route\n  middleware. A route with no visible middleware is not necessarily unauthenticated.\n- Realtime: socket.io on /socket.io, short-lived tickets minted by the API.\n\nCREDENTIALS (local demo seed, public by design — `FixFlow!Demo2026` for every account):\n- Tenant A (\"Nile Facilities\"): admin@nile.demo (org_admin), manager@nile.demo,\n  tech@nile.demo, tech2@nile.demo, resident@nile.demo, employee@nile.demo,\n  vendor@nile.demo, pending@nile.demo (unverified).\n- Tenant B (\"Garden\"): admin@garden.demo, resident@garden.demo.\nUse A-admin vs B-resident for cross-tenant tests; admin vs tech for privilege escalation.\n\nFOCUS — in priority order:\n1. Cross-tenant access (IDOR/BOLA): take ids from tenant A and request them with a\n   tenant-B session (or vice versa) on every resource: properties, units, assets,\n   requests, work orders, invoices, vendors, categories, attachments, users,\n   memberships, roles, notifications, reports. Report only what returns another\n   tenant's data or mutates it.\n2. Privilege escalation: resident/employee/vendor calling technician/admin actions;\n   role matrix bypass; invitation/approval flows appointing a role the actor cannot\n   grant; suspended member re-joining.\n3. Broken object-property authorization: mass assignment on PATCH/POST bodies\n   (e.g. setting tenantId, role, status, price, approval fields), and over-exposed\n   fields in responses (password hashes, tokens, other users' emails, internal ids).\n4. Session/auth flaws: cookie forgery without the secret, session fixation, logout not\n   invalidating, a suspended/removed user keeping access, password reset/verification\n   token reuse, unthrottled login.\n5. Injection and SSRF: SQL injection through filters/search/sort, XSS stored in\n   request/invoice/comment text rendered by the web app, SSRF in any URL-fetching\n   feature (attachments, webhooks, image import), path traversal in uploads/exports.\n6. Business logic: invoice totals/refunds, SLA breach dedupe, preventive double-run,\n   quota/plan limits, demo/sandbox tenant takeover.\n\nOUT OF SCOPE (do not attack, do not mass-delete):\n- Deleting the demo tenants or their seed data; bulk email sending; anything that would\n  leave the local stack unusable. Creating test rows is fine; record their ids.\n- The Neon/R2/Resend configured values in .env are development placeholders.\n\nREPORTING: for each finding give the file:line of the sink, the exact request that\nproves it, the response evidence, and the smallest root-cause fix. Static-only\nobservations must be labelled unconfirmed, not reported as vulnerabilities."
+  },
+  "summary": {
+    "surfaces_reviewed": 112,
+    "outcomes": {
+      "reported": 7,
+      "no_issue_found": 29,
+      "ruled_out": 68,
+      "not_applicable": 3,
+      "needs_follow_up": 5
+    },
+    "findings_filed": 5,
+    "gaps": 7
+  },
+  "machine_observed": {
+    "agents": [
+      {
+        "agent_id": "3d740480",
+        "agent_name": "Business Logic & Demo",
+        "status": "completed",
+        "skills": [
+          "business_logic",
+          "race_conditions"
+        ],
+        "task": "Live business-logic testing of FixFlow. Owner-authorized. Targets ONLY: API http://host.docker.internal:4000 (prefix /api/v1) and web http://host.docker.internal:5173. Source: /workspace/scan-target.\n\nRead first: shared notes (recon inventory, white-box candidate map), /workspace/scan-target/.scan/inventory.json, sessions.json, routes.txt. Call get_threat_model for /workspace/scan-target. Relevant source: apps/api/src/modules/billing/**, demo/**, preventive/**, sla/**, reports/**, apps/worker/src/**, apps/api/src/lib/queue*.ts.\n\nYOUR SCOPE (each proven by live requests):\n1. DEMO SANDBOX (highest priority): POST /api/v1/demo/sandbox is anonymous and creates a tenant. Test: (a) per-IP limiter — how many creations before 429, and can it be bypassed with X-Forwarded-For / different Host (the app sets trust proxy as a hop count; try XFF only if the deployment trusts it — observe); (b) TTL — after expiry is the sandbox session rejected (you may not be able to wait 6h; instead read how expiry is enforced and test requests beyond quota); (c) request quota of 25 — what happens at 26, is it enforced per tenant or bypassable; (d) does a sandbox session reach seed tenants at all (it should not); (e) can the sandbox owner's org id collide/overwrite an existing slug (create a sandbox whose slug targets \"nile-facilities\" or \"maadi-gardens\" if the API lets you influence the name/slug).\n2. INVOICE / PAYMENT INTEGRITY: as admin@nile create an invoice with line items; try to make the server store a total that does not match the lines (send total/subtotal/tax/amount in body, negative quantity, negative unit price, huge quantity, discount >100%, currency confusion). Then pay it: try over-payment, negative payment, repeated payment of the same invoice, refund more than paid, refund twice, and concurrent double-pay (2 simultaneous requests with a race). Verify balances with re-GET.\n3. SLA: trigger the same SLA breach twice (status transitions that compute breach) and see whether duplicate breach records/notifications are created; check dedupe in apps/api/src/modules/sla. Also check whether a non-dispatcher can force an SLA recompute.\n4. PREVENTIVE: create a preventive schedule and see whether triggering generation twice for the same due window creates duplicate work orders (call the generate/run path the worker would call, if exposed; otherwise report as static-only). Check quota/plan limits if any.\n5. ROLE/QUOTA LIMITS: any plan/quota limits on members, properties, assets, storage — try exceeding them.\n6. Invitation flow business logic: invite an already-active member, invite with an email that differs in case/whitespace, accept twice, accept after removal.\n\nMethod: curl (proxy). Create your own rows and register them. Concurrency with a small Python script (2-5 parallel requests). Save under /workspace/scan-target/.scan/business/. Do not delete seed data, do not create more than ~5 sandboxes, do not send bulk email.\n\nCounterevidence before filing: for a totals mismatch confirm the stored value differs from a recomputed control; for double-spend confirm both writes landed (re-GET); for demo limiter confirm the bypass actually yielded an extra tenant, not just a different error. Capture exploit + baseline proxy request ids for http_exchange_ids.\n\nFile confirmed findings with create_vulnerability_report (no patch) with file:line, exact requests, evidence, smallest fix, honest CVSS. Record coverage per surface. Plausible-but-unconfirmed → needs_follow_up. Do not test other hosts. Finish with agent_finish.",
+        "is_root": false
+      },
+      {
+        "agent_id": "93abdc96",
+        "agent_name": "IDOR Inventory Objects",
+        "status": "completed",
+        "skills": [
+          "idor",
+          "broken_function_level_authorization"
+        ],
+        "task": "Live cross-tenant (IDOR/BOLA) testing of FixFlow. Owner-authorized. Targets ONLY: API http://host.docker.internal:4000 (prefix /api/v1) and web http://host.docker.internal:5173. Source at /workspace/scan-target.\n\nStart by reading: /workspace/scan-target/.scan/inventory.json (real seeded UUIDs per tenant, keys: properties, buildings, units, categories, members, roles, requests, work_orders...), /workspace/scan-target/.scan/sessions.json (ff_session cookie per demo account), /workspace/scan-target/.scan/routes.txt, /workspace/scan-target/.scan/matrix.json (observed role→status matrix), and the shared note \"FixFlow surface map & seed inventory\" if present. Then call get_threat_model for /workspace/scan-target.\n\nYOUR SCOPE — object-level authorization on inventory/structure objects:\n- properties, buildings, units, assets, categories, attachments\n- members / memberships / users / roles (reading and mutating another tenant's members, assigning roles)\nBoth directions: tenant-B session requesting tenant-A ids, and tenant-A session requesting tenant-B ids. Also try: B session calling A's org id in the path; B session calling its own org path but with A's object id in the nested segment (e.g. GET /organizations/{B}/properties/{A-propertyId}); PUT/PATCH/DELETE with foreign ids; list endpoints with foreign filters (propertyId, unitId, categoryId, assignedTo, search).\n\nMethod: for each endpoint in the route map under these modules, establish a baseline (own tenant, expected 200) then replay with the foreign id. A finding = the foreign id returns another tenant's data (200 with their fields) or mutates it (2xx to a PATCH/PUT/DELETE, or a created row owned by the other tenant). A 404 on a foreign id is correct behaviour — not a finding. A 403 is correct.\n\nUse curl with the captured cookie jars (traffic goes through the sandbox proxy automatically — keep it that way). Save raw request/response pairs under /workspace/scan-target/.scan/idor1/.\n\nBefore filing, run the counterevidence pass: is the data really the other tenant's (compare names/ids from inventory), could the 200 be an empty list filtered by RLS, is the mutation actually persisted (re-GET as the owning tenant)? Record proxy request ids of the exploit exchange AND the baseline exchange — they go in http_exchange_ids.\n\nFile each confirmed finding with create_vulnerability_report (no patch): exact request, response evidence, file:line of the sink (read the module service code to find it), smallest root-cause fix, proper CVSS. Use record_coverage per surface (surface = \"GET /organizations/:id/properties/{id}\", risk_area, outcome). Anything plausible but unconfirmed → needs_follow_up with the gap named.\n\nAlso investigate two anomalies seen during recon: GET assets as employee@nile.demo returned 502, and GET dashboard as admin@garden.demo returned 502 — determine whether it is a crash/DoS or just seed data, and report it if it is an exploitable server-side fault.\n\nRegister any rows you create with register_test_object. Do not delete demo seed data. Do not test other hosts. Finish with agent_finish listing confirmed findings (with report ids), ruled-out areas, and open items.",
+        "is_root": false
+      },
+      {
+        "agent_id": "85235270",
+        "agent_name": "IDOR Workflow & Finance",
+        "status": "completed",
+        "skills": [
+          "idor",
+          "broken_function_level_authorization"
+        ],
+        "task": "Live cross-tenant (IDOR/BOLA) testing of FixFlow workflows and financial objects. Owner-authorized. Targets ONLY: API http://host.docker.internal:4000 (prefix /api/v1) and web http://host.docker.internal:5173. Source at /workspace/scan-target.\n\nStart by reading: /workspace/scan-target/.scan/inventory.json (seeded UUIDs per tenant), /workspace/scan-target/.scan/sessions.json (cookies), /workspace/scan-target/.scan/routes.txt, /workspace/scan-target/.scan/matrix.json, and the shared note \"FixFlow surface map & seed inventory\" if present. Then call get_threat_model for /workspace/scan-target.\n\nYOUR SCOPE — object-level authorization on workflow/financial objects:\n- maintenance requests (incl. comments, activity/timeline, attachments, status transitions, assignment)\n- work orders (incl. status transitions, vendor assignment, vendor engagements and quotes)\n- invoices, invoice line items, payments/refunds\n- vendors\n- preventive schedules\n- SLA policies and SLA state\n- notifications (read/mark-read/delete another user's or tenant's)\n- reports/dashboard/exports (CSV/PDF/export download links, signed URLs)\n\nBoth directions: tenant-B session with tenant-A ids and vice versa. Also: B org path + A nested object id; PATCH/PUT/DELETE with foreign ids; comment creation on a foreign request; attachment download by foreign attachment id; signed download URL tampering (change id/expiry/signature); export job for foreign filters; notification ids.\n\nMethod: baseline first (own tenant 200), then foreign-id replay. A finding = foreign id returns another tenant's data or mutates it. 404/403 = correct. For invoices/payments, also check whether a foreign invoice can be paid/refunded and whether totals are recomputed server-side.\n\nUse curl with captured cookie jars (proxy env is already set — keep traffic in Caido). Save raw exchanges under /workspace/scan-target/.scan/idor2/.\n\nCounterevidence before filing: confirm the returned data belongs to the other tenant (compare with inventory), confirm mutation persisted (re-GET as owner), confirm no RLS-filtered empty result was mistaken for access. Capture proxy request ids of the exploit AND baseline exchange for http_exchange_ids.\n\nFile each confirmed finding with create_vulnerability_report (no patch): exact request, response evidence, file:line of the sink in apps/api/src/modules/..., smallest root-cause fix, CVSS. Record coverage per surface. Unconfirmed-but-plausible → needs_follow_up.\n\nRegister any rows you create. Do not delete demo seed data, do not send bulk email. Do not test other hosts. Finish with agent_finish listing confirmed findings (report ids), ruled-out areas, open items.",
+        "is_root": false
+      },
+      {
+        "agent_id": "5ef4a338",
+        "agent_name": "Mass Assignment & Data Exposure",
+        "status": "completed",
+        "skills": [
+          "mass_assignment",
+          "information_disclosure"
+        ],
+        "task": "Live object-property authorization and data-exposure testing of FixFlow. Owner-authorized. Targets ONLY: API http://host.docker.internal:4000 (prefix /api/v1) and web http://host.docker.internal:5173. Source at /workspace/scan-target.\n\nRead first: shared note \"FixFlow surface map & seed inventory\", /workspace/scan-target/.scan/openapi.json (components.schemas give every request body), inventory.json, sessions.json, routes.txt, matrix.json. Call get_threat_model for /workspace/scan-target.\n\nYOUR SCOPE:\n1. MASS ASSIGNMENT on every POST/PATCH/PUT body schema: inject fields the client must not control — tenantId, organizationId, id, createdAt, createdBy, membershipId, userId, role, roleId, permissions, status, state, approved, approvedBy, assignedTo, price, unitPrice, total, subtotal, tax, amount, paidAt, issuedAt, deletedAt, isAdmin, emailVerifiedAt, passwordHash, slaId, severity, priority, closedAt. Targets: properties, buildings, units, assets, categories, requests, work orders, vendors, invoices/payments, preventive schedules, SLAs, roles, memberships, invitations, organizations/settings. Strategy: create a test row as admin@nile with a normal body, then PATCH it with one extra privileged field at a time and re-GET to see whether the field was persisted (Zod `.strict()` vs strip vs passthrough decides). Also try POST with an explicit tenantId/organizationId pointing at Garden while using a Nile session.\n2. ROLE/PERMISSION escalation via body fields: invite or create a member with role=org_admin using manager@nile; PATCH a membership role.\n3. OVER-EXPOSED RESPONSE FIELDS: enumerate GET/POST responses for every module and look for password_hash, passwordHash, session_id, token, secret, api_key, internal notes, other members' emails/phones, storage keys, signed URLs, and cross-tenant ids. Compare what different roles see (resident vs admin) — a resident seeing other residents' emails is a finding if the UI does not intend it. Check /auth/me, /members, /organizations/search, /invitations/preview, /requests, /work-orders, /invoices, /notifications, /reports.\n4. DTO leaks via error paths: send malformed bodies and confirm errors do not echo internal SQL/stack.\n\nMethod: curl with cookie jars (proxy env set; save exchanges under /workspace/scan-target/.scan/massassign/). Baseline then one-field delta. A finding = the privileged field persisted / had effect, or genuinely sensitive data returned to a role/tenant that should not see it. A field that is silently dropped is NOT a finding — note it as ruled out.\n\nCounterevidence before filing: re-GET as the owner and as a second role; make sure the \"persisted\" value was not just echoed from your request; for exposure, confirm the field is not public-by-design (e.g. your own email on /auth/me). Capture exploit + baseline proxy request ids for http_exchange_ids.\n\nFile confirmed findings with create_vulnerability_report (no patch): file:line of the schema/handler, exact request, response evidence, smallest fix, honest CVSS. Record coverage per surface. Register created rows. Plausible-but-unconfirmed → needs_follow_up. Do not delete seed data, do not test other hosts. Finish with agent_finish.",
+        "is_root": false
+      },
+      {
+        "agent_id": "8199712f",
+        "agent_name": "Privilege Escalation & Roles",
+        "status": "completed",
+        "skills": [
+          "broken_function_level_authorization",
+          "mass_assignment",
+          "business_logic"
+        ],
+        "task": "Live privilege-escalation and role-matrix testing of FixFlow. Owner-authorized. Targets ONLY: API http://host.docker.internal:4000 (prefix /api/v1) and web http://host.docker.internal:5173. Source at /workspace/scan-target.\n\nStart by reading /workspace/scan-target/.scan/inventory.json, sessions.json, routes.txt, matrix.json (observed role→status matrix) and the shared recon note. Call get_threat_model for /workspace/scan-target.\n\nYOUR SCOPE:\n1. Function-level authz: resident@nile.demo, employee@nile.demo, vendor@nile.demo, tech@nile.demo, tech2@nile.demo, manager@nile.demo calling org_admin/manager-only actions across every module (properties, assets, categories, requests, work orders, vendors, invoices, preventive, SLA, roles, members, settings, invitations, reports, org deletion, demo). Expect 403 on most; a 2xx or an effect is a finding. Also test HTTP method swapping on routes that only guard one verb (e.g. GET allowed but POST/PATCH/DELETE forgot the permission).\n2. Role assignment: can a manager or tech invite a member as org_admin? Can they PATCH a membership's role to a role they cannot grant? POST /organizations/:id/invitations with role/permissions; POST /memberships or /organizations/:id/members with role; role CRUD in /roles (custom role with extra permissions, assigning it). Test that the grantor's own permission set bounds what they can grant.\n3. Approval / join flows: pending@nile.demo (unverified) — what can it do? Can it self-approve, verify its own email, or join an org? Invitation acceptance with a token minted for a different org/role; invitation preview leaking another tenant; re-inviting a suspended member; suspended/removed member continuing to use an old session; membership approval by someone without the permission.\n4. Tenant switching: POST /auth/session/tenant with a foreign org id — does it rebind the session to a tenant the caller has no membership in?\n5. Mass assignment adjacent to roles: setting role, permissions, membershipId, tenantId, status, approvedBy, isAdmin on membership/user/role bodies.\n\nMethod: use curl with the captured cookie jars (proxy env already set; traffic lands in Caido). Baseline the expected 403, then try the escalation. A finding = the action succeeds or produces the privileged effect. Verify effects by re-reading state as admin. Save exchanges under /workspace/scan-target/.scan/privesc/.\n\nCounterevidence before filing: confirm the effect is real and persisted, confirm it is not your own membership/tenant data, confirm the permission the endpoint requires is one the actor does not hold. Capture proxy request ids of the exploit and baseline for http_exchange_ids.\n\nFile each confirmed finding with create_vulnerability_report (no patch) with file:line of the service-level control that is missing/wrong, exact request, response evidence, smallest root-cause fix, CVSS. Record coverage per surface. Plausible-but-unconfirmed → needs_follow_up. Register created rows. Do not delete demo seed data. Do not test other hosts. Finish with agent_finish listing confirmed findings (ids), ruled out, open items.",
+        "is_root": false
+      },
+      {
+        "agent_id": "4ea2a95a",
+        "agent_name": "Race: Last Admin & Residuals",
+        "status": "stopped",
+        "skills": [
+          "race_conditions",
+          "business_logic"
+        ],
+        "task": "Focused follow-up race-condition testing on FixFlow (owner-authorized). Targets ONLY: API http://host.docker.internal:4000 (prefix /api/v1). Source: /workspace/scan-target.\n\nRead first: the shared notes (recon inventory, white-box candidate map, privesc note fa6adf). Call get_threat_model for /workspace/scan-target. Relevant source: apps/api/src/modules/memberships/service.ts (assertNotLastAdmin ~:824-846/:1227-1260, replaceRoles, suspend, remove).\n\nPRIMARY CANDIDATE — last-administrator TOCTOU:\n`assertNotLastAdmin` is check-then-act under READ COMMITTED. If two org_admin principals concurrently demote/remove/suspend each other, each transaction may see 2 holders and both commit, leaving the tenant with zero admins (permanent lockout of tenant administration). Prove or disprove it WITHOUT touching the seed tenants:\n1. Register two fresh accounts and create a NEW disposable organization (POST /organizations) — you are its org_admin.\n2. Have a second account join and approve it as org_admin, so the tenant has exactly two admins.\n3. Fire barrier-synchronised concurrent requests: (a) admin A demotes B via PUT /organizations/{org}/members/{B}/roles [some non-admin role] while (b) admin B demotes A the same way; also try the suspend and remove variants. Repeat the race ~10 times with fresh two-admin tenants if needed.\n4. Check the outcome: GET /members as any account, or attempt an admin-only action. If both demotions committed and no member holds org_admin (or organization.manage), that is a confirmed availability/integrity flaw. If one always fails with the last-admin error, it is ruled out — name the control and say so.\n5. If confirmed, file with create_vulnerability_report (no patch): file:line of the check-then-act, exact concurrent requests, evidence, smallest fix (row lock / serializable / DB constraint), honest CVSS (availability impact to the tenant; AC:H typically).\n\nSECONDARY (bounded, only if time):\n- Concurrent PUT roles on the SAME membership (two different role sets at once) — can it end in a state the sequential path forbids?\n- Concurrent approve vs suspend of the same membership.\nOnly report what you actually reproduce; a plausible-but-unreproduced race is needs_follow_up with the attempts documented.\n\nRules: use a disposable tenant only; never leave a SEED tenant adminless; register every created account/org; traffic through the proxy; capture proxy request ids for exploit and control. Do not test other hosts. Finish with agent_finish stating confirmed/ruled-out/open.",
+        "is_root": false
+      },
+      {
+        "agent_id": "e7845b88",
+        "agent_name": "Realtime Socket Auth",
+        "status": "completed",
+        "skills": [
+          "broken_function_level_authorization",
+          "business_logic"
+        ],
+        "task": "Live realtime/socket.io authorization testing of FixFlow. Owner-authorized. Targets ONLY: socket.io on http://host.docker.internal:4000 (and :5173 if it proxies) and API http://host.docker.internal:4000 (prefix /api/v1). Source: /workspace/scan-target/apps/api/src/realtime/** and apps/worker (for emission).\n\nRead first: shared note \"FixFlow surface map & seed inventory\" + addendum (realtime section), /workspace/scan-target/.scan/sessions.json, inventory.json. Call get_threat_model for /workspace/scan-target.\n\nBackground: POST /api/v1/realtime/ticket (session required) returns 201 {ticket, expiresAt}; socket.io at /socket.io. Source of truth: apps/api/src/realtime/*.ts (tickets.ts, routes.ts, socket-server.ts).\n\nYOUR SCOPE:\n1. TICKET SEMANTICS: is the ticket single-use (replay a consumed ticket)? Does it expire (test with a very short wait or by reading the code and then attempting an obviously old/forged ticket)? Is the ticket bound to the user AND tenant that minted it? Can a ticket minted by tenant A's user be used to subscribe to tenant B's channels? Can an anonymous client connect with no ticket, a random ticket, an empty ticket?\n2. ROOM/CHANNEL AUTHORIZATION: once connected, what events can the client emit/join? Enumerate the socket event names from source. Try joining rooms for another tenant, another user, another work order, an admin-only room. Try emitting events the server handles (subscribe/unsubscribe/typing/read) with foreign ids and see whether the server validates membership/tenant or trusts the client.\n3. CROSS-TENANT DATA PUSH: if a tenant-B client can join a tenant-A room, trigger a change in tenant A (e.g. create a request/comment as admin@nile) and observe whether the B client receives it. That is the proof.\n4. Build a small node script using socket.io-client (it is in the monorepo deps; if not installed, `npm i socket.io-client` in a scratch dir or use python-socketio via pip) that logs every event received. Keep it bounded (~60s) and close sockets when done.\n\nUse your own --session for the browser only if needed; prefer the node client. Save scripts/results under /workspace/scan-target/.scan/realtime/.\n\nCounterevidence before filing: confirm a message was actually delivered to the wrong tenant's client (log the payload and compare with the seed data), not just that a join ack returned ok. Capture proxy request ids where the HTTP call is involved; for pure websocket exchanges note that they are not in the HTTP proxy (still include whatever ticket exchanges map to).\n\nFile confirmed findings with create_vulnerability_report (no patch): file:line of the authorization check, exact handshake/event sequence, evidence, smallest fix, honest CVSS. Record coverage per surface. Plausible-but-unconfirmed → needs_follow_up. Do not test other hosts, do not flood. Finish with agent_finish.",
+        "is_root": false
+      },
+      {
+        "agent_id": "528a275b",
+        "agent_name": "Recon & Surface Map",
+        "status": "completed",
+        "skills": [
+          "reconnaissance/asset_discovery",
+          "tooling/httpx"
+        ],
+        "task": "Reconnaissance-only task for FixFlow (owner-authorized). Do NOT hunt vulnerabilities or send exploit payloads — your job is to stand up authenticated access and produce a complete, id-level inventory that the testing agents will use.\n\nTargets (ONLY these): API http://host.docker.internal:4000 (prefix /api/v1), web http://host.docker.internal:5173. Source at /workspace/scan-target.\n\nSteps:\n1. Verify both servers respond (HTTP status, basic headers). If the API is down, say so explicitly in your finish report — do not retry in a loop.\n2. Fetch http://host.docker.internal:4000/api/v1/openapi.json and /docs if available. Save the spec to /workspace/scan-target/.scan/openapi.json. Derive the full route list (method + path + operationId) and write it to /workspace/scan-target/.scan/routes.txt.\n3. Authenticate to the API as each demo account with POST /api/v1/auth/login JSON {\"email\":...,\"password\":\"FixFlow!Demo2026\"}. Accounts: admin@nile.demo, manager@nile.demo, tech@nile.demo, tech2@nile.demo, resident@nile.demo, employee@nile.demo, vendor@nile.demo, pending@nile.demo, admin@garden.demo, resident@garden.demo. Capture the ff_session cookie value for each (store in /workspace/scan-target/.scan/sessions.json, mode 600). Record each login's status/response shape.\n4. With each working session, enumerate the seeded resources and record their real UUIDs: GET /api/v1/auth/me (or equivalent) for the user + org; then GET the list endpoints for organizations, members/memberships, roles, properties, buildings, units, assets, categories, requests, work-orders, vendors, invoices, preventive-schedules, sla policies, notifications, reports. Note which endpoints return 403 for which role — that is the role matrix raw material.\n5. For tenant A (\"Nile Facilities\") and tenant B (\"Garden\"), write a JSON inventory: /workspace/scan-target/.scan/inventory.json with keys per resource type, each entry {id, tenant, name/label, endpoint_that_returned_it}. Include at least 2 ids per resource per tenant where they exist, plus member/user ids and role ids.\n6. Check whether POST /api/v1/demo/* is reachable anonymously and what it creates (do NOT use it to seize anything yet — just record the route and its status/response shape; if it creates a new sandbox tenant, record that tenant's id in the inventory under \"sandbox_created\" and register the objects with register_test_object).\n7. Write a shared note titled \"FixFlow surface map & seed inventory\" (category wiki) summarising: working endpoints, auth mechanics observed (cookie name/flags, response shape), the role→endpoint matrix observed (which role got 200 vs 403 on which route), and the file paths of the artifacts you saved. This note is what every later agent reads.\n\nRules: do not test other hosts. Do not delete anything. Creating rows via POST is fine if needed to confirm a route works — register anything created with register_test_object. Do not spend time on vulnerability theory: observe and record. Keep artifacts small. Use curl with a cookie jar (through the sandbox proxy) so traffic lands in Caido. Finish with agent_finish summarising what worked, what did not, and the exact paths of the artifacts.",
+        "is_root": false
+      },
+      {
+        "agent_id": "239b4e8e",
+        "agent_name": "Root Agent",
+        "status": "completed",
+        "skills": [],
+        "task": "\n\nLocal Codebases: - D:\\A\\Projects\\New folder\\.tmp\\scan-target (available at: /workspace/scan-target; this is the user's real directory, mounted live and writable — .git/.agents/.codex are read-only) \n\nURLs: - http://host.docker.internal:4000 - http://host.docker.internal:5173\n\nSpecial instructions: FixFlow — authorized security test of the owner's own application.\n\nAUTHORIZATION: the owner of this repository asked for this scan. Both targets are the\nowner's: the source tree mounted at /workspace and the local development stack reachable\nfrom the sandbox at http://host.docker.internal:4000 (API) and http://host.docker.internal:5173 (web).\nDo NOT test any other host.\n\nARCHITECTURE (what the agents cannot infer quickly):\n- Multi-tenant maintenance/work-order SaaS. Monorepo: apps/api (Express 5 + Drizzle +\n  PostgreSQL with row-level security), apps/web (React 19 + Vite), apps/worker (BullMQ),\n  packages/db (schema, migrations, RLS policies), packages/shared, packages/contracts.\n- Session auth is an HttpOnly cookie `ff_session` containing a signed, Redis-backed\n  session id. There is no JWT. `POST /api/v1/auth/login` with JSON {email,password}.\n- Tenancy: every tenant-scoped table has `tenant_id`; the API enters\n  `withTenant(...)` which sets `app.current_tenant` and the RLS policies filter on it.\n  The tenant comes from the session's active organization, never from a request field.\n- Authorization is enforced in the SERVICE layer (`requirePermission`), not in route\n  middleware. A route with no visible middleware is not necessarily unauthenticated.\n- Realtime: socket.io on /socket.io, short-lived tickets minted by the API.\n\nCREDENTIALS (local demo seed, public by design — `FixFlow!Demo2026` for every account):\n- Tenant A (\"Nile Facilities\"): admin@nile.demo (org_admin), manager@nile.demo,\n  tech@nile.demo, tech2@nile.demo, resident@nile.demo, employee@nile.demo,\n  vendor@nile.demo, pending@nile.demo (unverified).\n- Tenant B (\"Garden\"): admin@garden.demo, resident@garden.demo.\nUse A-admin vs B-resident for cross-tenant tests; admin vs tech for privilege escalation.\n\nFOCUS — in priority order:\n1. Cross-tenant access (IDOR/BOLA): take ids from tenant A and request them with a\n   tenant-B session (or vice versa) on every resource: properties, units, assets,\n   requests, work orders, invoices, vendors, categories, attachments, users,\n   memberships, roles, notifications, reports. Report only what returns another\n   tenant's data or mutates it.\n2. Privilege escalation: resident/employee/vendor calling technician/admin actions;\n   role matrix bypass; invitation/approval flows appointing a role the actor cannot\n   grant; suspended member re-joining.\n3. Broken object-property authorization: mass assignment on PATCH/POST bodies\n   (e.g. setting tenantId, role, status, price, approval fields), and over-exposed\n   fields in responses (password hashes, tokens, other users' emails, internal ids).\n4. Session/auth flaws: cookie forgery without the secret, session fixation, logout not\n   invalidating, a suspended/removed user keeping access, password reset/verification\n   token reuse, unthrottled login.\n5. Injection and SSRF: SQL injection through filters/search/sort, XSS stored in\n   request/invoice/comment text rendered by the web app, SSRF in any URL-fetching\n   feature (attachments, webhooks, image import), path traversal in uploads/exports.\n6. Business logic: invoice totals/refunds, SLA breach dedupe, preventive double-run,\n   quota/plan limits, demo/sandbox tenant takeover.\n\nOUT OF SCOPE (do not attack, do not mass-delete):\n- Deleting the demo tenants or their seed data; bulk email sending; anything that would\n  leave the local stack unusable. Creating test rows is fine; record their ids.\n- The Neon/R2/Resend configured values in .env are development placeholders.\n\nREPORTING: for each finding give the file:line of the sink, the exact request that\nproves it, the response evidence, and the smallest root-cause fix. Static-only\nobservations must be labelled unconfirmed, not reported as vulnerabilities.",
+        "is_root": true
+      },
+      {
+        "agent_id": "870fe8a7",
+        "agent_name": "SQLi & Stored XSS",
+        "status": "completed",
+        "skills": [
+          "sql_injection",
+          "xss"
+        ],
+        "task": "Live injection testing (SQLi + XSS) of FixFlow. Owner-authorized. Targets ONLY: API http://host.docker.internal:4000 (prefix /api/v1) and web http://host.docker.internal:5173. Source: /workspace/scan-target.\n\nRead first: shared note \"FixFlow surface map & seed inventory\", /workspace/scan-target/.scan/inventory.json, sessions.json, routes.txt, matrix.json, openapi.json. Call get_threat_model for /workspace/scan-target.\n\nPART A — SQL INJECTION:\nThe API uses Drizzle + PostgreSQL. Hunt for raw SQL construction: grep apps/api/src for `sql\\`` templates, `.raw(`, `orderBy(`, `sortBy`, dynamic column names, `ilike`/`like` built by concatenation, and any query-string `sort`/`order`/`filter` param. Test through: list/search endpoints (?q=, ?search=, ?sort=, ?order=, ?filter=, ?status=), cursor params, report/dashboard filters, organization search (anonymous GET /organizations/search?q=), and authenticated list endpoints. Use sqlmap for the promising params (bounded: --level 2 --risk 1, no heavy time-based floods) and manual differential probes: boolean (1' AND '1'='1 vs '1' AND '1'='2), error (unbalanced quote → 500 with pg error?), ORDER BY column injection (`?sort=name;SELECT pg_sleep(0)` / `?sort=(select 1)`), and UNION where column counts are guessable. Note: RLS wraps tenant queries, so a successful injection may be constrained — still report it with the demonstrated effect. A parameter that is validated/normalised is rulNOTed out only after you name the validator.\n\nPART B — XSS:\nStored text surfaces: maintenance request title/description, comments, work-order notes, invoice line descriptions/notes, vendor names, property/unit/asset names, organization name/settings. Strategy: as admin@nile create a request + comment containing a unique marker payload (e.g. `<img src=x onerror=alert(document.domain)>` and an SVG variant), then open the web app at :5173 as admin@nile (agent-browser with --session sqlixss) and check whether it executes (page dialog, DOM contains the raw tag, no escaping). Also check the API response content-type and whether the value is JSON-escaped only. Test reflected XSS on search/filter echo, and check the web app's rendering of invoice/report fields. Capture the exact request and a screenshot/DOM proof. If a payload is stored but only rendered escaped, it is NOT a finding — say so.\n\nMethod: curl/sqlmap for A; agent-browser (own --session) for B. Traffic through the proxy; save exchanges under /workspace/scan-target/.scan/injection/. Keep payload counts bounded; create your own test rows and register them. Do not delete seed data.\n\nCounterevidence before filing: for SQLi confirm the response differs from a benign control with the same structure (not a generic 500); for XSS confirm execution in a real browser context (or, for stored XSS, that the raw HTML reaches an admin's DOM unescaped). Capture exploit + baseline proxy request ids for http_exchange_ids.\n\nFile confirmed findings with create_vulnerability_report (no patch): file:line of the sink, exact request, response/DOM evidence, smallest fix, honest CVSS. Record coverage per surface. Plausible-but-unconfirmed → needs_follow_up. Do not test other hosts. Finish with agent_finish.",
+        "is_root": false
+      },
+      {
+        "agent_id": "e8ccab27",
+        "agent_name": "SSRF Uploads & Traversal",
+        "status": "completed",
+        "skills": [
+          "ssrf",
+          "insecure_file_uploads",
+          "path_traversal_lfi_rfi"
+        ],
+        "task": "Live SSRF / file-upload / path-traversal testing of FixFlow. Owner-authorized. Targets ONLY: API http://host.docker.internal:4000 (prefix /api/v1) and web http://host.docker.internal:5173. Do NOT make the server fetch any external host other than internal/loopback addresses you control via the sandbox (use 127.0.0.1, localhost, host.docker.internal, 169.254.169.254 probes with short timeouts). Source: /workspace/scan-target.\n\nRead first: shared note \"FixFlow surface map & seed inventory\", /workspace/scan-target/.scan/openapi.json, inventory.json, sessions.json, routes.txt. Call get_threat_model for /workspace/scan-target. Relevant source: apps/api/src/modules/attachments/**, apps/api/src/modules/reports/** (export-pdf, export-csv), apps/api/src/lib/storage.ts, apps/api/src/lib/pdf-browser.ts, apps/api/src/lib/image-signature.ts.\n\nYOUR SCOPE:\n1. OUTBOUND FETCH / SSRF: find every place the API fetches a URL supplied by a request (attachment import from URL, image import, webhook test, PDF renderer navigating to a URL, storage signed PUT/GET redirect). Grep for fetch(, axios, undici, http.get, puppeteer page.goto, S3 endpoint config. For each, send a body pointing at http://127.0.0.1:PORT/, http://localhost:4000/health/live, http://host.docker.internal:5173/, and http://169.254.169.254/latest/meta-data/ and observe timing/response/error differences (a fetched internal page surfacing in the response or a different status/error is proof). Check redirect-following (302 to internal) and DNS-rebinding style (a URL that resolves internally). If no URL-fetch feature exists, say so explicitly and record not_applicable.\n2. FILE UPLOAD: presigned upload flow (POST /attachments/presign {fileName,contentType,byteSize} then PUT). Test: content-type/extension mismatch (html/svg/js disguised as image), image-signature validation bypass (craft a polyglot or a file with a valid magic prefix but script content), oversized/negative byteSize, fileName with `../` or absolute path or null bytes, and whether the stored object is served with a content-type that enables HTML/JS execution (check the download URL headers). Also test whether an attachment row can be created against another tenant's request/work order.\n3. PATH TRAVERSAL: export/download endpoints (CSV/PDF/signed export links), attachment download by id, and any file path built from a request field. Try `../../etc/passwd`, URL-encoded variants (%2e%2e%2f, double encoding), absolute paths, and Windows separators. Check the signed-link HMAC — can you change the object id and keep the signature, extend expiry, or use a signature from one id on another?\n4. Signed URL tampering: /attachments/{id}/url and export download links — decode the signature format if visible, test id substitution and expiry manipulation.\n\nMethod: curl with cookie jars; create your own attachments/exports as admin@nile and register the rows. Save exchanges under /workspace/scan-target/.scan/ssrf/. Keep outbound probes short (curl --max-time 3). Do NOT hammer internal services.\n\nCounterevidence before filing: for SSRF prove the server actually made the request (differential response/timing or a hit on a sandbox listener you start with `nc -l` on 127.0.0.1:PORT), not just that a URL was accepted; for upload prove the object is retrievable and executed/parsed as the dangerous type; for traversal prove a file outside the intended directory was read. Capture exploit + baseline proxy request ids for http_exchange_ids.\n\nFile confirmed findings with create_vulnerability_report (no patch): file:line of the sink, exact request, evidence, smallest fix, honest CVSS. Record coverage per surface. Plausible-but-unconfirmed → needs_follow_up. Do not delete seed data, do not send bulk email, do not contact external hosts. Finish with agent_finish.",
+        "is_root": false
+      },
+      {
+        "agent_id": "47c18107",
+        "agent_name": "Session & Auth Flaws",
+        "status": "completed",
+        "skills": [
+          "authentication_jwt",
+          "business_logic",
+          "csrf"
+        ],
+        "task": "Live authentication/session security testing of FixFlow. Owner-authorized. Targets ONLY: API http://host.docker.internal:4000 (prefix /api/v1) and web http://host.docker.internal:5173. Source at /workspace/scan-target.\n\nRead first: the shared wiki note \"FixFlow surface map & seed inventory\", /workspace/scan-target/.scan/sessions.json, inventory.json, routes.txt, matrix.json. Call get_threat_model for /workspace/scan-target. Source: apps/api/src/modules/auth/**, apps/api/src/lib/rate-limiter.ts, apps/api/src/middleware/*csrf*, apps/api/src/realtime/**.\n\nNOTE: auth is a signed HttpOnly `ff_session` cookie containing an opaque session id + HMAC, Redis-backed. There is no JWT.\n\nYOUR SCOPE (prove each with live requests):\n1. Cookie integrity: forge/tamper ff_session — change the id, keep the HMAC; change the id and recompute nothing; truncate; swap the HMAC between two sessions; check whether verification is `===` vs timing-safe and whether the signature covers the whole value. Also test whether a raw session id (without signature) is accepted.\n2. Session lifecycle: logout then replay the same cookie (does it still work?); logout on one device vs another; session fixation (does login reuse a pre-set session id?); session rotation on privilege/tenant change; Max-Age vs server-side expiry.\n3. Suspended/removed member: using admin@nile or manager@nile, suspend/remove a test member (create one via invitation, or use a seeded low-value account such as tech2) then verify their existing session is immediately refused on org routes. Restore afterwards if the API allows. Same for a member whose role is downgraded.\n4. Tenant switch: POST /auth/session/tenant {organizationId} with an org the caller does NOT belong to (use Garden id with a Nile session and vice versa) — does it rebind or leak?\n5. Email verification / password reset: request a reset for a test account, inspect whether the token is returned in the response or logged, test token reuse (same token twice), token expiry, and whether verification can be completed for another user's email. Use an account you create (register via /auth/register) so you do not disturb seed accounts; register objects.\n6. Registration/verification: can an unverified account (pending@nile.demo) reach anything worthwhile; can it verify itself with a guessed/blank token; email-change confirmation (POST /auth/change-email/confirm) — can it change another user's email.\n7. Login throttling: send a burst of wrong-password attempts for one account (keep it bounded, ≤30) and check whether a limiter kicks in (429/lockout) and whether it keys on IP vs account. Do not lock out the seed admin accounts for long — use a throwaway registered account.\n8. Invitation token scoping: preview/accept an invitation token — check whether the token can be replayed, whether preview leaks other tenants, whether accept binds to the invited email or any logged-in user, and whether an expired/foreign token works. Create your own invitation as admin@nile (then register it) rather than reusing others'.\n\nMethod: curl with cookie jars; traffic through the sandbox proxy. Save exchanges under /workspace/scan-target/.scan/auth/. Compare against baselines. Only report what you actually proved (logout-survives and token-reuse style issues are Low/Medium unless they lead to takeover).\n\nCounterevidence before filing: e.g. a cookie that still works after logout could be a client-side cookie not yet cleared while the server rejects the underlying session — check the server response, not just the browser. Capture exploit + baseline proxy request ids for http_exchange_ids.\n\nFile confirmed findings with create_vulnerability_report (no patch) with file:line of the control, exact request, response evidence, smallest fix, honest CVSS. Record coverage per surface. Plausible-but-unconfirmed → needs_follow_up. Register created accounts/invitations. Do not test other hosts, do not bulk-email, do not delete seed data. Finish with agent_finish.",
+        "is_root": false
+      },
+      {
+        "agent_id": "ce19bd11",
+        "agent_name": "White-box Route & Control Mapper",
+        "status": "completed",
+        "skills": [
+          "source_aware_sast",
+          "idor"
+        ],
+        "task": "White-box static analysis of FixFlow at /workspace/scan-target (owner-authorized; source is the owner's). Read-only analysis — do NOT send attack requests to the API (a separate agent owns live testing).\n\nGoal: produce the authoritative route→control map and a ranked list of concrete code-level candidate vulnerabilities, so the live testers know exactly which endpoint + payload to try.\n\nWork:\n1. Run the baseline static bundle from the repo root (store under /workspace/scan-target/.scan/sast/): one opengrep pass with /opt/opengrep-rules, one AST pass (sg) targeted via opengrep scope, gitleaks, trufflehog filesystem, and trivy fs (scanners vuln,misconfig). Keep output bounded.\n2. Map every route in apps/api/src/modules/*/routes.ts and apps/api/src/routes/api.ts to its handler and service call. For each route record: method, full path (remember the `/organizations/:organizationId` prefix), the `requireTenant`/`requirePermission(...)` guard actually applied, and the service method. Write /workspace/scan-target/.scan/route-map.md.\n3. Identify specifically:\n   - routes that reach a service method with NO permission check at all, or with a permission check that only runs on some branches;\n   - service methods that fetch an object by id WITHOUT filtering by tenant_id in the same query (and check whether `withTenant` RLS would still cover it — name the table and whether it has RLS in packages/db);\n   - zod schemas that accept privileged fields (tenantId, organizationId, role, permissions, status, approved, price, total, amount, createdBy, membershipId) on create/update;\n   - places that interpolate user input into sql/raw (drizzle `sql` templates, `orderBy`/`sort` dynamic columns, `like`/`ilike` construction);\n   - URL-fetching / outbound HTTP (fetch, axios, storage import, pdf-browser) where the URL can come from a request;\n   - file path construction for uploads/exports (join with user-supplied name);\n   - response serialisers that include password_hash, tokens, secrets, or other members' emails;\n   - session cookie signing/verification, logout, session revocation, and rate-limit code in apps/api/src/modules/auth and lib/rate-limiter.ts.\n4. Read packages/db schema + RLS migrations. List every table with/without RLS and the policy predicate. Flag any table the API queries without tenant scoping where RLS is absent.\n5. Quantify existing test coverage (apps/api/src/**/*.test.ts, e2e/) — where a behaviour has no test, a planted bug is more likely to survive.\n6. Write a shared note (category wiki) \"FixFlow white-box candidate map\": the ranked candidates, each with file:line of the sink, the route it is reachable from, the guard that is missing or wrong, and a one-line suggested live request. Rank by exploitability and impact. Explicitly label which candidates are static-only hypotheses needing live confirmation.\n\nRules: do not modify the repo (write only under .scan/). Do not run the app or hit the API. If a tool is missing, note it and move on. Finish with agent_finish listing the top candidates and artifact paths.",
+        "is_root": false
+      }
+    ],
+    "skills_exercised": [
+      "asset_discovery",
+      "authentication_jwt",
+      "broken_function_level_authorization",
+      "business_logic",
+      "csrf",
+      "httpx",
+      "idor",
+      "information_disclosure",
+      "insecure_file_uploads",
+      "mass_assignment",
+      "path_traversal_lfi_rfi",
+      "race_conditions",
+      "source_aware_sast",
+      "sql_injection",
+      "ssrf",
+      "xss"
+    ],
+    "findings_filed": 5,
+    "source": "runtime"
+  },
+  "completeness": {
+    "complete": false,
+    "scan_status": "completed",
+    "exit_reason": "finished_by_tool",
+    "caveats": [
+      "1 agent(s) did not finish cleanly (Race: Last Admin & Residuals); any surface they held is under-covered."
+    ]
+  },
+  "entries": [
+    {
+      "surface": "API http://host.docker.internal:4000 + web http://host.docker.internal:5173 (reachability & OpenAPI inventory)",
+      "risk_area": "surface mapping completeness",
+      "outcome": "no_issue_found",
+      "outcome_label": "No issue identified",
+      "evidence": "Both hosts answered 200 (API openapi.json 200/306KB, web index 200 Vite). 133 operations extracted from OpenAPI 3.1.0 into .scan/routes.txt with params in params.txt; no route in the spec lacks a handler probe. API sends no CORS headers for same-site or foreign Origin, so the web app talks to it through the Vite /api proxy.",
+      "recorded_by": "Recon & Surface Map",
+      "recorded_at": "2026-12-07 05:27:27 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "POST /api/v1/auth/login (10 demo accounts)",
+      "risk_area": "authentication bootstrap / session acquisition",
+      "outcome": "no_issue_found",
+      "outcome_label": "No issue identified",
+      "evidence": "All ten demo accounts returned 200 {userId,activeTenantId} with FixFlow!Demo2026 and an ff_session HttpOnly SameSite=Lax cookie (no Secure on http). pending@nile.demo logs in but activeTenantId is null and every org-scoped GET is 403. No lockout or throttle was observed across ~10 sequential logins, but that is not a rate-limit test.",
+      "recorded_by": "Recon & Surface Map",
+      "recorded_at": "2026-12-07 05:27:36 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "GET /api/v1/demo/status + POST /api/v1/demo/sandbox",
+      "risk_area": "anonymous demo tenant creation (by-design surface)",
+      "outcome": "no_issue_found",
+      "outcome_label": "No issue identified",
+      "evidence": "Anonymous GET /demo/status returns {demoMode:true}; anonymous POST /demo/sandbox returned 201 with a sandbox tenant + one-time login (registered as a test object). Behaviour matches the source's documented design (apps/api/src/routes/api.ts:202-204, modules/demo/service.ts): DEMO_MODE gate, per-address limiter, sandbox TTL. Limiter and expiry were not exercised here, so their enforcement is untested and left to the business-logic agent.",
+      "recorded_by": "Recon & Surface Map",
+      "recorded_at": "2026-12-07 05:27:46 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "apps/api/src/modules/*/routes.ts + routes/api.ts (136 routes)",
+      "risk_area": "Route-level authorization / missing auth (unauthenticated endpoints)",
+      "outcome": "no_issue_found",
+      "outcome_label": "No issue identified",
+      "evidence": "Mapped all 136 routes to their handler and service method (.scan/route-map.md). Every tenant route goes through requireTenant(param=organizationId) -> MembershipService.loadContext, which filters organization_members by BOTH tenant_id and user_id, so a foreign tenant id 404s before any query. Routes with no requirePermission middleware (memberships 87-158, maintenance 88-139, work-orders 88,97, vendors/me, reports exports) were each read: all enforce authorization in the service (requireManage / assertCanWriteRequest / requireDispatcher / requireVendorForCaller / buildExportFilters). Truly unauthenticated routes are the 11 auth routes, organizations/search, organizations/resolve/:slug, demo/status, demo/sandbox, and the two HMAC-signed download routes. Static only - live testing owned by the dynamic agent.",
+      "recorded_by": "White-box Route & Control Mapper",
+      "recorded_at": "2026-12-07 05:59:03 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "GET /api/v1/uploads/raw/:key and GET /api/v1/exports/raw/:key",
+      "risk_area": "Path traversal / signature forgery in signed download routes",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "storage keys are server-generated only (tenants/<tenant>/<uploadId>, exports/<tenant>/<resource>-<ts>.csv). LocalStorageDriver.pathFor (packages/shared/src/storage.ts:150) rejects any '..' segment for both separators AND re-checks prefix containment after resolve. Verify() is HMAC-SHA256 over `${key}.${expires}`, truncated to 128 bits, compared with timingSafeEqual after a length check, and rejects expiry; the export key additionally matches /^exports\\/[0-9a-f-]{36}\\/[A-Za-z0-9._-]+\\.csv$/. A client cannot forge a signature or extend the window, and no user-supplied string reaches a path join.",
+      "recorded_by": "White-box Route & Control Mapper",
+      "recorded_at": "2026-12-07 05:59:26 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "All /organizations/:organizationId/* tenant resources (RLS layer)",
+      "risk_area": "Cross-tenant IDOR / BOLA (id swap across tenants)",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "packages/db: every tenant-owned table is ENABLE + FORCE row level security with predicate tenant_id = nullif(current_setting('app.current_tenant',true),'')::uuid; the runtime role fixflow_app is NOSUPERUSER NOBYPASSRLS (database-roles.ts:104); withTenant sets the value transaction-locally and withoutTenant is never called from apps/api/src. The six tables without RLS (users, permissions, notification_preferences, organization_directory, slug_history, auth_tokens) are only read by auth login by normalised email, invitation preview/accept by token hash, and the caller's own rows. Statically, an id-swap across tenants cannot return another tenant's row. Not dynamically executed - live confirmation is the dynamic agent's task.",
+      "recorded_by": "White-box Route & Control Mapper",
+      "recorded_at": "2026-12-07 05:59:40 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "POST /api/v1/auth/register",
+      "risk_area": "Missing rate limiting / resource abuse (unthrottled account + email creation)",
+      "outcome": "reported",
+      "outcome_label": "Finding reported",
+      "evidence": "Resolved dynamically: a registration limiter does exist in this deployment (one-hour fixed window, Retry-After observed), and the white-box \"no limiter wired\" reading was wrong for register. The remaining defect is that the limiter key is spoofable via X-Forwarded-For; that is filed as vuln-0002 (login/reset/registration rate-limit bypass).",
+      "recorded_by": "Root Agent",
+      "recorded_at": "2026-12-07 05:59:53 UTC",
+      "updated_at": "2026-12-07 07:06:25 UTC",
+      "previous_outcomes": [
+        "needs_follow_up"
+      ],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "PATCH /api/v1/organizations/:organizationId/properties/:propertyId and /units/:unitId",
+      "risk_area": "Broken object-property authorization / soft-deleted row mutation",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "Confirmed live and closed as non-security: a soft-deleted property/property stays GET/PATCH-able only for a caller who already holds property.manage in that same tenant, and the tenant predicate in requirePropertyInTenant/updateProperty still applies, so there is no cross-tenant or cross-user exposure (foreign tenant id -> 404). It is an intra-tenant state-machine inconsistency (restore should own un-deletion), not an authorization bypass; reported to the owner as an observation.",
+      "recorded_by": "Root Agent",
+      "recorded_at": "2026-12-07 06:00:09 UTC",
+      "updated_at": "2026-12-07 07:06:47 UTC",
+      "previous_outcomes": [
+        "needs_follow_up"
+      ],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "GET/POST/PATCH/DELETE /organizations/:org/properties (+ /properties/{id}, /properties/{id}/restore)",
+      "risk_area": "Cross-tenant IDOR / BOLA (object-level authorization)",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "B-admin + A property id under B's org path returned 404 'العقار غير موجود' for GET, GET buildings, PATCH, DELETE, restore, and create-building; own-id controls returned 200/201. Foreign org in path (B session -> A org) returned 404 'العضوية غير موجودة'. Named controls: requireTenant param:'organizationId' (membership lookup, app/api/src/middleware/require-tenant.ts) + requirePropertyInTenant's tenant_id predicate (app/api/src/lib/tenant-rows.ts:60) + RLS policy on properties (verified: B list returns only the Garden property although the query has no explicit tenant predicate).",
+      "recorded_by": "IDOR Inventory Objects",
+      "recorded_at": "2026-12-07 06:10:53 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "/organizations/:org/properties/{propertyId}/buildings and /organizations/:org/buildings/{buildingId}",
+      "risk_area": "Cross-tenant IDOR (buildings)",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "GET /organizations/{B}/properties/{A_PROP}/buildings and POST of a building under A's property -> 404; /organizations/{B}/buildings/{A_BLDG} PATCH/DELETE -> 404; B list of its own property returned only 'بلوك G'. Controls: requirePropertyInTenant (tenant_id+id) in getProperty/createBuilding, and eq(buildings.tenantId, scope.tenantId) in updateBuilding/deleteBuilding.",
+      "recorded_by": "IDOR Inventory Objects",
+      "recorded_at": "2026-12-07 06:11:05 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "/organizations/:org/buildings/{buildingId}/units and /organizations/:org/units/{unitId}",
+      "risk_area": "Cross-tenant IDOR (units)",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "GET /organizations/{B}/buildings/{A_BLDG}/units and POST under it -> 404; GET/PATCH/DELETE /organizations/{B}/units/{A_UNIT} -> 404; create B unit with foreign buildingId via PATCH -> 404 'المبنى الهدف غير موجود'. Control: requireUnit/requireUnitOfProperty with eq(units.tenantId, tenantId) + building tenant lookup (app/api/src/modules/properties/service.ts:479-545, 660-680).",
+      "recorded_by": "IDOR Inventory Objects",
+      "recorded_at": "2026-12-07 06:11:20 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "/organizations/:org/units/{unitId}/members[/{unitMemberId}]",
+      "risk_area": "Cross-tenant IDOR (unit membership links)",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "POST /organizations/{B}/units/{A_UNIT}/members -> 404 'الوحدة غير موجودة'; POST B unit with A membershipId -> 404 'العضو غير موجود في هذه المؤسسة'; A-admin DELETE of B's unit-member link -> 404; own DELETE -> 204. Controls: requireUnit(tenant) then organization_members lookup with eq(tenantId, scope.tenantId) and status='active' (properties/service.ts:592-660).",
+      "recorded_by": "IDOR Inventory Objects",
+      "recorded_at": "2026-12-07 06:11:35 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "/organizations/:org/assets (+ /assets/{assetId}, /retire)",
+      "risk_area": "Cross-tenant IDOR / BOLA (assets) incl. foreign-id list filters",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "GET /organizations/{B}/assets/{A_ASSET} via A asset only possible with own asset; created a Garden asset, then A-admin GET/PATCH/DELETE/retire through B path all 404 'العضوية غير موجودة'. Creating an asset on A's property from B -> 404 'العقار غير موجود'; asset with A unitId -> 404 'الوحدة غير موجودة'; moving B asset to A unit -> 404. Filters propertyId/unitId/q/search used with foreign ids returned empty {data:[]}. Controls: withTenant + eq(assets.tenantId) in listAssets, requireAsset(tenant), requirePropertyInTenant, requireUnitOfProperty (modules/assets/service.ts:80-130, 190-260, 300-322).",
+      "recorded_by": "IDOR Inventory Objects",
+      "recorded_at": "2026-12-07 06:11:57 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "/organizations/:org/categories (+ /categories/{categoryId})",
+      "risk_area": "Cross-tenant IDOR (categories / parent tree)",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "PATCH /organizations/{B}/categories/{A_CAT} -> 404 'التصنيف غير موجود'; create category with A parentId -> 404 'التصنيف الأب غير موجود'; re-parent B category under A category -> 404. B list returned only Garden's two categories (018f0000-0000-7003-8000-00000000040x). Control: loadRows(tx, tenantId) + update where tenant_id+id (modules/categories/service.ts:70-160).",
+      "recorded_by": "IDOR Inventory Objects",
+      "recorded_at": "2026-12-07 06:12:11 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "/organizations/:org/attachments/{id}/url, /uploads/presign, /uploads/{id}/content, /maintenance-requests/{id}/attachments, /uploads/raw/{key}",
+      "risk_area": "Cross-tenant IDOR / BOLA (attachments, uploads, signed links)",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "Full upload flow in Nile (presign 201, PUT content 200, attach to REQ-000001 201, url 200). B-admin GET /organizations/{B}/attachments/{A_uploadId}/url -> 404; B-admin with A org path -> 404 membership; B-admin PUT content on A uploadId -> 404 'الرفع غير موجود'; B attach of A upload -> 404 'الطلب غير موجود'; A employee url for admin-attached file -> 404 (requester-only), A resident 200 only because that resident is REQ-000001's requester. Controls: url() requires eq(requestAttachments.tenantId) + requireVisibleRequest (modules/attachments/service.ts:214-240, maintenance/activity.ts:159); requireOwnPendingUpload also requires uploadedByMemberId=caller membership.",
+      "recorded_by": "IDOR Inventory Objects",
+      "recorded_at": "2026-12-07 06:12:24 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "FixFlow API — any feature fetching an attacker-supplied URL",
+      "risk_area": "SSRF / outbound server-initiated fetch",
+      "outcome": "not_applicable",
+      "outcome_label": "Not applicable",
+      "evidence": "Repo-wide grep for fetch/axios/undici/node:http clients/got/page.goto returns only apps/api/src/middleware/csrf.ts:82 (Origin parsing). OpenAPI has zero format:uri properties. PDF renderer uses page.setContent, never page.goto (apps/api/src/lib/pdf-browser.ts:212), with JS disabled and all values escaped via escapeHtml (reports/pdf-layout.ts:271). No webhook, URL-import or image-from-URL feature exists.",
+      "recorded_by": "SSRF Uploads & Traversal",
+      "recorded_at": "2026-12-07 06:12:47 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "/organizations/:org/members (+ /{membershipId}, /approve, /reject, /suspend, /reactivate, /roles)",
+      "risk_area": "Cross-tenant IDOR (members / memberships) incl. role assignment on foreign members",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "B-admin acting on A membership ids (DELETE tech/admin, approve pending, reject, suspend, reactivate, PUT roles) -> all 404 'العضوية غير موجودة'; A-admin on B membership via B org path -> 404. B roster returned only its 2 members. Negative control: own-tenant DELETE of a test unit-member link returned 204. Controls: requireManage -> resolveTenantContext(tenant from path, membership row) then findTarget with eq(organizationMembers.tenantId, organizationId) (modules/memberships/service.ts:531-975, 1130-1150).",
+      "recorded_by": "IDOR Inventory Objects",
+      "recorded_at": "2026-12-07 06:12:49 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "POST /api/v1/organizations/{org}/uploads/presign",
+      "risk_area": "Path traversal / arbitrary file write via upload metadata",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "Attacker-supplied fileName is only ever stored as originalName; storage key is server-built as tenants/<tenantId>/<uuidv7> (apps/api/src/modules/attachments/service.ts:87), so ../../../../etc/passwd.png, /etc/cron.d/x.png and a CRLF/quote filename presigned 201 but never reached a path or header. contentType is a 3-value enum; byteSize must be positive int <= 5MB (packages/contracts/src/attachments.ts:14-24).",
+      "recorded_by": "SSRF Uploads & Traversal",
+      "recorded_at": "2026-12-07 06:13:00 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "/organizations/:org/roles (+ /{roleId}, /duplicate, /options) and role appointment in /members/{id}/roles, /invitations",
+      "risk_area": "Cross-tenant IDOR + privilege escalation via roles",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "B-admin PATCH/duplicate of A role ids -> 404 'الدور غير موجود في هذه المؤسسة'; A-admin same with B role id -> 404; PUT roles on B member with A role id -> 404 (no cross-tenant grant); B roles list contained only 01a24846-061*-* (Garden) ids. Called with own body validation: resident/manager/tech writes (create/patch role, PUT roles, PATCH property, POST asset/category) -> 403. Controls: findRole tenant_id predicate, assertHeld on grants (modules/roles/service.ts:352-415), requireTenant+requirePermission('role.manage'|'member.manage').",
+      "recorded_by": "IDOR Inventory Objects",
+      "recorded_at": "2026-12-07 06:13:10 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "PUT /api/v1/organizations/{org}/uploads/{uploadId}/content",
+      "risk_area": "Content-type / magic-byte bypass, polyglot → stored XSS",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "storeUpload requires detectImageType(bytes)!=null AND mimeOf(detected)===declared (apps/api/src/modules/attachments/service.ts:135-149), then caps at MAX_IMAGE_BYTES; a 6MB body is refused 413 by express.raw before the handler. A PNG-magic file with <script> appended is stored (only 12 magic bytes checked) but is served as application/octet-stream with X-Content-Type-Options: nosniff and CSP, so it cannot execute; verified live on the redeemed signed link.",
+      "recorded_by": "SSRF Uploads & Traversal",
+      "recorded_at": "2026-12-07 06:13:15 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "Write bodies on properties, units, assets, categories, members/roles (tenantId injection)",
+      "risk_area": "Mass assignment / tenant selection via body",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "Sent tenantId at top level and nested (meta.tenantId) on POST/PATCH properties, assets, categories, PUT member roles, POST unit members: every one answered 400 TENANT_IN_BODY naming the path (detail e.g. 'meta.tenantId'). Systems also ignore tenant fields structurally: createProperty/createBuilding/createUnit/createAsset/insertRole all take tenantId from TenantScope, never the payload (properties/service.ts:135, assets/service.ts:100).",
+      "recorded_by": "IDOR Inventory Objects",
+      "recorded_at": "2026-12-07 06:13:23 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "Tenant guard on /organizations/:organizationId/* inventory routes (unauthenticated, encoding, method-override, dot-segment)",
+      "risk_area": "Transport-level authorization bypass (path/param tricks) on inventory routes",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "No session -> 401 SESSION_EXPIRED for /properties, /members, /assets. Uppercase UUID org path resolved the membership (guard is case-insensitive via Postgres uuid cast) and still scoped to B. Doubled prefix, dot segments, method-override headers, _method query, form-encoded PATCH, zero/adjacent UUIDs and OPTIONS all failed closed (404 route/object, 400 validation); no request reached a handler with a foreign tenant. Parameter pollution (own path id + foreign query id) returned the own object only.",
+      "recorded_by": "IDOR Inventory Objects",
+      "recorded_at": "2026-12-07 06:13:45 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "GET /api/v1/uploads/raw/{key} (signed attachment download)",
+      "risk_area": "Path traversal + response content-type enabling HTML/JS execution",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "Route always sets Content-Type: application/octet-stream (attachments/routes.ts:139) with helmet nosniff and no Content-Disposition, so an uploaded PNG+script polyglot downloads inert. Traversal probes ../../../../etc/passwd, %2Fetc%2Fpasswd, ..%5C..%5Cwindows%5Cwin.ini all 403 (HMAC checked before any storage read) and pathFor rejects '..' for both separators plus a root-prefix check (packages/shared/src/storage.ts:154-168). Missing/oversized/upper-cased signatures 400/403.",
+      "recorded_by": "SSRF Uploads & Traversal",
+      "recorded_at": "2026-12-07 06:13:45 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "GET /api/v1/exports/raw/{key} and download links",
+      "risk_area": "Signed URL tampering (id substitution, expiry extension, signature replay) + traversal",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "HMAC is over '<key>.<expires>' and compared with timingSafeEqual (packages/shared/src/storage.ts:182-193). Live: key swap keeping signature, expires+86400, expires=1e11, signature replayed from a different key, and a B-tenant key with an A signature all returned 403; a valid link returns 200 text/csv with no session, as designed. Key regex ^exports/[0-9a-f-]{36}/[A-Za-z0-9._-]+\\.csv$ plus pathFor containment reject every traversal encoding (400). Cross-tenant inline export with a B-admin session on the A org path returns 404.",
+      "recorded_by": "SSRF Uploads & Traversal",
+      "recorded_at": "2026-12-07 06:14:07 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "GET /organizations/:org/assets (employee) and GET /organizations/:org/dashboard (garden admin) 502 anomalies",
+      "risk_area": "Server-side crash / DoS (anomalous 502s)",
+      "outcome": "no_issue_found",
+      "outcome_label": "No issue identified",
+      "evidence": "Re-tested both: GET /organizations/{A}/assets as employee@nile and GET /organizations/{B}/dashboard as admin@garden returned 200 on 6+ repeats each (also resident/vendor/tech/manager variants, all 200); 16 malformed-filter variants on the same list endpoints produced only 400/401/404, never 5xx; the proxy history for this scan contains no response >= 500. The two observations match the recon agent's own note that both returned 200 on retry, consistent with a transient proxy/dev-server restart rather than an attacker-triggerable crash (process-level uncaughtException exits, but every route handler is asyncHandler-wrapped and no input reached an uncaught throw).",
+      "recorded_by": "IDOR Inventory Objects",
+      "recorded_at": "2026-12-07 06:14:14 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "Attachment routes: /attachments/{id}/url, /maintenance-requests/{id}/attachments, upload content PUT",
+      "risk_area": "IDOR / cross-tenant attachment read and linkage",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "Live 404 on: B-resident GET A attachment url; B-resident POST attach of an A upload; A-admin using an A org path with a Garden request id; A-admin listing a Garden request's attachments; B PUT to an A upload slot; technician requesting an admin's pending upload url. Pending uploads are uploader-only (service.ts:229-231) and requireOwnPendingUpload also filters uploadedByMemberId (service.ts:364-380).",
+      "recorded_by": "SSRF Uploads & Traversal",
+      "recorded_at": "2026-12-07 06:14:28 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "PUT /organizations/:org/members/{id}/roles and DELETE|POST suspend of two admin memberships (last-admin guard)",
+      "risk_area": "Business logic / TOCTOU on last-administrator invariant",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "Disproved dynamically: 11 barrier-synchronised races (two org_admin principals each demoting the other in a disposable tenant) never produced two successful demotions — every attempt was one 200 and the other 403 FORBIDDEN or 409 LAST_ADMIN (apps/api/src/modules/memberships/service.ts:1257). The guard runs inside the same transaction as the update and the second transaction observes the first commit, so the tenant always retains an administrator. No lock escalation required.",
+      "recorded_by": "Root Agent",
+      "recorded_at": "2026-12-07 06:14:34 UTC",
+      "updated_at": "2026-12-07 07:44:50 UTC",
+      "previous_outcomes": [
+        "needs_follow_up"
+      ],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "Reports export-pdf and invoice-pdf (Chromium render)",
+      "risk_area": "SSRF / HTML injection into the headless-Chromium renderer",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "Both PDF paths build HTML from escapeHtml()'d text (reports/pdf-layout.ts:271 escapes & < > \\\" ') with no <img>/<link>/@font-face/url() carrying user data, and the renderer calls page.setContent (never page.goto) with setJavaScriptEnabled(false) (lib/pdf-browser.ts:211-212). There is no logo or image-URL setting anywhere in the schema or contracts, so no attacker-influenced network fetch is possible from the renderer.",
+      "recorded_by": "SSRF Uploads & Traversal",
+      "recorded_at": "2026-12-07 06:14:45 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "Web dev server http://host.docker.internal:5173 (/@fs/, /.env, relative traversal)",
+      "risk_area": "Path traversal / arbitrary file read",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "/@fs/etc/passwd, /@fs/../../../../etc/passwd, /@fs/C:/Windows/win.ini, /@fs/proc/self/environ, /.env and /node_modules/.vite/deps/../../../../etc/passwd all return the 2675-byte index.html SPA fallback; only /package.json is served (apps/web/package.json, the dev root). No file outside the Vite root is reachable.",
+      "recorded_by": "SSRF Uploads & Traversal",
+      "recorded_at": "2026-12-07 06:14:59 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "Attachment upload quota and per-request attachment count cap",
+      "risk_area": "Missing resource limit / storage-exhaustion DoS",
+      "outcome": "needs_follow_up",
+      "outcome_label": "Requires further review",
+      "evidence": "No rate limit or quota on uploads/presign and no attachment-count cap exists in the codebase (no MAX_ATTACHMENTS / no per-request count check anywhere in apps/api, packages/db), despite image-signature.ts:16 documenting \"5 MB x 5 images\". A resident holding request.create can reserve unbounded 5MB slots that live until the 24h purge. Not demonstrated to exhaust disk because doing so would leave the shared demo stack unusable, so no availability impact is proven.",
+      "recorded_by": "SSRF Uploads & Traversal",
+      "recorded_at": "2026-12-07 06:15:22 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "/memberships/me and /memberships/join",
+      "risk_area": "Cross-tenant membership acquisition / self-join abuse",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "GET /memberships/me returns only the caller's own membership+roles. POST /memberships/join with another tenant's org id answers 409 SINGLE_MEMBERSHIP for a user with an active (Garden resident) or pending (Nile pending) membership; unknown org 404. Default settings keep joinApprovalRequired=true (packages/shared organization-settings default), so self-service join only ever creates a pending row or a deliberately open tenant; suspended-in-that-tenant is refused 403 (memberships/service.ts:327-360). No cross-tenant membership is obtainable.",
+      "recorded_by": "IDOR Inventory Objects",
+      "recorded_at": "2026-12-07 06:15:46 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "PUT /organizations/{org}/members/{membershipId}/roles",
+      "risk_area": "Privilege escalation via role assignment (delegation bound)",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "Guard: `MemberShipService.requireManage` (apps/api/src/modules/memberships/service.ts, `if (!context.permissions.has('member.manage')) throw FORBIDDEN`) plus the appointment bound at `replaceRoles` (`missing` = role grants the actor does not hold -> 403 PERMISSION_NOT_HELD). Proved live: manager/tech/resident -> 403 FORBIDDEN; then, as admin, assigned a delegated role carrying only `member.manage` to tech2, and tech2 attempting to grant the system `org_admin` role to another member got 403 PERMISSION_NOT_HELD listing request.create, request.create_on_behalf, ...; tech2 could list the roster (200) but not escalate.",
+      "recorded_by": "Privilege Escalation & Roles",
+      "recorded_at": "2026-12-07 06:17:39 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "POST /organizations/{org}/invitations (+ resend, revoke)",
+      "risk_area": "Appointing a role above the grantor's authority",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "`InvitationService.requireManage` (invitations/service.ts:397, `!context.permissions.has('member.manage')` -> 403) and `assertAppointmentAllowed` (role's allow rows must all be held by the actor -> 403 PERMISSION_NOT_HELD) with the check re-run on resend. Live: manager/tech/resident/employee/vendor POST with a valid body ({email, roleId: technician}) -> 403; admin baseline -> 201 and the invitation was revoked (204) afterwards. Role ids of another tenant resolve to 404 (`findRoleById` is tenant-scoped).",
+      "recorded_by": "Privilege Escalation & Roles",
+      "recorded_at": "2026-12-07 06:17:55 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "POST/PATCH /organizations/{org}/roles + /roles/{id}/duplicate",
+      "risk_area": "Creating/editing a role to mint permissions or become role.manage",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "Route middleware `requirePermission('role.manage')` on GET/POST/PATCH/duplicate (roles/routes.ts:46) plus `RoleService.assertHeld` (roles/service.ts:414) and the SYSTEM_ROLE 409 on editing a shipped role. Live: GET/POST/PATCH/duplicate all 403 for manager, tech, tech2, resident, employee, vendor; admin POST /roles with {\"name\",\"grants\":[]} -> 201 (test rows registered and then disabled); PATCH on the system org_admin role -> 409 SYSTEM_ROLE; grants covering permissions the actor lacks -> 403 as probed via the delegated role.",
+      "recorded_by": "Privilege Escalation & Roles",
+      "recorded_at": "2026-12-07 06:18:10 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "Membership lifecycle: POST approve|reject|suspend|reactivate, DELETE /members/{membershipId}",
+      "risk_area": "Membership approval/removal by an actor without member.manage",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "approve/reject/remove/suspend/reactivate all call `requireManage` inside the service (memberships/service.ts:1076) before reading the target; state transitions are explicit (approve/reject require `pending`, remove/suspend require `active`), `assertNotLastAdmin` protects the final admin, and `remove` deletes member_roles. Live: all six actions -> 403 FORBIDDEN for manager, tech, tech2, resident, employee, vendor (404 for a non-existent membership behind the tenant guard); admin -> 404 for a bogus membership id.",
+      "recorded_by": "Privilege Escalation & Roles",
+      "recorded_at": "2026-12-07 06:18:26 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "GET|PATCH /organizations/{org}/settings, DELETE /organizations/{org}",
+      "risk_area": "Organization settings / deletion by non-admin roles",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "GET/PATCH /organizations/{id}/settings and DELETE /organizations/{id} sit behind `requirePermission('organization.manage')` (organizations/settings-routes.ts:42). Live: GET and PATCH -> 403 for manager, tech, tech2, resident, employee, vendor; DELETE with a real foreign/unknown org id -> 404 from the tenant guard (`loadContext` finds no membership), never a 2xx. pending member -> 403 MEMBERSHIP_PENDING on all three.",
+      "recorded_by": "Privilege Escalation & Roles",
+      "recorded_at": "2026-12-07 06:18:35 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "Tenant module write endpoints (properties, buildings, units, assets, categories, SLA, preventive, vendors, invoices, work orders, requests, uploads, dashboard)",
+      "risk_area": "Function-level authorization on module mutations",
+      "outcome": "no_issue_found",
+      "outcome_label": "No issue identified",
+      "evidence": "63 mutating endpoints across properties, buildings, units, unit members, assets, categories, SLA policies/versions, preventive schedules, vendors and vendor quotes, invoices (create/patch/issue/void/payments), work orders (patch/assign/unassign/auto-assign/status/tasks/logs/vendor), maintenance requests (status/cancel/reopen/related/patch/comment/wo-create), uploads presign and dashboard — each called by tech, tech2, resident, employee, vendor and pending with a non-existent object id so a missing guard would surface as 400/404/409 instead of 403. Every answer was 403, or the service's own scoped refusal (404 for a row the caller may not see, 409 for the state machine); nothing was created or changed. Route guards confirmed by reading each router; service-side re-checks exist for the unguarded paths (quote submit, request patch/related, attachment url).",
+      "recorded_by": "Privilege Escalation & Roles",
+      "recorded_at": "2026-12-07 06:18:55 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "Soft-deleted property: GET/PATCH /organizations/:org/properties/{propertyId} after DELETE",
+      "risk_area": "Object state / soft-delete enforcement (authorization boundary check)",
+      "outcome": "no_issue_found",
+      "outcome_label": "No issue identified",
+      "evidence": "Confirmed quirk on my own test row: after DELETE (204, deletedAt set, gone from the list), GET /properties/{id} still returns 200 with deletedAt non-null and PATCH returns 200, while buildings/units/assets all refuse writes on deleted rows (they call isNull(deletedAt) loaders). Cross-tenant on the same deleted id stayed 404 both via B path and via A path. Requires property.manage in the caller's own tenant, exposes no other tenant's data and lets an authorized member edit their own tenant's hidden row — an intra-tenant state-machine inconsistency (apps/api/src/modules/properties/service.ts:207-232, lib/tenant-rows.ts requirePropertyInTenant without deletedAt), not an authorization failure. Restored the row afterwards (restore 200, listed again).",
+      "recorded_by": "IDOR Inventory Objects",
+      "recorded_at": "2026-12-07 06:18:58 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "HTTP method swapping and X-HTTP-Method-Override on privileged routes",
+      "risk_area": "Verb drift / method override bypassing a verb-specific guard",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "As resident: PUT/POST /settings -> 404 \"Route ... does not exist\", DELETE /roles/{id} -> 404, PUT /roles -> 404, PATCH/PUT/POST /members/{id} -> 404, POST /members/{id}/roles -> 404; X-HTTP-Method-Override: PUT/PATCH on those paths -> 404 as well (no override middleware in app.ts). Express only answers a verb the router registered, and each registered verb carries its own guard, so verb drift cannot reach an unguarded handler.",
+      "recorded_by": "Privilege Escalation & Roles",
+      "recorded_at": "2026-12-07 06:19:21 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "Membership / role / invitation request bodies",
+      "risk_area": "Mass assignment of role/status/tenant fields",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "replaceMemberRolesRequestSchema/approveMemberRequestSchema/joinRequestSchema/createInvitationRequestSchema are zod `.strict()`; extra keys {\"status\",\"approvedBy\",\"memberId\"} -> 400 VALIDATION_ERROR \"Unrecognized key(s)\", and any `tenantId` anywhere in body/query is rejected earlier by `rejectTenantInBody` -> 400 TENANT_IN_BODY (reproduced). Role is only ever set through `roleIds`/`roleId`, which are validated against the tenant and the actor's own permission set.",
+      "recorded_by": "Privilege Escalation & Roles",
+      "recorded_at": "2026-12-07 06:19:34 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "POST /auth/session/tenant",
+      "risk_area": "Tenant rebinding to a foreign organization",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "`AuthService.switchTenant` (auth/service.ts:571) loads the caller's memberships and only rebinds when `active.tenantId === input.organizationId`, else 409 SINGLE_MEMBERSHIP. Live: admin_nile asking for garden -> 409; own tenant -> 200 {activeTenantId}; pending member -> 403 MEMBERSHIP_PENDING. Tenant context on every route comes from the membership row (`requireTenant` -> `resolveTenantContext`), never from the body (400 TENANT_IN_BODY otherwise).",
+      "recorded_by": "Privilege Escalation & Roles",
+      "recorded_at": "2026-12-07 06:19:46 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "POST/PATCH/PUT bodies across all tenant modules (properties, buildings, units, assets, categories, requests, work orders, vendors, invoices, preventive schedules, SLA policies, roles, settings, notification preferences)",
+      "risk_area": "Mass assignment / broken object-property authorization",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "Ran baseline-then-one-field-delta against 14 create/update endpoints as admin (properties, categories, requests, vendors, roles, SLA, plus PATCH on property/category/request/vendor/role/work order/invoice/settings/unit and the A-admin→B-id variants). Every injected privileged key (organizationId, id, createdAt, deletedAt, status, roleId, approved, price, isAdmin, tenantMargin) was refused with 400 VALIDATION_ERROR \"Unrecognized key(s) in object\", and tenantId with 400 TENANT_IN_BODY; re-GET showed no persisted change. Control: apps/api/src/middleware/tenant-in-body.ts:27 plus `.strict()` on every request schema in packages/contracts/src/*.ts. The one non-strict schema (packages/contracts/src/sla.ts:73 createSlaPolicyRequestSchema) strips unknown keys, so the extra field never reaches the insert.",
+      "recorded_by": "Mass Assignment & Data Exposure",
+      "recorded_at": "2026-12-07 06:19:55 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "pending@nile.demo membership (applicant state)",
+      "risk_area": "Self-approval / unverified-member capability",
+      "outcome": "no_issue_found",
+      "outcome_label": "No issue identified",
+      "evidence": "pending@nile.demo is email-verified but membership-pending. Every tenant route returned 403 MEMBERSHIP_PENDING (checked members, invitations, roles, roles/options, settings, dashboard, invoices, preventive, vendors, SLA, work orders, requests, exports); POST /memberships/join -> 409 SINGLE_MEMBERSHIP; /auth/session/tenant -> 403 MEMBERSHIP_PENDING; self-approve/approve-by-pending -> 403 in the low-privilege sweep. It can only read its own /memberships/me and /auth/me.",
+      "recorded_by": "Privilege Escalation & Roles",
+      "recorded_at": "2026-12-07 06:20:01 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "Tenant identifiers in request bodies and paths (POST /auth/session/tenant, POST /memberships/join, /organizations/{organizationId}/invitations, PUT /organizations/{organizationId}/members/{membershipId}/roles)",
+      "risk_area": "Cross-tenant reference injection through body/path tenant identifiers",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "With a tenant-A session, sent tenant-B organization ids and B roles: POST /auth/session/tenant and POST /memberships/join answered 409 SINGLE_MEMBERSHIP, POST /organizations/{B}/invitations and PUT /organizations/{B}/members/{id}/roles answered 404 \"العضوية غير موجودة\", and POST /auth/session/tenant never switched the active tenant. Control: requireTenant resolves the path org through the caller's own membership row (apps/api/src/middleware/require-tenant.ts:44 → MembershipService.loadContext), so a path org id is a scope selector only.",
+      "recorded_by": "Mass Assignment & Data Exposure",
+      "recorded_at": "2026-12-07 06:20:07 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "POST /invitations/accept against a suspended membership that still holds roles",
+      "risk_area": "Privilege restoration via invitation acceptance (stale grants)",
+      "outcome": "needs_follow_up",
+      "outcome_label": "Requires further review",
+      "evidence": "Precondition now confirmed over HTTP in a disposable tenant this test created: after an org admin suspends a member holding the `manager` role, that member's own `GET /memberships/me` answers `status: suspended` with `roles: [\"manager\"]` still attached (suspension keeps grants by design), and `reactivate` puts them back as `active` with the same role. The stale grants therefore exist at accept time. Static continuation: `InvitationService.accept` upserts the membership to `active` and only inserts the invited role with `.onConflictDoNothing()`, so the post-accept permission set is retained roles ∪ invited role; `assertAppointmentAllowed` was evaluated only for the invited role when the invitation was created. `remove` deletes member_roles with a comment naming exactly this risk, so the intent is that a re-admitted person starts from the approver's chosen role. GAP: the final step (accept) needs the raw invitation token, which the API only emails — no inbox or mail-store is reachable from the authorized HTTP surface, and the DB/Redis behind the stack were deliberately not touched. Missing test: invite the suspended ex-admin as `resident`, accept with the token, then read the effective permission set (expect org_admin present).",
+      "recorded_by": "Privilege Escalation & Roles",
+      "recorded_at": "2026-12-07 06:20:22 UTC",
+      "updated_at": "2026-12-07 06:34:11 UTC",
+      "previous_outcomes": [
+        "needs_follow_up"
+      ],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "Schema-declared object references in bodies (propertyId, unitId, assetId, buildingId, memberId, workOrderId across requests, assets, preventive schedules, units, work orders)",
+      "risk_area": "Cross-tenant object references inside schema-declared fields (IDOR via body ids)",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "Tested declared body references pointing at tenant B while calling tenant A: request/asset/preventive propertyId+unitId (404 \"العقار غير موجود\"/\"الوحدة غير موجودة\"), assign work-order memberId and add-unit-member memberId (404 \"العضو غير موجود\"), PATCH unit buildingId → B building (404 \"المبنى الهدف غير موجود\"), and vendor-quote/invoice workOrderId. Controls: per-service tenant-scoped lookups plus RLS (packages/db policies on app.current_tenant); e.g. properties/service.ts:519-534 re-checks the target building for the same tenant.",
+      "recorded_by": "Mass Assignment & Data Exposure",
+      "recorded_at": "2026-12-07 06:20:28 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "POST /organizations/{organizationId}/members/{membershipId}/approve, POST /invitations, PUT /members/{membershipId}/roles, POST /members/{membershipId}/suspend|reject, DELETE /members/{membershipId}",
+      "risk_area": "Privilege escalation via role appointment (approve / invite / replace roles)",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "Manager and technician sessions were refused on invite/approve/replaceRoles/suspend/remove with 403 (member.manage is org_admin-only), a tenant-A admin was refused cross-tenant role ids with 404, and a limited member.manage role attempting to appoint org_admin got 403 PERMISSION_NOT_HELD for all 21 grants (control request id 3332). Controls: MembershipService.requireManage plus assertAppointmentAllowed (memberships/service.ts:1188) on approve, invitation create and replaceRoles.",
+      "recorded_by": "Mass Assignment & Data Exposure",
+      "recorded_at": "2026-12-07 06:20:41 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "Session continuity across suspend/remove",
+      "risk_area": "Suspended/removed member retaining access through an existing session",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "Now exercised dynamically in a disposable tenant created by this test (org 01a24f31-761b-7ab9-a741-1f69d518696a, two accounts I registered). Manager-level member suspended by the org admin: their existing session stopped working immediately (401 SESSION_EXPIRED on /auth/me, /memberships/me, properties and invoices — `sessions.destroyAllForUser` ran), a FRESH login afterwards still got 403 MEMBERSHIP_REJECTED on tenant routes and 403 on /memberships/join (\"عضويته ... موقوفة\"), and /auth/session/tenant answered 404. After reactivation a fresh login worked again with the retained manager role. Control: `MembershipService.loadContext` refuses any status other than active on every tenant request.",
+      "recorded_by": "Privilege Escalation & Roles",
+      "recorded_at": "2026-12-07 06:20:42 UTC",
+      "updated_at": "2026-12-07 06:31:55 UTC",
+      "previous_outcomes": [
+        "needs_follow_up"
+      ],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "POST /organizations/{organizationId}/members/{membershipId}/reactivate",
+      "risk_area": "Privilege escalation via member reactivation (grant authority bypass)",
+      "outcome": "reported",
+      "outcome_label": "Finding reported",
+      "evidence": "Created a dedicated test organization with a member.manage-only \"Roster Manager\" role. That caller was refused when appointing org_admin (403 PERMISSION_NOT_HELD) but POST .../members/{id}/reactivate returned 200 {\"status\":\"active\"} for a suspended org_admin member; the restored account then got 200 on PATCH /settings, GET /invoices and GET /members while the reactivating caller still got 403 on the same calls. Reported as vuln-0001; root cause memberships/service.ts:921-978 (reactivate) re-instates retained member_roles without assertAppointmentAllowed.",
+      "recorded_by": "Mass Assignment & Data Exposure",
+      "recorded_at": "2026-12-07 06:20:55 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "GET /maintenance-requests/{id} and its comments/activity for a technician",
+      "risk_area": "Read scope beyond request.view_own",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "technician holds only request.view_own, yet `loadVisibleRequest` (maintenance/service.ts) skips the requester predicate for `isStaff` (request.view_all OR workorder.update_status); live GET of another member's REQ-000001 as tech@nile -> 200 including the timeline, while vendor (non-staff) -> 404. Not treated as a finding because there is no enumeration path: the request list, /sla/overdue, dashboard and exports all require request.view_all/report.view (403 for technician) and ids are UUIDv7, so a foreign id cannot be discovered — the code comment states the intent (\"this request I hold a link to\"). Residual risk is a same-tenant read of a request whose id leaks by other means; would be low severity.",
+      "recorded_by": "Privilege Escalation & Roles",
+      "recorded_at": "2026-12-07 06:20:59 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "GET responses across auth/me, memberships/me, members, roles, invitations, settings, properties, units, assets, categories, requests + comments + activity, work orders, vendors, invoices, SLA, notifications, dashboard",
+      "risk_area": "Over-exposed response fields / sensitive data disclosure to other roles",
+      "outcome": "no_issue_found",
+      "outcome_label": "No issue identified",
+      "evidence": "Enumerated every GET list/detail as admin, manager, technician, employee, resident (tenant A) and resident (tenant B) and scanned response keys for password/hash/token/secret/storage/signed/session/credential. No such field appears anywhere. Emails and phones are returned only by member.manage routes (/members, /vendors); request lists/detail expose requesterMemberId + requesterName only and are requester-scoped for request.view_own holders (resident saw 8 of 11 rows, employee 1, technician 0); /auth/me returns only the caller's own email.",
+      "recorded_by": "Mass Assignment & Data Exposure",
+      "recorded_at": "2026-12-07 06:21:11 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "GET /organizations/{org}/exports/{file} and POST /exports/{resource}/csv",
+      "risk_area": "Report/export data exposed to roles without report.view",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "Export routes are deliberately not behind report.view; `exportScope` sets `seesEverything = permissions.has('request.view_all')` and packages/db/src/export-rows.ts filters on it. Verified live: resident@nile CSV returns exactly the 8 rows in their own list response (no foreign requester), vendor@nile returns a header only, admin returns the tenant's rows; work-orders.csv likewise. Cross-tenant ids are excluded by the tenant-scoped query.",
+      "recorded_by": "Privilege Escalation & Roles",
+      "recorded_at": "2026-12-07 06:21:15 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "GET /organizations/{organizationId}/exports/{requests,work-orders}.{csv,pdf} and POST /exports/{resource}/csv",
+      "risk_area": "Data exposure through CSV/PDF exports and signed export links",
+      "outcome": "no_issue_found",
+      "outcome_label": "No issue identified",
+      "evidence": "GET /exports/requests.csv|pdf and /exports/work-orders.csv|pdf as admin (13 request rows), manager (13), technician (0 request rows, 4 assigned work orders), employee (1 own request), resident (8 own requests); stored export POST returned rowCount matching the same scoping. Control: packages/db/src/export-rows.ts:89 forces requester scoping unless request.view_all is held.",
+      "recorded_by": "Mass Assignment & Data Exposure",
+      "recorded_at": "2026-12-07 06:21:26 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "Role matrix of the six system roles (nile tenant)",
+      "risk_area": "Seed/deviation between intended and deployed role→permission matrix",
+      "outcome": "no_issue_found",
+      "outcome_label": "No issue identified",
+      "evidence": "Compared the live matrix (GET /organizations/{nile}/roles as admin) with `SYSTEM_ROLES` in packages/shared/src/permissions.ts: org_admin=all 21, manager=10 (no member.manage/role.manage/organization.manage/property/asset/category/sla/request.cancel/request.create), technician=3, employee/resident=3 each, vendor=0. No role carry grants beyond the declared definition, and no `deny` rows exist in the seed.",
+      "recorded_by": "Privilege Escalation & Roles",
+      "recorded_at": "2026-12-07 06:21:37 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "POST /auth/session/tenant",
+      "risk_area": "Cross-tenant session/tenant switching",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "B-resident POST /auth/session/tenant {organizationId: Nile} -> 409 SINGLE_MEMBERSHIP; unknown org -> 409; own org is the only accepted value because switchTenant compares input.organizationId to the user's single active membership and refuses anything else (modules/auth/service.ts:571-607). Non-nested routes also resolve the tenant from membership rows, not from session.activeTenantId (memberships/service.ts:1083-1100), so the session field is not an authorization input.",
+      "recorded_by": "IDOR Inventory Objects",
+      "recorded_at": "2026-12-07 06:21:39 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "GET /maintenance-requests/{requestId}/comments and /activity, POST /comments (visibility field)",
+      "risk_area": "Internal notes / staff-only content exposure to residents",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "Verified internal comments and internal activity events are filtered for callers without request.view_all (comments.ts:79 eq(requestComments.visibility,'public'); activity.ts:87 coalesce(data->>'visibility','public') <> 'internal'), and that a resident is refused service of another requester's request (404). Also confirmed a non-staff caller cannot create an internal comment (403 at comments.ts:137).",
+      "recorded_by": "Mass Assignment & Data Exposure",
+      "recorded_at": "2026-12-07 06:21:41 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "/organizations/{org}/me/notifications*",
+      "risk_area": "Reading or mutating another member's notifications",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "Every /me/notifications route resolves the caller's membership and filters by recipient; live: resident POST /me/notifications/{another member's id}/read -> 404 while the owner -> 200. GET /me/notifications returns only the caller's rows, while internal comments and staff-only events stay behind `isStaff`.",
+      "recorded_by": "Privilege Escalation & Roles",
+      "recorded_at": "2026-12-07 06:21:50 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "Error responses for malformed bodies, queries and path parameters across tenant routes",
+      "risk_area": "DTO / internal-detail leaks through error paths",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "Sent wrong-typed bodies, null/array/string bodies, __proto__ and constructor payloads, 100 KB strings, NUL/RTL unicode, SQL-shaped strings, malformed JSON, array-valued and out-of-range query params, non-UUID and %00 path params. All produced 400 VALIDATION_ERROR with field paths only — no SQL, stack, or file paths. The sole 500 (NUL byte → \"invalid byte sequence for encoding UTF8\") is the development-only message branch at middleware/error-handler.ts:199 (isProduction ? generic : message), i.e. intended non-production behaviour; the driver text is gated behind NODE_ENV=production.",
+      "recorded_by": "Mass Assignment & Data Exposure",
+      "recorded_at": "2026-12-07 06:22:03 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "GET /organizations/{organizationId}/me/notifications and unread-count",
+      "risk_area": "Notification payload exposure",
+      "outcome": "no_issue_found",
+      "outcome_label": "No issue identified",
+      "evidence": "Every notification returned by GET /me/notifications belongs to the caller (resident's payload requestIds all resolved to 200 on the same session and all had requesterMemberId equal to the resident's membership); payloads carry only status + requestId, no titles, names or PII. Control: the query is scoped to the caller's membership room/recipient.",
+      "recorded_by": "Mass Assignment & Data Exposure",
+      "recorded_at": "2026-12-07 06:22:14 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "socket.io /socket.io room model and request.subscribe (with POST /realtime/ticket)",
+      "risk_area": "Cross-tenant data exposure over socket.io rooms",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "Source review of apps/api/src/realtime/socket-server.ts: rooms are derived exclusively from the single-use ticket claims (roomsFor at :255 — user/org/member, plus staff only when isStaff of the claim's permissions); the only client-initiated join is 'request.subscribe', which calls canViewRequest (the REST visibility rule) before joining request:<tenant>:<id> and answers 404-style NOT_FOUND otherwise; tenant/member ids are never read from the socket payload. Not exercised at runtime (no socket client driven), so this closure rests on that code path being the only one that builds a room name.",
+      "recorded_by": "Mass Assignment & Data Exposure",
+      "recorded_at": "2026-12-07 06:22:30 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "POST /uploads/presign, PUT /uploads/{uploadId}/content, GET /attachments/{attachmentId}/url, signed /uploads/raw/{key}",
+      "risk_area": "Storage key / signed-URL exposure and client-controlled upload metadata",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "Storage keys are server-generated only — clients/<tenant>/<uploadId> in attachments/service.ts:87 and exports/<tenant>/<resource>-<ts> — so fileName, contentType and byteSize from the client never reach the key; storeUpload re-derives the type from the bytes and refuses a mismatch; GET /attachments/{id}/url requires a same-tenant row and, for attached files, the request visibility rule (attachments/service.ts:214-239). No signed URL or storage key was returned to a role or tenant without access.",
+      "recorded_by": "Mass Assignment & Data Exposure",
+      "recorded_at": "2026-12-07 06:22:45 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "GET /organizations/:org/maintenance-requests/{requestId} + /comments + /activity + /attachments",
+      "risk_area": "Cross-tenant IDOR / BOLA on workflow objects",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "Both directions replayed with real ids: B-admin with org-B path on A's REQ-000001/REQ-000011 -> 404 'الطلب غير موجود'; A-admin with org-A path on B's REQ-000002 -> 404; B-admin on A org path -> 404 membership. Control: loadVisibleRequest filters eq(maintenanceRequests.tenantId, scope.tenantId) (apps/api/src/modules/maintenance/service.ts:938-958) inside withTenant(), plus FORCE RLS on maintenance_requests/request_comments/activity_events.",
+      "recorded_by": "IDOR Workflow & Finance",
+      "recorded_at": "2026-12-07 06:32:01 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "Write routes on maintenance requests: PATCH, POST /status, /cancel, /reopen, /related, /work-orders, /attachments",
+      "risk_area": "Cross-tenant write / object mutation (BOLA)",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "27 write probes: PATCH, /status, /cancel, /reopen, /related (with foreign relatedRequestId), /work-orders, /attachments via foreign id all returned 404 in both directions; PATCH with status/tenantId fields -> 400 (strict schema / TENANT_IN_BODY). Controls: same tenant-predicated loadVisibleRequest/loadVisibleComment (maintenance/service.ts:938, comments.ts:86-92) plus assertCanWriteRequest (service.ts:920).",
+      "recorded_by": "IDOR Workflow & Finance",
+      "recorded_at": "2026-12-07 06:32:21 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "/organizations/:org/work-orders/{workOrderId} (+ /status, /assign, /unassign, /auto-assign, /logs, /tasks, /tasks/{taskId}, /vendor, /vendor/unassign)",
+      "risk_area": "Cross-tenant IDOR / BOLA on work orders, assignments, tasks, vendor engagement",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "13 work-order routes replayed cross-tenant in both directions (GET/PATCH, status, assign, unassign, auto-assign, logs, tasks, vendor assign/unassign, vendors/me/work-orders/{id}) -> all 404. Task binding also enforced inside a tenant: PATCH /work-orders/{WO1}/tasks/{taskId of WO2} -> 404 'بند القائمة غير موجود' while the own-task control -> 200. Controls: loadVisibleOrder predicated on eq(workOrders.tenantId, scope.tenantId) (work-orders/service.ts:890-906) and the task lookup on tenant+workOrderId+id (service.ts:814-822).",
+      "recorded_by": "IDOR Workflow & Finance",
+      "recorded_at": "2026-12-07 06:32:38 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "/organizations/:org/invoices/{invoiceId} (+ /pdf, /issue, /payments, /void) and POST /invoices",
+      "risk_area": "Cross-tenant IDOR on financial objects (read, issue, pay, void, PDF)",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "Cross-tenant: GET/PATCH /invoices/{id}, /pdf, /issue, /payments, /void with a foreign invoice id (both directions) -> 404 'الفاتورة غير موجودة'; POST /invoices with a foreign workOrderId -> 404 'أمر العمل غير موجود'. Controls: detailTx/list filter eq(invoices.tenantId, scope.tenantId) inside withTenant (billing/service.ts:171-205, create at :216-240) + FORCE RLS on invoices/invoice_lines/payments.",
+      "recorded_by": "IDOR Workflow & Finance",
+      "recorded_at": "2026-12-07 06:33:03 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "Invoice line items and payments (server-side total recomputation, payment caps)",
+      "risk_area": "Financial integrity: client-supplied totals / overpayment / refund abuse",
+      "outcome": "no_issue_found",
+      "outcome_label": "No issue identified",
+      "evidence": "Live on a self-created draft invoice: client cannot set totals (PATCH with 'total' -> 400 Unrecognized key); subtotal/tax/total are derived server-side from lines — PATCH lines 100.00 @14% -> subtotal 100.00/tax 14.00/total 114.00, then lines 50.00+25.00 -> 75.00/10.50/85.50. Overpayment refused: POST /payments 999.00 -> 400 PAYMENT_EXCEEDS_BALANCE naming the outstanding 9.99; negative amount -> 400 VALIDATION_ERROR. Draft-only edit enforced (PATCH on issued -> 409 INVOICE_ALREADY_ISSUED).",
+      "recorded_by": "IDOR Workflow & Finance",
+      "recorded_at": "2026-12-07 06:33:22 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "/organizations/:org/vendors (+ /{vendorId}, /{vendorId}/quotes), /vendors/quotes (+ /{quoteId}/submit, /{quoteId}/decision), /vendors/me/quotes|work-orders",
+      "risk_area": "Cross-tenant / cross-vendor object-level authorization on vendors and quotes",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "Cross-tenant: PATCH/DELETE /vendors/{A vendor} from B -> 404 'المورّد غير موجود'; POST /vendors/{A vendor}/quotes from B -> 404; POST /vendors/quotes/{A quote}/submit and /decision from B -> 404; GET /vendors/quotes for B returns only B (empty). Cross-vendor inside tenant A: vendor@nile (ACME-linked, 0 permissions) GET /vendors/quotes -> 403, decision -> 403 (needs quote.approve), submit -> 409 not 403 only because the quote is its own vendor's; controls are findQuote tenant predicate + the `own.id !== existing.vendorId` comparison in submitQuote (vendors/service.ts:505-517) and vendorId filter in myQuotes (:776-781).",
+      "recorded_by": "IDOR Workflow & Finance",
+      "recorded_at": "2026-12-07 06:33:36 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "/organizations/:org/preventive-schedules (+ /{scheduleId} GET/PATCH/DELETE)",
+      "risk_area": "Cross-tenant IDOR on preventive schedules",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "Created one schedule per tenant (registered test rows). B-admin GET/PATCH/DELETE on A's schedule id -> 404 'جدول الصيانة غير موجود' (and the reverse via A-admin as well); own-id GET -> 200. Cross-tenant body references are refused: propertyId/unitId are validated in-tenant (preventive/service.ts:221-227) and assetId is guarded by the composite FK preventive_schedules_tenant_asset_fk (packages/db/src/schema/preventive.ts:89).",
+      "recorded_by": "IDOR Workflow & Finance",
+      "recorded_at": "2026-12-07 06:33:52 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "GET /api/v1/organizations/search (anonymous q)",
+      "risk_area": "SQL injection",
+      "outcome": "no_issue_found",
+      "outcome_label": "No issue identified",
+      "evidence": "Sink `modules/organizations/service.ts:89` binds the needle as a parameter (`sql\\`lower(name) like ${'%'+needle+'%'}\\``); `organizationSearchQuerySchema` trims/lowercases and requires 2-100 chars. sqlmap --level 2 --risk 1 --technique=BEUST: \"does not seem to be injectable\"; 15-payload boolean/error/union/sleep matrix produced identical results for true/false pairs and no timing delta.",
+      "recorded_by": "SQLi & Stored XSS",
+      "recorded_at": "2026-12-07 06:34:13 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "/organizations/:org/sla/policies (+ /{policyId}, /{policyId}/versions) and /sla/overdue",
+      "risk_area": "Cross-tenant IDOR on SLA policies and SLA state",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "B-admin GET /organizations/{B}/sla/policies/{A policy} and POST .../versions -> 404 'سياسة SLA غير موجودة'; reverse direction same; /sla/overdue returns only the caller's tenant rows (B -> {data:[]} while A shows its overdue requests). Control: scope.tenantId predicate in the policy lookup and overdue query (sla/service.ts) inside withTenant + FORCE RLS on sla_policies/sla_instances/sla_escalations.",
+      "recorded_by": "IDOR Workflow & Finance",
+      "recorded_at": "2026-12-07 06:34:15 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "GET /organizations/{organizationId}/maintenance-requests (q, status, cursor, limit)",
+      "risk_area": "SQL injection",
+      "outcome": "no_issue_found",
+      "outcome_label": "No issue identified",
+      "evidence": "q goes to `modules/maintenance/search.ts:63-64` (`normalize_arabic($1)` inside a bound LIKE); status/priority are zod enums, cursor is base64url JSON validated by `cursorPayloadSchema`, limit is int 1-100. sqlmap --level 2 --risk 1 --technique=BEUS on ?q= → not injectable; 15-payload matrix on ?q= and ?status= showed literal behaviour (empty result set, no 5xx); object/array injections (q[a]=b, status[$ne]=x, limit[x]=5) rejected 400 by strict zod.",
+      "recorded_by": "SQLi & Stored XSS",
+      "recorded_at": "2026-12-07 06:34:28 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "Maintenance request owned by another member: read/write as resident, employee, vendor (same tenant)",
+      "risk_area": "Within-tenant object ownership on request reads/writes (non-staff roles)",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "Created REQ-000017 owned by the technician membership (admin filed on their behalf). resident@nile and employee@nile — both of whom hold request.cancel — got 404 on GET, comment, cancel, reopen, PATCH and attach; vendor@nile 404; tech@nile GET 200 (staff, documented) but cancel 403 (lacks request.cancel). Control: the requester-or-request.assign predicate in loadVisibleRequest (maintenance/service.ts:949-958) runs before the status-machine actor rules.",
+      "recorded_by": "IDOR Workflow & Finance",
+      "recorded_at": "2026-12-07 06:34:32 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "GET /properties|assets|invoices list filters (q, city, status)",
+      "risk_area": "SQL injection",
+      "outcome": "no_issue_found",
+      "outcome_label": "No issue identified",
+      "evidence": "properties (`city` filter at `modules/properties/service.ts:103`, `q` ilike), assets (`modules/assets/service.ts:74-76`), invoices (`modules/billing/service.ts:187-193`, `escapeLike` + bound ilike). Differential matrix (quote, boolean true/false, UNION, pg_sleep) produced identical/wildcard-only behaviour and no timing delta; no dynamic sort/orderBy parameter exists in the OpenAPI query surface.",
+      "recorded_by": "SQLi & Stored XSS",
+      "recorded_at": "2026-12-07 06:34:43 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "Tenant selector override attempts on workflow/finance routes (headers, query params, path tricks)",
+      "risk_area": "Tenant selection from client-controllable header/query (gateway-trust style BOLA)",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "B session + headers X-Organization-Id / X-Tenant-Id / X-User-Id / X-Role set to A values on workflow routes -> response stayed tenant-B data (headers never read; requireTenant uses the session cookie plus path param only, middleware/require-tenant.ts:60-80). Query ?tenantId=A -> 400 TENANT_IN_BODY; ?organizationId=A -> 400 VALIDATION_ERROR; dot-segment org path -> 404 membership; uppercase UUID resolves to the same tenant.",
+      "recorded_by": "IDOR Workflow & Finance",
+      "recorded_at": "2026-12-07 06:34:46 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "GET /exports/{file} and /dashboard report filters",
+      "risk_area": "SQL injection",
+      "outcome": "no_issue_found",
+      "outcome_label": "No issue identified",
+      "evidence": "`exportQuerySchema`/`pdfQuerySchema` are `.strict()` with uuid/datetime/enum fields and the resource is a fixed enum; `buildExportFilters` copies validated scalars into bound predicates; dashboard raw SQL (`modules/reports/dashboard.ts:87`) interpolates only tenantId/now as parameters. Repo-wide search found no `sql.raw`, no string-built SQL, and no dynamic column/order selection anywhere in apps/api or packages/db.",
+      "recorded_by": "SQLi & Stored XSS",
+      "recorded_at": "2026-12-07 06:34:55 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "Web client: maintenance request title/description/comments/activity",
+      "risk_area": "Stored XSS",
+      "outcome": "no_issue_found",
+      "outcome_label": "No issue identified",
+      "evidence": "Stored `<img src=x onerror=…>` in request title and `<svg/onload>` in description, plus two comments with img/svg payloads (REQ-000013, ids in .scan/injection/README.md). In-browser (admin@nile): h1.innerHTML shows `&lt;img src=x onerror=alert('FXXSSTITLE')&gt;`, body contains no raw `<img src=x`/`<svg/onload`, window.__xss unset, comment rendered as a text node. React escapes; no innerHTML/dangerouslySetInnerHTML anywhere in apps/web/src (AST+grep).",
+      "recorded_by": "SQLi & Stored XSS",
+      "recorded_at": "2026-12-07 06:35:13 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "Web client: vendor directory (name, contact, notes)",
+      "risk_area": "Stored XSS",
+      "outcome": "no_issue_found",
+      "outcome_label": "No issue identified",
+      "evidence": "Vendor created with `<img src=x onerror=alert('FXVENDOR')>` as name, `<svg/onload=alert('FXSVG')>` as contactName, `<script>alert('FXNOTE')</script>` in notes (id 01a24f1e-ce79-78b8-a69d-70247ed18e17). /app/vendors DOM: no raw `<img src=x`, `<svg/onload` or `<script>alert`; marker text only. React text/attribute escaping.",
+      "recorded_by": "SQLi & Stored XSS",
+      "recorded_at": "2026-12-07 06:35:28 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "Web client: invoice detail (line descriptions, totals, accents)",
+      "risk_area": "Stored XSS",
+      "outcome": "no_issue_found",
+      "outcome_label": "No issue identified",
+      "evidence": "Invoice INV-000005 (01a24f29-5ff2-7096-8fed-a434a4f53e61) line description `XSSLINE <img src=x onerror=alert('FXLINE')>`; /app/invoices/{id} rendered the cell as `XSSLINE &lt;img src=x onerror=alert('FXLINE')&gt;` (innerHTML), no raw tag, no execution.",
+      "recorded_by": "SQLi & Stored XSS",
+      "recorded_at": "2026-12-07 06:35:46 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "Web client: request queue search echo (?q=, ?status=)",
+      "risk_area": "Reflected XSS",
+      "outcome": "no_issue_found",
+      "outcome_label": "No issue identified",
+      "evidence": "/app/requests?q=%22%3E%3Cimg…: the payload appears only as the input's value property (`\"><img src=x onerror=alert('REFL')>`); body.innerHTML contains no raw `<img src=x`, no dialog. Search state is rendered through React value binding, not markup. Server-side the q is only echoed inside JSON (`application/json; charset=utf-8`).",
+      "recorded_by": "SQLi & Stored XSS",
+      "recorded_at": "2026-12-07 06:36:01 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "Server-side HTML renderers: report/invoice PDF, email templates, CSV export",
+      "risk_area": "HTML injection / stored XSS in server-rendered documents",
+      "outcome": "no_issue_found",
+      "outcome_label": "No issue identified",
+      "evidence": "`escapeHtml` (apps/api/src/modules/reports/pdf-layout.ts:271, applied to every interpolated user value in pdf-layout.ts and billing/invoice-pdf.ts) and packages/shared/src/email/templates.ts escapeHtml on every user value; CSV cells go through `escapeFormula` (packages/shared/src/csv.ts) and are served `text/csv; charset=utf-8`; invoice/report PDFs are served `application/pdf`. No unescaped interpolation of user data found in the renderers.",
+      "recorded_by": "SQLi & Stored XSS",
+      "recorded_at": "2026-12-07 06:36:14 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "POST /echo and anonymous org-search JSON reflection",
+      "risk_area": "Reflected XSS",
+      "outcome": "not_applicable",
+      "outcome_label": "Not applicable",
+      "evidence": "`POST /api/v1/echo` and `GET /organizations/search` echo attacker input inside `application/json; charset=utf-8` responses with `X-Content-Type-Options: nosniff` and CSP `script-src 'self'`, so the reflection cannot be parsed as markup. Verified headers and body on the live API.",
+      "recorded_by": "SQLi & Stored XSS",
+      "recorded_at": "2026-12-07 06:36:26 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "API 500 error body (unhandled PostgreSQL error message)",
+      "risk_area": "Information disclosure via error handling",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "`q=REQ%00` returns 500 with the raw PostgreSQL message `invalid byte sequence for encoding \"UTF8\": 0x00`. The echo is the intended development-only branch of `apps/api/src/middleware/error-handler.ts` (`isProduction ? 'An unexpected error occurred' : message`), so production exposes nothing; the message also proves the value is bound as a text parameter (PG rejects it at decode, not at parse). No stack trace, SQL text, or credentials in the response.",
+      "recorded_by": "SQLi & Stored XSS",
+      "recorded_at": "2026-12-07 06:36:44 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "ff_session cookie integrity (GET /api/v1/auth/me)",
+      "risk_area": "Session cookie forgery / tampering",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "`apps/api/src/modules/auth/session-cookie.ts:read` HMACs the session id with SESSION_SECRET and compares with timingSafeEqual after a length check; the store then requires the id to exist in Redis. Live: baseline 200; id tampered/sig kept 401; truncated id 401; raw id without signature 401; id+empty sig 401; HMAC swapped from another session 401; sig truncated/extended/uppercased 401; extra-dot prefix 401; B's id with A's sig 401. No secret is present in the source tree (.env.example holds only a placeholder), so recomputation is not possible.",
+      "recorded_by": "Session & Auth Flaws",
+      "recorded_at": "2026-12-07 06:41:38 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "POST /api/v1/auth/logout + POST /api/v1/auth/login",
+      "risk_area": "Session lifecycle (logout replay, fixation, rotation, expiry)",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "Live: logout returns 204 and the same cookie then yields 401 SESSION_EXPIRED on /auth/me and on an org route; a second logout is idempotent. Login always mints a fresh 32-byte id (presenting an attacker-chosen `A*43.B*43` cookie at login produced a different id and the pre-set value stayed invalid), so there is no fixation. Each login rotates the id; logging out one session leaves another session of the same user alive (per-session destroy is the documented design). Cookie is HttpOnly, SameSite=Lax, Path=/, Max-Age=604800 matching the Redis TTL on this dev stack.",
+      "recorded_by": "Session & Auth Flaws",
+      "recorded_at": "2026-12-07 06:42:05 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "membership suspend/reactivate/remove + role downgrade",
+      "risk_area": "Membership revocation (suspend / demote / remove) vs existing sessions",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "Live with a throwaway account I created: join Nile -> pending, admin approve (technician) -> 200 on org routes; suspend -> the member's pre-existing cookie is refused immediately (401 on /auth/me, /properties, /memberships/me, and `/memberships/join`), because `suspend`/`remove` call `sessions.destroyAllForUser` and `loadContext` re-reads the membership row on every request (`apps/api/src/modules/memberships/service.ts:981-1040`). Self-join while suspended is refused (403 + rows). Reactivate does not resurrect the old cookie (401 until re-login). Role downgrade to resident took effect on the member's very next request (403 on /members). Remove -> old cookie 401, re-login has no active tenant, org route 403 MEMBERSHIP_REJECTED.",
+      "recorded_by": "Session & Auth Flaws",
+      "recorded_at": "2026-12-07 06:42:20 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "POST /api/v1/auth/session/tenant",
+      "risk_area": "Tenant rebinding / cross-tenant switch",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "Live: A-admin -> Garden id 409 SINGLE_MEMBERSHIP; Garden resident -> Nile id 409; pending@nile -> 403 MEMBERSHIP_PENDING; own tenant -> 200 and no change of session id. `switchTenant` compares the requested id against the caller's single active membership row (`apps/api/src/modules/auth/service.ts:568-600`) so a foreign org never rebinds or leaks.",
+      "recorded_by": "Session & Auth Flaws",
+      "recorded_at": "2026-12-07 06:42:36 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "POST /auth/{forgot-password,reset-password,verify-email,change-email,change-email/confirm}",
+      "risk_area": "Reset / verification / email-change token reuse, expiry and cross-user use",
+      "outcome": "needs_follow_up",
+      "outcome_label": "Requires further review",
+      "evidence": "Live: forgot-password answers 202 with a fixed body for known and unknown addresses; reset-password/verify-email/change-email-confirm with a well-formed but unknown token answer 400 TOKEN_INVALID (blank/short tokens are rejected by the contract at 400 VALIDATION_ERROR); no token appears in any response body or header, and `POST /auth/change-email` requires a session (401 anonymous) and returns 202 with no token. Source shows single-use enforcement by a conditional `used_at is null` update plus expiry (`apps/api/src/modules/auth/service.ts:311-360`, `:660-730`). Gap: raw tokens are only ever delivered by email and this deployment runs DEMO_MODE, where the queued email queue is disabled, so tokens could not be obtained to exercise genuine reuse, expiry and cross-user attempts live.",
+      "recorded_by": "Session & Auth Flaws",
+      "recorded_at": "2026-12-07 06:42:56 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "POST /invitations/{preview,accept} + /organizations/:id/invitations",
+      "risk_area": "Invitation token replay / scoping / role binding",
+      "outcome": "needs_follow_up",
+      "outcome_label": "Requires further review",
+      "evidence": "Live: POST /invitations/preview and /invitations/accept with an unknown token answer 400 TOKEN_INVALID; accept is unauthenticated by design and binds to the invited address on the invitation row (never to the caller's session), re-checks single-membership, re-reads the row inside the tenant transaction and claims it with a conditional `accepted_at is null` update (`apps/api/src/modules/invitations/service.ts:290-400`). Gap: the raw token exists only in the outgoing email, and DEMO_MODE disables the email queue in this deployment, so no genuine token could be previewed/accept- ed to test replay, expiry, foreign-tenant preview leakage, or acceptance by a logged-in third party.",
+      "recorded_by": "Session & Auth Flaws",
+      "recorded_at": "2026-12-07 06:43:23 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "All 133 API routes without a session and with a pending-membership session",
+      "risk_area": "Unauthenticated / unprovisioned access to tenant resources",
+      "outcome": "no_issue_found",
+      "outcome_label": "No issue identified",
+      "evidence": "Swept all 44 GET routes and every non-GET route with no cookie and with pending@nile's live session: all tenant routes answer 401 unauthenticated and 403 MEMBERSHIP_PENDING for the pending member; the only 200s are /health/*, /auth/me and /memberships/me (pending state) plus the intentionally public /organizations/{search,resolve}. The handful of 400s (POST /organizations, POST /memberships/join, POST /invitations, PUT /members/roles) are contract validation running before the auth call; the same requests with a valid body answer 401.",
+      "recorded_by": "Session & Auth Flaws",
+      "recorded_at": "2026-12-07 06:43:45 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "POST /realtime/ticket + /socket.io",
+      "risk_area": "Realtime channel revocation on logout",
+      "outcome": "reported",
+      "outcome_label": "Finding reported",
+      "evidence": "Resolved dynamically: ticket issuance/replay/expiry/room authorization all held, but an established socket is not evicted by logout and keeps receiving tenant events (filed as vuln-0004). The coverage gap about revocation is now a confirmed finding.",
+      "recorded_by": "Root Agent",
+      "recorded_at": "2026-12-07 06:44:05 UTC",
+      "updated_at": "2026-12-07 07:06:34 UTC",
+      "previous_outcomes": [
+        "needs_follow_up"
+      ],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "POST /auth/login, /auth/register, /auth/forgot-password",
+      "risk_area": "Login / registration / password-reset throttling",
+      "outcome": "reported",
+      "outcome_label": "Finding reported",
+      "evidence": "Limiter present and functional in isolation: 10 attempts/15 min for login, 5/15 min for reset, a 1 h registration limit (observed Retry-After 3349), 429 + Retry-After. But the key is `ip|email` with `ip` taken from `req.ip`, which follows the client-supplied `X-Forwarded-For` because trust-proxy is enabled (`apps/api/src/app.ts:84-89`, `server.ts:529`). Proven live: same account answers 401 x10 then 429 with no/constant header, and 401 forever with a header rotated per request (login, forgot-password, register). Reported as vuln-0002. Note: even without the header the pair keying means one address can spray 10 passwords per account across arbitrarily many accounts.",
+      "recorded_by": "Session & Auth Flaws",
+      "recorded_at": "2026-12-07 06:44:26 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "POST /api/v1/realtime/ticket",
+      "risk_area": "Realtime ticket issuance / authentication",
+      "outcome": "no_issue_found",
+      "outcome_label": "No issue identified",
+      "evidence": "Requires a live membership (401 without a cookie; 201 with one). Claims are written from `getTenantAuth` (apps/api/src/realtime/routes.ts:36-58) — no request field can influence userId/tenantId/membershipId/permissions. A ticket minted and then orphaned by logout is refused at handshake (UNAUTHORIZED), and no new ticket can be minted with a destroyed session (401).",
+      "recorded_by": "Realtime Socket Auth",
+      "recorded_at": "2026-12-07 06:50:21 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "Socket.IO handshake /socket.io (ticket middleware)",
+      "risk_area": "Ticket forgery, replay and expiry",
+      "outcome": "no_issue_found",
+      "outcome_label": "No issue identified",
+      "evidence": "Live: no ticket, random 43-char ticket, empty string, replayed consumed ticket and a 62-second-expired ticket each produced `connect_error: UNAUTHORIZED`; a fresh ticket connected. GETDEL consumption in apps/api/src/realtime/tickets.ts:100-110 makes replay racy-free, and the expiry observed in `expiresAt` matched the 60 s TTL.",
+      "recorded_by": "Realtime Socket Auth",
+      "recorded_at": "2026-12-07 06:50:31 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "Socket.IO request.subscribe / request.unsubscribe events",
+      "risk_area": "Room/channel authorization (cross-tenant and object-level)",
+      "outcome": "no_issue_found",
+      "outcome_label": "No issue identified",
+      "evidence": "Live: tenant-B resident received `NOT_FOUND` subscribing to a tenant-A request, and tenant-A admin received `NOT_FOUND` for a tenant-B request; a resident received `NOT_FOUND` for a co-tenant resident's request but `ok` for their own; a random UUID also returned `NOT_FOUND` (no existence oracle). Server-side: apps/api/src/realtime/socket-server.ts:167 gates the join on `canViewRequest`, wired to the REST visibility rule `maintenance.canView` -> `requireVisibleRequest` (tenant filter + requester check).",
+      "recorded_by": "Realtime Socket Auth",
+      "recorded_at": "2026-12-07 06:50:43 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "Socket.IO event fan-out (request.created, comment.created, notification.created rooms)",
+      "risk_area": "Cross-tenant event delivery / room isolation",
+      "outcome": "no_issue_found",
+      "outcome_label": "No issue identified",
+      "evidence": "Live negative control: a tenant-B resident socket stayed connected while a tenant-A request comment was created; the tenant-A staff socket and the tenant-A requester socket received `comment.created`, the tenant-B socket received zero events and no tenant-A identifier. Internal-visibility comments were delivered to staff and not to the resident. Audience rule `realtimeAudience` (packages/shared/src/realtime.ts:162-192) never names `org:`, so a neighbouring resident's activity is not broadcast tenant-wide.",
+      "recorded_by": "Realtime Socket Auth",
+      "recorded_at": "2026-12-07 06:50:54 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "POST /api/v1/auth/logout x established Socket.IO connection",
+      "risk_area": "Session revocation vs live socket",
+      "outcome": "reported",
+      "outcome_label": "Finding reported",
+      "evidence": "Reproduced end to end: socket connected with a ticket, `POST /auth/logout` returned 204, `GET /auth/me` and a new ticket both returned 401, yet the socket remained connected, accepted `request.subscribe` (`{\"ok\":true}`) and received a `comment.created` event created afterwards. Root cause: logout (apps/api/src/modules/auth/service.ts:500-503) destroys the session without `realtime.evictUser`, and the handshake-time `isSessionLive` check (apps/api/src/realtime/socket-server.ts:133) is never repeated. Reported as vuln-0004.",
+      "recorded_by": "Realtime Socket Auth",
+      "recorded_at": "2026-12-07 06:51:04 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "apps/web/src/lib/socket.ts (realtime client)",
+      "risk_area": "Ticket handling in the browser client",
+      "outcome": "no_issue_found",
+      "outcome_label": "No issue identified",
+      "evidence": "Reviewed apps/web/src/lib/socket.ts and use-socket.ts: the ticket is fetched via the same-origin API client and handed to the handshake `auth` callback; no ticket is placed in a URL and none is persisted. Sign-out performs a full navigation, which drops the signing-out tab's socket.",
+      "recorded_by": "Realtime Socket Auth",
+      "recorded_at": "2026-12-07 06:51:17 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "Engine.IO transport handshake (pre-namespace)",
+      "risk_area": "Unauthenticated resource allocation / pre-auth surface",
+      "outcome": "no_issue_found",
+      "outcome_label": "No issue identified",
+      "evidence": "The engine.io handshake (`/socket.io/?EIO=4&transport=polling`) returns a sid without a ticket because authentication happens on the namespace connection, not the transport; a client that then sends CONNECT receives `UNAUTHORIZED` and no events. The sid allocation is socket.io's normal unauthenticated surface and carries no tenant data; volumetric exhaustion was not pursued (out of the agreed scope and would require flooding).",
+      "recorded_by": "Realtime Socket Auth",
+      "recorded_at": "2026-12-07 06:51:27 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "POST /api/v1/demo/sandbox (per-address creation budget)",
+      "risk_area": "Rate limiting / anonymous resource creation",
+      "outcome": "reported",
+      "outcome_label": "Finding reported",
+      "evidence": "Baseline: 3 plain POSTs to /api/v1/demo/sandbox gave 201,201,429 (RATE_LIMITED). Immediately after, a POST with X-Forwarded-For: 198.51.100.7 returned 201 and created tenant 01a24f1e-0e5e-76d2-8312-a6f81c6b91ca, and a second identical call created 01a24f1e-185f-72d8-af30-4e5da7a06e19. A Forwarded: header did not reset the bucket. Filed as vuln-0003.",
+      "recorded_by": "Business Logic & Demo",
+      "recorded_at": "2026-12-07 06:57:15 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "POST /organizations/{org}/maintenance-requests (demo 25-request allowance)",
+      "risk_area": "Business logic quota enforcement / race condition",
+      "outcome": "reported",
+      "outcome_label": "Finding reported",
+      "evidence": "Sandbox filled to exactly 24 requests, then 5 barrier-synchronised creates all returned 201 (REQ-000025..REQ-000029) and the listing returned 29 rows; a sequential create in the next limiter window returned 429 DEMO_QUOTA_EXCEEDED. Filed as vuln-0005. Sink: apps/api/src/modules/maintenance/service.ts:226-246 (count(*) then insert, no lock).",
+      "recorded_by": "Business Logic & Demo",
+      "recorded_at": "2026-12-07 06:57:29 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "Sandbox tenant isolation vs seeded tenants",
+      "risk_area": "Cross-tenant access (IDOR/BOLA)",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "Sandbox session (logged in with the returned visitor credentials) read its own property list with 200 but GET /organizations/018f0000-0000-7000-8000-000000000001/{properties,members,invoices} all returned 404 \"العضوية غير موجودة\" — requireTenant resolves the path org through the caller's own membership (apps/api/src/middleware/require-tenant.ts:44). No seed-tenant data reachable from a sandbox.",
+      "recorded_by": "Business Logic & Demo",
+      "recorded_at": "2026-12-07 06:57:46 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "Demo sandbox slug/name influence",
+      "risk_area": "Tenant namespace collision / takeover",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "Slug and email are derived server-side from the generated tenant id (packages/db/src/seed/sandbox.ts:117-123, prefix \"sandbox-\" + last 10 hex digits), and the route never reads the request body (modules/demo/routes.ts:40-48), so a caller cannot request nile-facilities or maadi-gardens; a collision would require two tenant ids agreeing on 10 hex digits.",
+      "recorded_by": "Business Logic & Demo",
+      "recorded_at": "2026-12-07 06:57:56 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "POST /organizations/{org}/invoices (totals and body binding)",
+      "risk_area": "Mass assignment / financial integrity",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "POST /invoices with tenantId in the body was refused 400 TENANT_IN_BODY (middleware/tenant-in-body.ts); the schema is .strict() so total/subtotal/tax/status/currency are rejected; a create with lines 100.00 + 50.05 at 14% stored subtotal 150.05, tax 21.01, total 171.06 computed server-side (computeInvoiceTotals). Negative or >2-decimal amounts fail the moneyAmountSchema regex.",
+      "recorded_by": "Business Logic & Demo",
+      "recorded_at": "2026-12-07 06:58:12 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "POST /organizations/{org}/invoices/{id}/payments",
+      "risk_area": "Double spend / over-payment / race condition",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "Over-payment 200.00 against a 171.06 balance returned 400 PAYMENT_EXCEEDS_BALANCE; negative amount 400 (regex); zero 400 (\"must be greater than zero\"). Five barrier-synchronised payments of 100.00 against 171.06 produced exactly one 201 and four 400s; five concurrent payments of the full 71.06 balance produced exactly one 201 and four 409s; re-GET showed paid 171.06, balance 0.00 and two receipts. Control: lockInvoice uses SELECT ... FOR UPDATE (billing/service.ts:852-871) plus assertPaymentWithinBalance and a DB trigger.",
+      "recorded_by": "Business Logic & Demo",
+      "recorded_at": "2026-12-07 06:58:25 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "Invoice number allocation",
+      "risk_area": "Duplicate business identifiers under concurrency",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "nextInvoiceNumber allocates from a counter row with INSERT ... ON CONFLICT DO UPDATE SET last_value = last_value + 1 RETURNING (packages/db/src/invoice-code.ts), which serialises on the counter row, so concurrent creates cannot collide; observed numbers were unique across the invoices created during this run.",
+      "recorded_by": "Business Logic & Demo",
+      "recorded_at": "2026-12-07 06:58:39 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "POST /organizations/{org}/invoices/{id}/void",
+      "risk_area": "Business logic transition abuse",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "After the invoice reached paid (171.06 of 171.06), POST /invoices/{id}/void with a valid version returned 409 ILLEGAL_TRANSITION \"paid → void does not exist\"; assertInvoiceTransition (packages/shared/src/invoice-status.ts) has no edge out of paid, so a settled debt cannot be voided, and there is no refund route to over-refund.",
+      "recorded_by": "Business Logic & Demo",
+      "recorded_at": "2026-12-07 06:58:49 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "SLA breach and escalation scan",
+      "risk_area": "Duplicate side effects on retry/concurrency",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "Breach/escalation inserts go through INSERT ... ON CONFLICT DO NOTHING returning nothing on a retry (packages/db/src/sla-scan.ts:211-221) under the unique key sla_escalations(tenant, instance, level) (packages/db/src/schema/sla.ts), and the breach flag is claimed with UPDATE ... WHERE breached_at IS NULL (sla-scan.ts:198-205) so a concurrent second pass updates zero rows. Not live-triggerable: the scan runs only from apps/worker, and no HTTP route exposes runSlaScan.",
+      "recorded_by": "Business Logic & Demo",
+      "recorded_at": "2026-12-07 06:59:02 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "Preventive schedule generation (worker sweep)",
+      "risk_area": "Duplicate work orders from repeated generation",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "packages/db/src/preventive.ts selects due schedules with FOR UPDATE SKIP LOCKED and the unique index on preventive_runs(tenant, schedule, cycle_due_at) repeats the guarantee, so the same cycle cannot be generated twice; the sweep is worker-only (apps/worker/src/preventive-sweep.ts) and no HTTP route exposes runPreventiveScan, so this could not be exercised live.",
+      "recorded_by": "Business Logic & Demo",
+      "recorded_at": "2026-12-07 06:59:15 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "Invitation accept flow (double accept, accept after suspension/removal)",
+      "risk_area": "Invitation/acceptance business logic",
+      "outcome": "needs_follow_up",
+      "outcome_label": "Requires further review",
+      "evidence": "Gap: the accept flow needs the emailed invitation token, which the API never returns and the local mail driver does not deliver anywhere readable, so double-accept, accept-after-suspension and accept-after-removal could not be exercised live. Static reading shows a CAS claim on invitations (UPDATE ... WHERE accepted_at IS NULL returns zero rows for the loser → 410 TOKEN_USED), a suspended-membership refusal on the self-service join path (memberships/service.ts:352), and assertAppointmentAllowed on invite/resend; the untested part is whether accepting a still-live invitation restores a suspended member's previous retained roles via the membership upsert plus member_roles ON CONFLICT DO NOTHING.",
+      "recorded_by": "Business Logic & Demo",
+      "recorded_at": "2026-12-07 06:59:32 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "POST /organizations/{org}/invitations (address normalisation)",
+      "risk_area": "Identity confusion via email casing/whitespace",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "Invitation create normalises with trim().toLowerCase() (invitations/service.ts:158) and the account lookup is lower(users.email) = email (:698-705), matching the unique index on users; the contract also lowercases the field. A casing/whitespace variant of an existing address therefore cannot create a second identity.",
+      "recorded_by": "Business Logic & Demo",
+      "recorded_at": "2026-12-07 06:59:45 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "POST /organizations/{org}/work-orders/{id}/status",
+      "risk_area": "Race condition / illegal transition",
+      "outcome": "ruled_out",
+      "outcome_label": "Ruled out",
+      "evidence": "Status changes carry no version by design; the update is conditioned on the status that was read (UPDATE ... WHERE status = from, returning zero rows → 409 STALE_VERSION, work-orders/service.ts:664-690), so concurrent transitions cannot both apply. Illegal transitions (e.g. completing an already-completed order) return 409. Observed live: assigned→in_progress→completed each accepted once, version 1→2→3.",
+      "recorded_by": "Business Logic & Demo",
+      "recorded_at": "2026-12-07 07:00:02 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    },
+    {
+      "surface": "Member, property, asset and storage limits",
+      "risk_area": "Plan / quota limit bypass",
+      "outcome": "not_applicable",
+      "outcome_label": "Not applicable",
+      "evidence": "No plan, seat, storage or object-count limit exists in the codebase: a search of apps/api/src and packages/shared for quota/limit/seat/storageLimit returns only the rate limiters and the demo request allowance (the only per-resource ceiling). Nothing to exceed, so no test applies.",
+      "recorded_by": "Business Logic & Demo",
+      "recorded_at": "2026-12-07 07:00:18 UTC",
+      "updated_at": "",
+      "previous_outcomes": [],
+      "source": "agent_reported"
+    }
+  ],
+  "gaps": [
+    {
+      "kind": "needs_follow_up",
+      "surface": "Attachment upload quota and per-request attachment count cap",
+      "risk_area": "Missing resource limit / storage-exhaustion DoS",
+      "detail": "No rate limit or quota on uploads/presign and no attachment-count cap exists in the codebase (no MAX_ATTACHMENTS / no per-request count check anywhere in apps/api, packages/db), despite image-signature.ts:16 documenting \"5 MB x 5 images\". A resident holding request.create can reserve unbounded 5MB slots that live until the 24h purge. Not demonstrated to exhaust disk because doing so would leave the shared demo stack unusable, so no availability impact is proven."
+    },
+    {
+      "kind": "needs_follow_up",
+      "surface": "POST /invitations/accept against a suspended membership that still holds roles",
+      "risk_area": "Privilege restoration via invitation acceptance (stale grants)",
+      "detail": "Precondition now confirmed over HTTP in a disposable tenant this test created: after an org admin suspends a member holding the `manager` role, that member's own `GET /memberships/me` answers `status: suspended` with `roles: [\"manager\"]` still attached (suspension keeps grants by design), and `reactivate` puts them back as `active` with the same role. The stale grants therefore exist at accept time. Static continuation: `InvitationService.accept` upserts the membership to `active` and only inserts the invited role with `.onConflictDoNothing()`, so the post-accept permission set is retained roles ∪ invited role; `assertAppointmentAllowed` was evaluated only for the invited role when the invitation was created. `remove` deletes member_roles with a comment naming exactly this risk, so the intent is that a re-admitted person starts from the approver's chosen role. GAP: the final step (accept) needs the raw invitation token, which the API only emails — no inbox or mail-store is reachable from the authorized HTTP surface, and the DB/Redis behind the stack were deliberately not touched. Missing test: invite the suspended ex-admin as `resident`, accept with the token, then read the effective permission set (expect org_admin present)."
+    },
+    {
+      "kind": "needs_follow_up",
+      "surface": "POST /auth/{forgot-password,reset-password,verify-email,change-email,change-email/confirm}",
+      "risk_area": "Reset / verification / email-change token reuse, expiry and cross-user use",
+      "detail": "Live: forgot-password answers 202 with a fixed body for known and unknown addresses; reset-password/verify-email/change-email-confirm with a well-formed but unknown token answer 400 TOKEN_INVALID (blank/short tokens are rejected by the contract at 400 VALIDATION_ERROR); no token appears in any response body or header, and `POST /auth/change-email` requires a session (401 anonymous) and returns 202 with no token. Source shows single-use enforcement by a conditional `used_at is null` update plus expiry (`apps/api/src/modules/auth/service.ts:311-360`, `:660-730`). Gap: raw tokens are only ever delivered by email and this deployment runs DEMO_MODE, where the queued email queue is disabled, so tokens could not be obtained to exercise genuine reuse, expiry and cross-user attempts live."
+    },
+    {
+      "kind": "needs_follow_up",
+      "surface": "POST /invitations/{preview,accept} + /organizations/:id/invitations",
+      "risk_area": "Invitation token replay / scoping / role binding",
+      "detail": "Live: POST /invitations/preview and /invitations/accept with an unknown token answer 400 TOKEN_INVALID; accept is unauthenticated by design and binds to the invited address on the invitation row (never to the caller's session), re-checks single-membership, re-reads the row inside the tenant transaction and claims it with a conditional `accepted_at is null` update (`apps/api/src/modules/invitations/service.ts:290-400`). Gap: the raw token exists only in the outgoing email, and DEMO_MODE disables the email queue in this deployment, so no genuine token could be previewed/accept- ed to test replay, expiry, foreign-tenant preview leakage, or acceptance by a logged-in third party."
+    },
+    {
+      "kind": "needs_follow_up",
+      "surface": "Invitation accept flow (double accept, accept after suspension/removal)",
+      "risk_area": "Invitation/acceptance business logic",
+      "detail": "Gap: the accept flow needs the emailed invitation token, which the API never returns and the local mail driver does not deliver anywhere readable, so double-accept, accept-after-suspension and accept-after-removal could not be exercised live. Static reading shows a CAS claim on invitations (UPDATE ... WHERE accepted_at IS NULL returns zero rows for the loser → 410 TOKEN_USED), a suspended-membership refusal on the self-service join path (memberships/service.ts:352), and assertAppointmentAllowed on invite/resend; the untested part is whether accepting a still-live invitation restores a suspended member's previous retained roles via the membership upsert plus member_roles ON CONFLICT DO NOTHING."
+    },
+    {
+      "kind": "unrecorded_risk_class",
+      "risk_area": "csrf",
+      "detail": "Agent(s) Session & Auth Flaws were assigned the 'csrf' skill, but no coverage entry records this class being assessed. Treat it as unexamined, not as clean."
+    },
+    {
+      "kind": "agent_recorded_no_coverage",
+      "agent_name": "Race: Last Admin & Residuals",
+      "detail": "Race: Last Admin & Residuals ran (status: stopped) without recording any coverage. Whatever it examined is absent from this record."
+    }
+  ]
+}

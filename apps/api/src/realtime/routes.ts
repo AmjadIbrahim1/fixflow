@@ -47,6 +47,7 @@ export function createRealtimeRouter(options: RealtimeRouterOptions): Router {
         userId: auth.userId,
         tenantId: auth.tenantId,
         membershipId: auth.membershipId,
+        sessionId: auth.sessionId,
         permissions: [...auth.permissions],
       });
 

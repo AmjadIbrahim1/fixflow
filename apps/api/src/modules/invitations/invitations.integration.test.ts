@@ -443,6 +443,57 @@ describe('invitations and the member roster', () => {
     ).rejects.toMatchObject({ code: 'PERMISSION_NOT_HELD' });
   });
 
+  /**
+   * A re-invited member lands on exactly the invited role.
+   *
+   * Suspension intentionally keeps grants, so a suspended manager still holds
+   * `manager` when an invitation arrives. `accept` used to *add* the invited role
+   * and leave the rest, so accepting a `resident` invitation silently restored the
+   * manager grant nobody re-approved in that decision — the appointment check had
+   * only ever been run against the invited role. The returning member now holds
+   * one role: the one the invitation names.
+   */
+  it('drops stale granted roles when a suspended member accepts an invitation', async () => {
+    const admin = await newUser('admin-stale@example.test');
+    const created = await newOrganization(admin.sessionId, 'Stale Tower', 'stale-tower');
+
+    const member = await newUser('stale@example.test');
+    const membershipId = await joinAndApprove(
+      admin.sessionId,
+      created.organization.id,
+      member.sessionId,
+    );
+
+    // Give them a role worth wanting back, then suspend them.
+    await members.replaceRoles(admin.sessionId, created.organization.id, membershipId, {
+      roleIds: [await roleIdOf(created.organization.id, 'manager')],
+    });
+    await members.suspend(admin.sessionId, created.organization.id, membershipId);
+
+    const { rows: heldWhileSuspended } = await tdb.pool.query<{ system_key: string }>(
+      `select r.system_key from member_roles mr join roles r on r.id = mr.role_id
+       where mr.tenant_id = $1 and mr.member_id = $2`,
+      [created.organization.id, membershipId],
+    );
+    // Suspension keeps the grant; that is the precondition this test needs.
+    expect(heldWhileSuspended.map((r) => r.system_key)).toEqual(['manager']);
+
+    const { token } = await invite(
+      admin.sessionId,
+      created.organization.id,
+      'stale@example.test',
+      await roleIdOf(created.organization.id, 'resident'),
+    );
+    await invitations.accept({ token });
+
+    const { rows: afterAccept } = await tdb.pool.query<{ system_key: string }>(
+      `select r.system_key from member_roles mr join roles r on r.id = mr.role_id
+       where mr.tenant_id = $1 and mr.member_id = $2`,
+      [created.organization.id, membershipId],
+    );
+    expect(afterAccept.map((r) => r.system_key)).toEqual(['resident']);
+  });
+
   it('suspends a member immediately while a removal also drops their roles', async () => {
     const admin = await newUser('admin@example.test');
     const created = await newOrganization(admin.sessionId);

@@ -139,23 +139,33 @@ export class OrganizationService {
      * than the one they saved it for (edgeCases Q16). Reading the history needs no
      * tenant context: the table is deliberately public.
      */
-    const reserved = await this.db
-      .select({ slug: slugHistory.slug })
-      .from(slugHistory)
-      .where(eq(slugHistory.slug, slug))
-      .limit(1);
-
-    if (reserved.length > 0) {
-      throw new AppError('SLUG_TAKEN', 409, 'هذا المعرّف (slug) مستخدم بالفعل. اختر معرّفًا آخر.', [
-        {
-          path: 'slug',
-          message: 'this slug was used by another organization and is kept for its old links',
-        },
-      ]);
-    }
-
     try {
       const created = await withTenant(this.db, organizationId, async (tx) => {
+        // Same lock and same transaction as a rename: "live for this tenant and
+        // historic for another" is a two-table invariant, and checking history
+        // outside this transaction let a rename commit between the check and the
+        // insert, handing a retired address to a new tenant.
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext('fixflow.organization_slug'))`);
+        const reserved = await tx
+          .select({ slug: slugHistory.slug })
+          .from(slugHistory)
+          .where(eq(slugHistory.slug, slug))
+          .limit(1);
+
+        if (reserved.length > 0) {
+          throw new AppError(
+            'SLUG_TAKEN',
+            409,
+            'هذا المعرّف (slug) مستخدم بالفعل. اختر معرّفًا آخر.',
+            [
+              {
+                path: 'slug',
+                message: 'this slug was used by another organization and is kept for its old links',
+              },
+            ],
+          );
+        }
+
         const [organization] = await tx
           .insert(organizations)
           .values({

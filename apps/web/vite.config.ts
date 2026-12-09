@@ -5,6 +5,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv } from 'vite';
 
 import { seoPlugin } from './seo/plugin';
+import { sourceMapsEnabled } from './vite/sourcemap-policy';
 
 /**
  * Vite configuration.
@@ -49,6 +50,16 @@ export default defineConfig(({ mode }) => ({
      * and Linux, it accepts IPv4 connections as well.
      */
     host: '::',
+    /**
+     * Vite's dev server answers only to `localhost` and raw IPs by default; any
+     * other `Host` header gets a 403 "Blocked request". A browser on this machine
+     * never sends one, but a containerized tool (the penetration-test sandbox, a
+     * headless scan, a Docker-based E2E runner) reaches the server as
+     * `host.docker.internal`, so the UI it is meant to test answers 403 before
+     * the app is ever loaded. Allowing that one host keeps the dev server's
+     * DNS-rebinding protection for every other name.
+     */
+    allowedHosts: ['host.docker.internal'],
     port: 5173,
     strictPort: true,
     proxy: {
@@ -78,7 +89,12 @@ export default defineConfig(({ mode }) => ({
     },
   },
   build: {
-    sourcemap: true,
+    /**
+     * No source maps in a published build (P13-T18, F1 of the final audit).
+     * Local debugging opts back in with `SOURCE_MAPS=true`; the policy and the
+     * reason live in `vite/sourcemap-policy.ts`.
+     */
+    sourcemap: sourceMapsEnabled(),
     // Vercel/most hosts serve from a subpath-agnostic root; keep assets
     // relative so a deploy under any prefix works without a rebuild.
     assetsDir: 'assets',

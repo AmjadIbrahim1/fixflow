@@ -51,6 +51,12 @@ export interface RealtimeSocketServerOptions {
   httpServer: HttpServer;
   tickets: RealtimeTicketGate;
   /**
+   * Whether the session the ticket was minted from is still live. A ticket is a
+   * sixty-second capability, but logging out or removing the membership must
+   * invalidate it immediately rather than letting it re-open an evicted socket.
+   */
+  isSessionLive: (sessionId: string) => Promise<boolean>;
+  /**
    * Whether this principal may see this request.
    *
    * Expected to call the REST visibility rule (`requireVisibleRequest`) rather
@@ -117,6 +123,14 @@ export function attachRealtime(options: RealtimeSocketServerOptions): RealtimeSo
         const claims = await options.tickets.consume(ticket);
         if (claims === null) {
           // Same answer for missing, expired and reused: a prober learns nothing.
+          next(new Error('UNAUTHORIZED'));
+          return;
+        }
+
+        // The ticket carries the session it came from. A logout, password reset,
+        // suspension or removal destroys that session, so an outstanding ticket
+        // cannot re-open a socket the revocation just evicted.
+        if (!(await options.isSessionLive(claims.sessionId))) {
           next(new Error('UNAUTHORIZED'));
           return;
         }

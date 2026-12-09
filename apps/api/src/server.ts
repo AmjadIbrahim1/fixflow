@@ -71,6 +71,19 @@ const RESET_REQUEST_LIMIT = 5;
 const RESET_WINDOW_MS = 15 * 60 * 1000;
 
 /**
+ * Registrations allowed per client address per window.
+ *
+ * Registration is the only unauthenticated write of a user row, and each one
+ * spends an Argon2id hash plus a queued verification email — a CPU sink and a
+ * mail relay if left open. Five in an hour is more than a household, an office or
+ * a shared NAT ever needs to sign up with, and far short of anyone's abuse budget.
+ * It cannot be keyed on the address instead of the client: every request carries
+ * a different address, which is exactly what an abuser sends.
+ */
+const REGISTER_LIMIT = 5;
+const REGISTER_WINDOW_MS = 60 * 60 * 1000;
+
+/**
  * Requests a single member may create per minute (edgeCases Q39).
  *
  * Five is deliberately low: a person raising six maintenance issues inside sixty
@@ -105,6 +118,8 @@ interface Infrastructure {
   /** Concrete handles, so the socket server is wired without optional-chain casts. */
   maintenance: MaintenanceService;
   realtimeTickets: RealtimeTicketStore;
+  /** Read by the socket handshake to reject a ticket from a revoked session. */
+  sessions: SessionStore;
   /**
    * The PDF renderer, held so shutdown can close the browser.
    *
@@ -311,6 +326,7 @@ function buildInfrastructure(
     realtimeSub,
     maintenance,
     realtimeTickets,
+    sessions,
     pdf,
 
     dependencies: {
@@ -354,7 +370,7 @@ function buildInfrastructure(
       // The role editor (P10-T1). Stateless: every read runs inside the caller's
       // tenant transaction, and nothing is cached, so an edit lands on the
       // holder's next request rather than at the next expiry (edgeCases Q20).
-      roles: new RoleService({ db }),
+      roles: new RoleService({ db, realtime }),
       // Vendors and quotes (P10-T4). Stateless for the same reason; the vendor's
       // own portal resolves its record from the caller's account inside each
       // request, so a re-link takes effect on the next click.
@@ -435,6 +451,11 @@ function buildInfrastructure(
           name: 'auth.reset',
           limit: RESET_REQUEST_LIMIT,
           windowMs: RESET_WINDOW_MS,
+        }),
+        registerLimiter: new RateLimiter(redis, {
+          name: 'auth.register',
+          limit: REGISTER_LIMIT,
+          windowMs: REGISTER_WINDOW_MS,
         }),
         // A verification mail triggered by an unverified login must not change
         // the response, but its failure must still be visible somewhere.
@@ -554,6 +575,7 @@ function main(): void {
   const realtime = attachRealtime({
     httpServer: server,
     tickets: infrastructure.realtimeTickets,
+    isSessionLive: async (sessionId) => (await infrastructure.sessions.read(sessionId)) !== null,
     // The socket's request-room authorisation is the REST visibility rule.
     canViewRequest: (principal, requestId) =>
       infrastructure.maintenance.canView(principal, requestId),

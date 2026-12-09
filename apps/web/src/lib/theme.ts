@@ -12,8 +12,8 @@ const VALID_PREFERENCES: readonly ThemePreference[] = ['light', 'dark', 'system'
  * Resolves a preference to the theme to paint.
  *
  * Separated from the DOM so the decision can be tested without a browser, and
- * so the pre-paint inline script in `index.html` and the React provider can
- * never disagree about the rule.
+ * so the pre-paint script in `public/theme-init.js` (loaded from `index.html`)
+ * and the React provider can never disagree about the rule.
  */
 export function resolveTheme(
   preference: ThemePreference,

@@ -358,6 +358,22 @@ curl -fsS -b /tmp/cookies.txt -o /tmp/requests.pdf \
 
 # 5. An R2 round trip: upload a PNG on a request, open the returned signed URL
 #    -> 200 image/png with the same bytes. The object is in fixflow-uploads.
+
+# 6. Security headers on the web origin (P13-T18)
+curl -fsSI https://<web>/ | grep -iE '^(content-security-policy|strict-transport-security|x-frame-options|referrer-policy)'
+# -> the CSP from vercel.json, HSTS max-age=63072000; includeSubDomains; preload,
+#    X-Frame-Options: DENY. The nginx image sends the same set.
+
+# 7. The cross-tenant discovery role (P13-T18). The worker refuses to start if
+#    this role cannot see every tenant, so a green worker is the positive result.
+psql "$DATABASE_URL" -c "select rolname, rolcanlogin, rolsuper, rolbypassrls
+  from pg_roles where rolname like 'fixflow%' order by rolname"
+# -> fixflow_discovery | t | f | t      (LOGIN once a password is configured)
+#    fixflow_app       | t | f | f
+#    fixflow_readonly  | f | f | f
+
+# 8. Recovery: confirm PITR and run the drill in
+#    docs/deployment/backup-and-restore.md before the demo is announced.
 ```
 
 Then walk the seven journeys from P12-T4 in a browser: sign in, raise a request,
@@ -405,3 +421,10 @@ clean-account run should not need any step that is not written here.
   plan asked for.
 - Branch protection's five required check names (P12-T5) are a repository
   setting, not a file in this repo.
+- **Point-in-time recovery is an account setting.** The restore drill and the
+  runbook exist ([backup-and-restore.md](./backup-and-restore.md)); whether Neon
+  keeps history long enough is confirmed in the console, not in this repo.
+- **Two production advisories are accepted, not fixed** — `drizzle-orm` 0.38.4
+  and `zod` 3.x are recorded with their reasons and a 2027-03-31 review date in
+  `scripts/security/audit-exceptions.json`. CI blocks any _new_ high or critical
+  production advisory; the two upgrades are planned work, not oversights.

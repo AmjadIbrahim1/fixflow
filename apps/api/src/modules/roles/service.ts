@@ -1,5 +1,6 @@
 import {
   memberRoles,
+  organizationMembers,
   rolePermissions,
   roles,
   withTenant,
@@ -12,6 +13,7 @@ import { and, desc, eq, sql } from 'drizzle-orm';
 import { isUniqueViolation } from '../../lib/pg-errors.js';
 
 import type { TenantScope } from '../../lib/tenant-scope.js';
+import type { RealtimeEmitter } from '../../realtime/emitter.js';
 import type {
   CreateRoleRequest,
   DuplicateRoleRequest,
@@ -64,6 +66,7 @@ type StoredRole = Omit<RoleDetail, 'memberCount' | 'grants' | 'updatedAt'> & {
 
 export interface RoleServiceOptions {
   db: Database;
+  realtime?: RealtimeEmitter;
 }
 
 /**
@@ -87,9 +90,11 @@ const SYSTEM_ROLE_ORDER = sql`
 
 export class RoleService {
   private readonly db: Database;
+  private readonly realtime: RealtimeEmitter | undefined;
 
   constructor(options: RoleServiceOptions) {
     this.db = options.db;
+    this.realtime = options.realtime;
   }
 
   /** Every role in the tenant with its matrix, plus the catalogue to render. */
@@ -204,9 +209,7 @@ export class RoleService {
     roleId: string,
     input: UpdateRoleRequest,
   ): Promise<RoleDetailResponse> {
-    if (input.grants !== undefined) this.assertHeld(scope, input.grants);
-
-    return withTenant(this.db, scope.tenantId, async (tx) => {
+    const updatedRole = await withTenant(this.db, scope.tenantId, async (tx) => {
       const existing = await this.findRole(tx, scope.tenantId, roleId);
 
       if (existing.isSystem) {
@@ -215,6 +218,24 @@ export class RoleService {
           409,
           'الأدوار المدمجة غير قابلة للتعديل. أنشئ نسخة منها لتعديلها.',
           [{ path: 'roleId', message: 'duplicate the system role instead of editing it' }],
+        );
+      }
+
+      // Authorization covers the whole decision, not only the rows the caller
+      // happened to send (edgeCases Q21). Replacing the matrix deletes every
+      // existing row, so an omitted permission is a removal, removing a deny is
+      // a grant, and toggling isDisabled changes whether the role contributes at
+      // all. Compare the union of the old and new matrices against the actor.
+      if (input.grants !== undefined || input.isDisabled !== undefined) {
+        const before = await this.loadGrants(tx, scope.tenantId, roleId);
+        const affected = new Set<string>(before.map((grant) => grant.permission));
+        for (const grant of input.grants ?? []) affected.add(grant.permission);
+        this.assertHeld(
+          scope,
+          [...affected].map((permission) => ({
+            permission: permission as PermissionGrantValue['permission'],
+            effect: 'allow' as const,
+          })),
         );
       }
 
@@ -243,8 +264,33 @@ export class RoleService {
         throw this.translate(error);
       }
 
-      return { role: await this.loadRole(tx, scope.tenantId, roleId) };
+      // A live socket keeps the permission set it was handed at connect time.
+      // REST reloads grants on the next request; the socket has to be closed.
+      // A rename alone changes no capability, so it does not evict anyone.
+      const affectsPermissions = input.grants !== undefined || input.isDisabled !== undefined;
+      const holders = affectsPermissions
+        ? await tx
+            .select({ userId: organizationMembers.userId })
+            .from(memberRoles)
+            .innerJoin(
+              organizationMembers,
+              and(
+                eq(organizationMembers.tenantId, memberRoles.tenantId),
+                eq(organizationMembers.id, memberRoles.memberId),
+              ),
+            )
+            .where(and(eq(memberRoles.tenantId, scope.tenantId), eq(memberRoles.roleId, roleId)))
+        : [];
+
+      return {
+        role: await this.loadRole(tx, scope.tenantId, roleId),
+        userIds: holders.map((row) => row.userId),
+      };
     });
+
+    for (const userId of updatedRole.userIds) this.realtime?.evictUser(userId);
+
+    return { role: updatedRole.role };
   }
 
   /** Inserts the role row and its grants, translating a name collision. */
@@ -272,6 +318,23 @@ export class RoleService {
     } catch (error) {
       throw this.translate(error);
     }
+  }
+
+  /** Every stored grant for one role, used to authorize a matrix replacement. */
+  private async loadGrants(
+    tx: Transaction,
+    tenantId: string,
+    roleId: string,
+  ): Promise<PermissionGrantValue[]> {
+    const rows = await tx
+      .select({ permission: rolePermissions.permissionKey, effect: rolePermissions.effect })
+      .from(rolePermissions)
+      .where(and(eq(rolePermissions.tenantId, tenantId), eq(rolePermissions.roleId, roleId)));
+
+    return rows.map((row) => ({
+      permission: row.permission as PermissionGrantValue['permission'],
+      effect: row.effect === 'deny' ? 'deny' : 'allow',
+    }));
   }
 
   private async insertGrants(

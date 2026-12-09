@@ -40,6 +40,8 @@ export interface RealtimeTicketClaims {
   userId: string;
   tenantId: string;
   membershipId: string;
+  /** The session the ticket was minted from; redemption requires it still live. */
+  sessionId: string;
   /** Resolved with the membership, so the socket's staff room matches REST. */
   permissions: readonly PermissionKey[];
 }
@@ -123,6 +125,7 @@ function parseClaims(raw: string): RealtimeTicketClaims | null {
   if (typeof candidate['userId'] !== 'string') return null;
   if (typeof candidate['tenantId'] !== 'string') return null;
   if (typeof candidate['membershipId'] !== 'string') return null;
+  if (typeof candidate['sessionId'] !== 'string') return null;
 
   const permissions = candidate['permissions'];
   if (!Array.isArray(permissions) || permissions.some((entry) => typeof entry !== 'string')) {
@@ -133,6 +136,7 @@ function parseClaims(raw: string): RealtimeTicketClaims | null {
     userId: candidate['userId'],
     tenantId: candidate['tenantId'],
     membershipId: candidate['membershipId'],
+    sessionId: candidate['sessionId'],
     permissions: permissions as PermissionKey[],
   };
 }

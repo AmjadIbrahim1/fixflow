@@ -1,0 +1,40 @@
+# Dependency updates (P13-T18, F3 of the final audit).
+#
+# The audit found no automated dependency maintenance at all: advisories were
+# discovered by looking, never by a tool. Dependabot opens the pull requests and
+# the `audit` job in CI is what decides whether a high/critical advisory is
+# still acceptable (scripts/security/audit-exceptions.json).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: 'chore(deps)'
+    groups:
+      production-dependencies:
+        dependency-type: production
+        update-types: [minor, patch]
+      development-dependencies:
+        dependency-type: development
+        update-types: [minor, patch]
+    # zod 4 is a planned migration, not a patch: the contracts and the OpenAPI
+    # generator move together (see audit-exceptions.json).
+    ignore:
+      - dependency-name: zod
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: 'chore(ci)'
+    groups:
+      actions:
+        patterns: ['*']

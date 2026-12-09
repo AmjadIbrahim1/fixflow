@@ -91,6 +91,60 @@ describe('AuthService registration and verification', () => {
   });
 
   /**
+   * Registration is throttled per client address (2026-12-07).
+   *
+   * Twelve registrations in a row were accepted before this existed, each one an
+   * Argon2id hash plus a queued email: an unauthenticated CPU sink and mail
+   * relay. The limiter answers before the hash, so a blocked caller cannot even
+   * spend the server's CPU on the request.
+   */
+  describe('registration throttling', () => {
+    it('refuses registration past the limit, before hashing', async () => {
+      const limiter = new RateLimiter(new FakeRedis(), {
+        name: 'register-test',
+        limit: 2,
+        windowMs: 1_000,
+      });
+      const limited = new AuthService({
+        db: tdb.db,
+        emailQueue,
+        sessions,
+        webBaseUrl: 'https://app.fixflow.test',
+        registerLimiter: limiter,
+        now: () => clock,
+      });
+
+      const attempt = (email: string, ip: string) =>
+        limited
+          .register({ name: 'مسجّل', email, password: 'correct horse battery' }, { ip })
+          .catch((error: { code?: string }) => error);
+
+      await attempt('first@example.test', '203.0.113.9');
+      await attempt('second@example.test', '203.0.113.9');
+
+      const blocked = await attempt('third@example.test', '203.0.113.9');
+      expect(blocked).toMatchObject({ code: 'RATE_LIMITED', status: 429 });
+
+      // Nothing was written for the blocked call, and no mail was queued for it.
+      const { rows } = await tdb.pool.query<{ count: string }>(
+        "select count(*)::text as count from users where email = 'third@example.test'",
+      );
+      expect(rows[0]?.count).toBe('0');
+      expect(emailQueue.ofTemplate('verify-email').some((m) => m.to === 'third@example.test')).toBe(
+        false,
+      );
+
+      // Another address is unaffected.
+      await expect(
+        limited.register(
+          { name: 'آخر', email: 'elsewhere@example.test', password: 'correct horse battery' },
+          { ip: '203.0.113.10' },
+        ),
+      ).resolves.toMatchObject({ userId: expect.any(String) });
+    });
+  });
+
+  /**
    * Demo registration (P13-T12, 2026-12-06).
    *
    * The demo has no deliverable mailbox for a visitor, so waiting for a

@@ -340,10 +340,28 @@ export class MembershipService {
 
     const mine = await withUser(this.db, session.userId, (tx) =>
       tx
-        .select({ status: organizationMembers.status })
+        .select({
+          tenantId: organizationMembers.tenantId,
+          status: organizationMembers.status,
+        })
         .from(organizationMembers)
         .where(eq(organizationMembers.userId, session.userId)),
     );
+
+    // A suspended membership keeps its roles for an authorized reactivate
+    // (edgeCases Q15/Q14), so self-service join must not flip it back active:
+    // that would restore the old grants without a manager deciding to.
+    const suspendedHere = mine.some(
+      (row) => row.tenantId === input.organizationId && row.status === 'suspended',
+    );
+    if (suspendedHere) {
+      throw new AppError(
+        'FORBIDDEN',
+        403,
+        'عضويته في هذه المؤسسة موقوفة. تواصل مع مدير المؤسسة لإعادة تفعيلها.',
+      );
+    }
+
     if (mine.some((row) => row.status === 'pending' || row.status === 'active')) {
       throw new AppError(
         'SINGLE_MEMBERSHIP',
@@ -517,7 +535,7 @@ export class MembershipService {
     input: ApproveMemberRequest,
   ): Promise<MembershipActionResponse> {
     const session = await requireSession(this.sessions, sessionId);
-    await this.requireManage(session.userId, organizationId);
+    const actor = await this.requireManage(session.userId, organizationId);
 
     const now = this.now();
     const outcome = await withTenant(this.db, organizationId, async (tx) => {
@@ -527,6 +545,7 @@ export class MembershipService {
       }
 
       const roleId = await this.resolveRoleId(tx, organizationId, input.roleId);
+      await this.assertAppointmentAllowed(tx, organizationId, roleId, actor.permissions);
 
       await tx
         .update(organizationMembers)
@@ -826,10 +845,18 @@ export class MembershipService {
         })),
       );
 
-      return selected;
+      return { selected, userId: target.userId };
     });
 
-    return { roles: chosen.map(({ id, name, systemKey }) => ({ id, name, systemKey })) };
+    // A socket keeps the permission set it was handed at connect time, so a
+    // demoted member would remain in the staff room until reconnect. REST
+    // reloads grants on every request; the second door needs the connection
+    // closed for the change to take effect now.
+    this.realtime?.evictUser(chosen.userId);
+
+    return {
+      roles: chosen.selected.map(({ id, name, systemKey }) => ({ id, name, systemKey })),
+    };
   }
 
   /**
@@ -897,7 +924,7 @@ export class MembershipService {
     membershipId: string,
   ): Promise<MembershipActionResponse> {
     const session = await requireSession(this.sessions, sessionId);
-    await this.requireManage(session.userId, organizationId);
+    const actor = await this.requireManage(session.userId, organizationId);
 
     const target = await withTenant(this.db, organizationId, (tx) =>
       this.findTarget(tx, organizationId, membershipId),
@@ -924,16 +951,29 @@ export class MembershipService {
 
     const now = this.now();
     await withTenant(this.db, organizationId, async (tx) => {
-      const [held] = await tx
+      const held = await tx
         .select({ roleId: memberRoles.roleId })
         .from(memberRoles)
         .where(
           and(eq(memberRoles.tenantId, organizationId), eq(memberRoles.memberId, membershipId)),
-        )
-        .limit(1);
+        );
 
-      if (!held) {
+      if (held.length === 0) {
         throw new AppError('ILLEGAL_TRANSITION', 409, 'انتهت هذه العضوية. أرسل دعوة جديدة.');
+      }
+
+      /**
+       * Reactivation restores grants, so it is an appointment.
+       *
+       * Suspension keeps the roles on purpose; the consequence is that flipping a
+       * membership back to `active` hands them to someone again. Without this
+       * check a member delegated only `member.manage` could reactivate a suspended
+       * administrator and acquire tenant-wide authority — the exact move `approve`,
+       * invitation creation and role replacement already refuse. Every retained
+       * role is checked, because every one of them is being granted again.
+       */
+      for (const role of held) {
+        await this.assertAppointmentAllowed(tx, organizationId, role.roleId, actor.permissions);
       }
 
       await tx
@@ -1154,18 +1194,65 @@ export class MembershipService {
   }
 
   /**
+   * Appointment is a grant (edgeCases Q21): every permission the chosen role
+   * grants must already be held by the actor, or a delegated roster manager
+   * could approve a second account into `org_admin`.
+   */
+  private async assertAppointmentAllowed(
+    tx: Transaction,
+    tenantId: string,
+    roleId: string,
+    held: ReadonlySet<PermissionKey>,
+  ): Promise<void> {
+    const rows = await tx
+      .select({ permission: rolePermissions.permissionKey })
+      .from(rolePermissions)
+      .where(
+        and(
+          eq(rolePermissions.tenantId, tenantId),
+          eq(rolePermissions.roleId, roleId),
+          eq(rolePermissions.effect, 'allow'),
+        ),
+      );
+
+    const missing = rows
+      .map((row) => row.permission)
+      .filter((permission, index, all) => all.indexOf(permission) === index)
+      .filter((permission) => !held.has(permission as PermissionKey));
+    if (missing.length === 0) return;
+
+    throw new AppError(
+      'PERMISSION_NOT_HELD',
+      403,
+      'لا يمكنك تعيين دور يمنح صلاحية لا تملكها أنت.',
+      missing.map((permission) => ({ path: 'roleId', message: permission })),
+    );
+  }
+
+  /**
    * Refuses when this membership is the only active holder of `org_admin`.
    *
    * Shared by removal, suspension, and role replacement: all three can leave a
    * workspace with nobody able to administer it, and the answer is the same
    * (edgeCases Q14). The count includes the target, so the check is
    * "this is the last one", not "there is exactly one other".
+   *
+   * **The count and the write are serialised per tenant.** Reading the holder
+   * set and then writing is check-then-act: two admins demoting themselves at the
+   * same moment each read "2 holders" and both commit, ending with zero. The
+   * transaction-scoped advisory lock costs one round-trip on an operation a
+   * human performs rarely, and it is the same mechanism the category tree and
+   * the organization slug already use for their own invariants.
    */
   private async assertNotLastAdmin(
     tx: Transaction,
     tenantId: string,
     memberId: string,
   ): Promise<void> {
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext(${`fixflow.org_admins:${tenantId}`}))`,
+    );
+
     const admins = await tx
       .select({ memberId: memberRoles.memberId })
       .from(memberRoles)

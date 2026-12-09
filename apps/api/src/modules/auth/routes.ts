@@ -12,6 +12,7 @@ import {
 import { Router } from 'express';
 
 import { asyncHandler } from '../../lib/async-handler.js';
+import { limiterAddress } from '../../lib/limiter-address.js';
 import { parseBody } from '../../lib/validate.js';
 
 import type { LoginContext, AuthService, PasswordResetContext } from './service.js';
@@ -40,7 +41,8 @@ export function createAuthRouter(auth: AuthService, options: AuthRouterOptions):
     '/register',
     asyncHandler(async (req, res) => {
       const input = parseBody(registerRequestSchema, req.body);
-      const result = await auth.register(input);
+      // The socket peer, not `req.ip`: see `lib/limiter-address.ts`.
+      const result = await auth.register(input, { ip: limiterAddress(req) });
       res.status(201).json(result);
     }),
   );
@@ -70,8 +72,7 @@ export function createAuthRouter(auth: AuthService, options: AuthRouterOptions):
     asyncHandler(async (req, res) => {
       const input = parseBody(loginRequestSchema, req.body);
 
-      const context: LoginContext = {};
-      if (req.ip !== undefined) context.ip = req.ip;
+      const context: LoginContext = { ip: limiterAddress(req) };
       const userAgent = req.get('user-agent');
       if (userAgent !== undefined) context.userAgent = userAgent;
 
@@ -132,8 +133,7 @@ export function createAuthRouter(auth: AuthService, options: AuthRouterOptions):
     asyncHandler(async (req, res) => {
       const input = parseBody(forgotPasswordRequestSchema, req.body);
 
-      const context: PasswordResetContext = {};
-      if (req.ip !== undefined) context.ip = req.ip;
+      const context: PasswordResetContext = { ip: limiterAddress(req) };
 
       await auth.forgotPassword(input, context);
       // 202 with a fixed body: whether the address exists, is deactivated, or was

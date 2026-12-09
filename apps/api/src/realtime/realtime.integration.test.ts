@@ -90,6 +90,7 @@ describe('realtime', () => {
     realtime = attachRealtime({
       httpServer,
       tickets,
+      isSessionLive: async (sessionId) => (await sessions.read(sessionId)) !== null,
       canViewRequest: (principal, requestId) => canView(principal, requestId),
     });
 

@@ -1,4 +1,10 @@
-import { maintenanceRequests, slaInstances, slaPolicies, withTenant } from '@fixflow/db';
+import {
+  maintenanceRequests,
+  slaEscalations,
+  slaInstances,
+  slaPolicies,
+  withTenant,
+} from '@fixflow/db';
 import {
   AppError,
   completeClock,
@@ -317,6 +323,15 @@ export async function applyRequestStatus(
         ? next.responseDueAt
         : next.resolutionDueAt;
 
+  if (reopened) {
+    // The escalation dedupe key is (tenant, instance, level), and a reopen
+    // reuses the instance row. Prior-cycle rows would make every new-cycle
+    // insert a no-op, so the fresh ladder starts by clearing them.
+    await tx
+      .delete(slaEscalations)
+      .where(and(eq(slaEscalations.tenantId, tenantId), eq(slaEscalations.instanceId, current.id)));
+  }
+
   const [updated] = await tx
     .update(slaInstances)
     .set({
@@ -372,6 +387,10 @@ export async function restartClockForReopen(
   const timing = timingOf(policy);
   const multiplier = Number(current.priorityMultiplier);
   const { resolutionDueAt } = computeDeadlines(now, timing, multiplier);
+
+  await tx
+    .delete(slaEscalations)
+    .where(and(eq(slaEscalations.tenantId, tenantId), eq(slaEscalations.instanceId, current.id)));
 
   const [updated] = await tx
     .update(slaInstances)

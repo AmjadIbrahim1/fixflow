@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import {
   invoiceLines,
@@ -156,6 +156,13 @@ export class BillingService {
   private readonly renderer: PdfRenderer;
   private readonly storage: StorageDriver;
   private readonly clock: () => Date;
+  /**
+   * One issue attempt per invoice at a time in this process. The version check
+   * is the authority; this only prevents a second request from rendering a PDF
+   * that is guaranteed to lose the race. Cross-instance attempts still render
+   * and are rejected by the version/status check.
+   */
+  private readonly issuing = new Map<string, Promise<unknown>>();
 
   constructor(options: BillingServiceOptions) {
     this.db = options.db;
@@ -369,7 +376,31 @@ export class BillingService {
     invoiceId: string,
     input: IssueInvoiceRequest,
   ): Promise<InvoiceResponse> {
-    return withTenant(this.db, scope.tenantId, async (tx) => {
+    const key = `${scope.tenantId}:${invoiceId}`;
+    const prior = this.issuing.get(key);
+    const attempt = (prior ?? Promise.resolve())
+      .catch(() => undefined)
+      .then(() => this.issueOnce(scope, invoiceId, input));
+    this.issuing.set(key, attempt);
+    try {
+      return await attempt;
+    } finally {
+      if (this.issuing.get(key) === attempt) this.issuing.delete(key);
+    }
+  }
+
+  private async issueOnce(
+    scope: TenantScope,
+    invoiceId: string,
+    input: IssueInvoiceRequest,
+  ): Promise<InvoiceResponse> {
+    /**
+     * Render outside the transaction. Chromium launch/render is slow and the
+     * shared pool is small; holding a checked-out client (and the invoice row
+     * lock) across it let a handful of PDF requests starve every other tenant.
+     * The write is a second, short transaction with a fresh version lock.
+     */
+    const prepared = await withTenant(this.db, scope.tenantId, async (tx) => {
       const existing = await this.lockInvoice(tx, scope, invoiceId);
       this.assertVersion(existing.version, input.version);
 
@@ -422,50 +453,62 @@ export class BillingService {
         generatedAt: now,
         invoice: issueSnapshot,
       });
-      const body = await this.renderer.render(document.html, {
-        format: 'A4',
-        landscape: false,
-        footerTemplate: document.footerTemplate,
-      });
 
-      const key = invoicePdfObjectKey(scope.tenantId, invoiceId);
-      const hash = createHash('sha256').update(body).digest('hex');
-      await this.storage.put(key, body);
+      return { version: existing.version, detail, now, dueAt, document };
+    });
 
-      try {
+    const body = await this.renderer.render(prepared.document.html, {
+      format: 'A4',
+      landscape: false,
+      footerTemplate: prepared.document.footerTemplate,
+    });
+
+    // A per-attempt key: a concurrent issue must not overwrite a snapshot that
+    // another transaction already committed, and a failed second write deletes
+    // only its own object.
+    const key = `${invoicePdfObjectKey(scope.tenantId, invoiceId).replace(/\.pdf$/u, '')}-${randomUUID()}.pdf`;
+    const hash = createHash('sha256').update(body).digest('hex');
+    await this.storage.put(key, body);
+
+    try {
+      return await withTenant(this.db, scope.tenantId, async (tx) => {
+        const again = await this.lockInvoice(tx, scope, invoiceId);
+        this.assertVersion(again.version, prepared.version);
+        if (again.status !== 'draft') {
+          throw new AppError('INVOICE_ALREADY_ISSUED', 409, 'الفاتورة صادرة بالفعل.');
+        }
+
         await tx
           .update(invoices)
           .set({
             status: 'issued',
-            issuedAt: now,
-            dueAt,
+            issuedAt: prepared.now,
+            dueAt: prepared.dueAt,
             issuedPdfKey: key,
             issuedPdfHash: hash,
             issuedPdfByteSize: body.byteLength,
-            issuedPdfCreatedAt: now,
-            version: existing.version + 1,
-            updatedAt: now,
+            issuedPdfCreatedAt: prepared.now,
+            version: again.version + 1,
+            updatedAt: prepared.now,
           })
           .where(and(eq(invoices.tenantId, scope.tenantId), eq(invoices.id, invoiceId)));
-      } catch (error) {
-        // The transaction will roll back; the stored object is the side effect
-        // that does not. Removing it keeps an abandoned draft from leaving a
-        // PDF that no row points at.
-        await this.storage.delete(key).catch(() => undefined);
-        throw error;
-      }
 
-      await recordEvent(tx, scope, detail.requestId, 'invoice_issued', {
-        visibility: 'internal',
-        invoiceId,
-        invoiceNumber: detail.invoiceNumber,
-        total: detail.total,
-        currency: detail.currency,
-        pdfHash: hash,
+        await recordEvent(tx, scope, prepared.detail.requestId, 'invoice_issued', {
+          visibility: 'internal',
+          invoiceId,
+          invoiceNumber: prepared.detail.invoiceNumber,
+          total: prepared.detail.total,
+          currency: prepared.detail.currency,
+          pdfHash: hash,
+        });
+
+        return { invoice: await this.detailTx(tx, scope, invoiceId) };
       });
-
-      return { invoice: await this.detailTx(tx, scope, invoiceId) };
-    });
+    } catch (error) {
+      // The write rolled back (or lost a race); remove this attempt's object.
+      await this.storage.delete(key).catch(() => undefined);
+      throw error;
+    }
   }
 
   /** Records a receipt, derives the status, and refuses an overpayment. */
@@ -587,8 +630,8 @@ export class BillingService {
     scope: TenantScope,
     invoiceId: string,
   ): Promise<{ filename: string; body: Uint8Array }> {
-    return withTenant(this.db, scope.tenantId, async (tx) => {
-      const [row] = await tx
+    const row = await withTenant(this.db, scope.tenantId, async (tx) => {
+      const [selected] = await tx
         .select({
           id: invoices.id,
           invoiceNumber: invoices.invoiceNumber,
@@ -600,44 +643,55 @@ export class BillingService {
         .from(invoices)
         .where(and(eq(invoices.tenantId, scope.tenantId), eq(invoices.id, invoiceId)));
 
-      if (!row) throw notFound('الفاتورة غير موجودة.');
+      if (!selected) throw notFound('الفاتورة غير موجودة.');
+      return selected;
+    });
 
-      if (row.key !== null) {
-        const body = await this.storage.get(row.key);
-        const hash = body === null ? null : createHash('sha256').update(body).digest('hex');
-        if (
-          body === null ||
-          hash !== row.hash ||
-          (row.size !== null && body.byteLength !== row.size)
-        ) {
-          throw new AppError(
-            'INVOICE_PDF_MISSING',
-            409,
-            'نسخة الفاتورة الصادرة غير متاحة. لا يمكن إعادة توليد مستند صادر.',
-          );
-        }
-        return { filename: `${row.invoiceNumber}.pdf`, body };
+    if (row.key !== null) {
+      const body = await this.storage.get(row.key);
+      const hash = body === null ? null : createHash('sha256').update(body).digest('hex');
+      if (
+        body === null ||
+        hash !== row.hash ||
+        (row.size !== null && body.byteLength !== row.size)
+      ) {
+        throw new AppError(
+          'INVOICE_PDF_MISSING',
+          409,
+          'نسخة الفاتورة الصادرة غير متاحة. لا يمكن إعادة توليد مستند صادر.',
+        );
       }
+      return { filename: `${row.invoiceNumber}.pdf`, body };
+    }
 
+    // A draft preview: read the snapshot data, close the transaction, then
+    // render. The browser must not run while a pool client is checked out.
+    const preview = await withTenant(this.db, scope.tenantId, async (tx) => {
       const detail = await this.detailTx(tx, scope, invoiceId);
       const [tenant] = await tx
         .select({ name: organizations.name, timeZone: organizations.timezone })
         .from(organizations)
         .where(eq(organizations.id, scope.tenantId));
-      const document = renderInvoiceDocument({
+      return {
+        detail,
         organizationName: tenant?.name ?? '',
         timeZone: tenant?.timeZone ?? 'Africa/Cairo',
-        locale: DEFAULT_LOCALE,
-        generatedAt: this.clock(),
-        invoice: detail,
-      });
-      const body = await this.renderer.render(document.html, {
-        format: 'A4',
-        landscape: false,
-        footerTemplate: document.footerTemplate,
-      });
-      return { filename: `${row.invoiceNumber}.pdf`, body };
+      };
     });
+
+    const document = renderInvoiceDocument({
+      organizationName: preview.organizationName,
+      timeZone: preview.timeZone,
+      locale: DEFAULT_LOCALE,
+      generatedAt: this.clock(),
+      invoice: preview.detail,
+    });
+    const body = await this.renderer.render(document.html, {
+      format: 'A4',
+      landscape: false,
+      footerTemplate: document.footerTemplate,
+    });
+    return { filename: `${row.invoiceNumber}.pdf`, body };
   }
 
   // --- internals -----------------------------------------------------------

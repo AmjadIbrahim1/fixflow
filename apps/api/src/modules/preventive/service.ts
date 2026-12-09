@@ -301,7 +301,7 @@ export class PreventiveService {
           : intervalOrLater(now, intervalDays)
         : existing.nextRunAt;
 
-      await tx
+      const updated = await tx
         .update(preventiveSchedules)
         .set({
           ...(input.title === undefined ? {} : { title: input.title }),
@@ -317,8 +317,18 @@ export class PreventiveService {
           and(
             eq(preventiveSchedules.tenantId, scope.tenantId),
             eq(preventiveSchedules.id, scheduleId),
+            // Compare-and-set, not a pre-read: the worker's scan can advance
+            // next_run_at between this read and this write.
+            eq(preventiveSchedules.version, existing.version),
           ),
-        );
+        )
+        .returning({ id: preventiveSchedules.id });
+
+      if (updated.length === 0) {
+        throw new AppError('STALE_VERSION', 409, 'تم تعديل هذا الجدول من شخص آخر. حدّث الصفحة.', [
+          { path: 'version', message: 'the schedule changed before this update was written' },
+        ]);
+      }
 
       const row = await this.findSchedule(tx, scope.tenantId, scheduleId);
       return { schedule: mapSchedule(row, null) };

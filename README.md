@@ -51,7 +51,7 @@ repository because it is a documentation tool, not a gate.
 | **Billing**             | Invoices from a work order, EGP-only `numeric(12,2)` money, a state machine with reasoned voids, payments that cannot overpay, and an immutable PDF snapshot verified by hash                                                                                                          |
 | **API**                 | REST under `/api/v1`, Zod-validated, OpenAPI 3.1 + Swagger UI generated from the same contracts, `x-request-id` on every response ([conventions](docs/api/conventions.md), [ERD](docs/database/erd.md))                                                                                |
 | **Operations**          | Docker images, a production compose profile, Render/Vercel blueprints, Sentry with release tags and a PII scrub, a queue-backlog probe, and an expiring public sandbox ([demo](docs/demo.md), [observability](docs/observability.md))                                                  |
-| **Quality**             | 1409 tests across 174 files, 80% coverage floors on the domain packages, 9 Playwright journeys, and five required CI checks ([docs/ci.md](docs/ci.md))                                                                                                                                 |
+| **Quality**             | 1461 tests across 179 files, 80% coverage floors on the domain packages, 9 Playwright journeys, and five required CI checks ([docs/ci.md](docs/ci.md))                                                                                                                                 |
 
 Not built, and not pretended otherwise:
 
@@ -215,6 +215,37 @@ node .agents/skills/archify/bin/archify.mjs start . --out .archify/report --lang
 `.archify/analysis.config.json` keeps the defaults and adds this repository's local exclusions
 (`.tmp`, `.dev-logs`, `.agents`, `floorplan`, artifacts). The generated report is not committed;
 only the config is.
+
+---
+
+## Security testing (Strix)
+
+The `strix` skill set ([`.agents/skills/strix/`](.agents/skills/strix/penetration-testing-with-strix/SKILL.md),
+upstream [usestrix/strix](https://github.com/usestrix/strix)) runs autonomous pentest agents that
+exploit and prove what they report — a working proof-of-concept per finding instead of a signature
+match. It was run against this repository (**source + the running API and web client**) on
+2026-12-07: **5 confirmed findings, no Critical, no High**, all fixed at the root cause with a
+regression test and a live re-test — reactivation privilege escalation, an `X-Forwarded-For`
+rate-limit bypass on login/registration/reset and on the anonymous demo budget, a demo-quota race,
+and sockets surviving logout.
+
+The report and every per-finding file are committed under
+[`docs/security-audit/strix-run-1/`](docs/security-audit/strix-run-1/penetration_test_report.md)
+(`penetration_test_report.md`, `vulnerabilities/*.md`, `findings.sarif`, `coverage.json`). Re-running
+needs Docker and an LLM key, and the CLI is not a project dependency:
+
+```bash
+uv tool install strix-agent                     # or: curl -sSL https://strix.ai/install | bash
+docker pull ghcr.io/usestrix/strix-sandbox:1.4.2  # the first run pulls it automatically
+export STRIX_LLM="openai/<model>" LLM_API_BASE="<endpoint>/v1" LLM_API_KEY="<key>"
+strix -n -t ./ -t http://host.docker.internal:4000 -t http://host.docker.internal:5173 \
+  -m standard --max-budget 12 --instruction-file ./scan-instructions.txt
+```
+
+The `openai/` prefix on the model name is what keeps a custom `LLM_API_BASE` in use; without it a
+prefixed provider id (e.g. `deepseek/…`) is routed to that provider's own API instead.
+`apps/web/vite.config.ts` allows `host.docker.internal` so a containerized run can reach the dev
+server — without it Vite answers `403 Blocked request` before the app loads.
 
 ---
 

@@ -128,6 +128,20 @@ describe('SessionStore', () => {
     }
   });
 
+  it('refuses to resurrect a session a stale touch read before logout', async () => {
+    const redis = new FakeRedis();
+    const store = buildStore(redis);
+    const created = await store.create({ userId: 'user-1' });
+    const stale = { ...created };
+
+    await store.destroy(created.id);
+    await expect(store.touch(stale)).rejects.toMatchObject({ code: 'SESSION_EXPIRED' });
+
+    // The stale write must not re-create the key or hide it from the index.
+    expect(await store.read(created.id)).toBeNull();
+    expect(redis.sets.get(`user_sessions:user-1`)?.has(created.id) ?? false).toBe(false);
+  });
+
   it('re-points a live session at a tenant without losing it', async () => {
     const redis = new FakeRedis();
     const store = buildStore(redis);

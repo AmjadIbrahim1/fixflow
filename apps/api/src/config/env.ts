@@ -43,6 +43,7 @@ const optionalString = z
  */
 const PLACEHOLDER_SECRETS = new Set([
   'replace-me-with-a-long-random-value',
+  'replace-with-a-long-random-value',
   'replace-me',
   'changeme',
   'change-me',

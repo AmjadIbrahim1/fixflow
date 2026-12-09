@@ -1421,8 +1421,16 @@ async function syncRequestStatus(
   );
   if (derived === null || derived === request.status) return [];
 
+  // The derived write is still a request transition, so it must obey the same
+  // terminal rules as the manual door: a cancelled, rejected or closed request
+  // is not resurrected by moving a child order, and a resolved one can only stay
+  // resolved (reopening goes through `reopen` with its reason and window).
+  if (request.status === 'cancelled' || request.status === 'rejected') return [];
+  if (request.status === 'closed') return [];
+  if (request.status === 'resolved' && derived !== 'resolved') return [];
+
   const now = new Date();
-  await tx
+  const updated = await tx
     .update(maintenanceRequests)
     .set({
       status: derived,
@@ -1430,7 +1438,17 @@ async function syncRequestStatus(
       version: request.version + 1,
       updatedAt: now,
     })
-    .where(eq(maintenanceRequests.id, requestId));
+    .where(
+      and(
+        eq(maintenanceRequests.tenantId, scope.tenantId),
+        eq(maintenanceRequests.id, requestId),
+        eq(maintenanceRequests.status, request.status),
+        eq(maintenanceRequests.version, request.version),
+      ),
+    )
+    .returning({ id: maintenanceRequests.id });
+
+  if (updated.length === 0) return [];
 
   await tx.insert(activityEvents).values({
     tenantId: scope.tenantId,

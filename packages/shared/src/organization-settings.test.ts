@@ -91,12 +91,15 @@ describe('mergeOrganizationSettings', () => {
     });
   });
 
-  it('reads an unknown key as nothing rather than as a value to keep', () => {
+  it('preserves an unknown key instead of deleting it on the next save', () => {
     // The stored column may carry keys this build does not know (a newer
-    // deployment's), and the reader must not mistake one for a setting.
+    // deployment's, or the sandbox lifecycle marker). A patch must not erase one.
     const merged = mergeOrganizationSettings({ workingHours: '08:00-17:00' }, {});
 
-    expect(merged).toEqual(DEFAULT_ORGANIZATION_SETTINGS);
+    expect(merged).toEqual({
+      ...DEFAULT_ORGANIZATION_SETTINGS,
+      workingHours: '08:00-17:00',
+    });
   });
 });
 

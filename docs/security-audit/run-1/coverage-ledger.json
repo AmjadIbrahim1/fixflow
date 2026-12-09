@@ -1,0 +1,1952 @@
+[
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Fapp.ts%20HTTP%20middleware%20stack%20and%20health%20docs%20routes::apps%2Fapi%2Fsrc%2Fmiddleware%2Fsecurity.ts%20CORS%20headers%20and%20body%20limits::apps%2Fapi%2Fsrc%2Fmiddleware::Obvious%20things",
+    "canonical_refs": {
+      "surface": "apps/api/src/app.ts HTTP middleware stack and health docs routes",
+      "boundary": "apps/api/src/middleware/security.ts CORS headers and body limits",
+      "subsystem": "apps/api/src/middleware",
+      "attack_class": "Obvious things"
+    },
+    "surface": "apps/api/src/app.ts HTTP middleware stack and health docs routes",
+    "boundary": "apps/api/src/middleware/security.ts CORS headers and body limits",
+    "subsystem": "apps/api/src/middleware",
+    "attack_class": "Obvious things",
+    "starting_paths": [
+      "apps/api/src/app.ts",
+      "apps/api/src/middleware",
+      "apps/api/src/routes/health.ts",
+      "apps/api/src/routes/docs.ts"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Obvious things",
+    "selected_companion_blocks": [
+      "WEB-PROTOCOL-AND-AUTH.md#Core discipline",
+      "WEB-PROTOCOL-AND-AUTH.md#HTTP framing and cache attack classes",
+      "WEB-PROTOCOL-AND-AUTH.md#Universal moves",
+      "WEB-PROTOCOL-AND-AUTH.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "infra-hunter",
+    "reviewed_paths": [
+      "apps/api/src/app.ts",
+      "apps/api/src/middleware/security.ts",
+      "apps/api/src/middleware/csrf.ts",
+      "apps/api/src/middleware/error-handler.ts",
+      "apps/api/src/routes/health.ts",
+      "apps/api/src/routes/docs.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "infra-hunter",
+        "reviewed_paths": [
+          "apps/api/src/app.ts",
+          "apps/api/src/middleware/security.ts",
+          "apps/api/src/middleware/csrf.ts",
+          "apps/api/src/middleware/error-handler.ts",
+          "apps/api/src/routes/health.ts",
+          "apps/api/src/routes/docs.ts"
+        ],
+        "invariant": "Unsafe cross-origin requests are refused before parsing; CORS is an exact credentialed allowlist; errors/probes leak nothing sensitive.",
+        "method": "source",
+        "result": "Security middleware order, exact CORS allowlist, origin guard, 1 MB limits, trust-proxy hop count, production 500 redaction, validated request ids, redacted health/docs output all hold and are covered by tests.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Fconfig%2Fenv.ts%20and%20deployment%20environment%20overlays::apps%2Fapi%2Fsrc%2Fconfig%20env%20validation%20and%20secret%20defaults::apps%2Fapi%2Fsrc%2Fconfig::Cryptography%20and%20secrets",
+    "canonical_refs": {
+      "surface": "apps/api/src/config/env.ts and deployment environment overlays",
+      "boundary": "apps/api/src/config env validation and secret defaults",
+      "subsystem": "apps/api/src/config",
+      "attack_class": "Cryptography and secrets"
+    },
+    "surface": "apps/api/src/config/env.ts and deployment environment overlays",
+    "boundary": "apps/api/src/config env validation and secret defaults",
+    "subsystem": "apps/api/src/config",
+    "attack_class": "Cryptography and secrets",
+    "starting_paths": [
+      "apps/api/src/config",
+      "apps/worker/src/main.ts",
+      ".env.example",
+      "infrastructure/compose/production.env.example",
+      "render.yaml"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Cryptography and secrets",
+    "selected_companion_blocks": [
+      "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+      "CLOUD-AND-DEPLOYMENT.md#Configuration and secret lifecycle attack classes",
+      "CLOUD-AND-DEPLOYMENT.md#Universal moves",
+      "CLOUD-AND-DEPLOYMENT.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "infra-hunter",
+    "reviewed_paths": [
+      "apps/api/src/config/env.ts",
+      "apps/api/src/config/index.ts",
+      "apps/worker/src/main.ts",
+      "infrastructure/compose/production.env.example",
+      ".env.example",
+      "render.yaml"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "infra-hunter",
+        "reviewed_paths": [
+          "apps/api/src/config/env.ts",
+          "apps/api/src/config/index.ts",
+          "apps/worker/src/main.ts",
+          "infrastructure/compose/production.env.example",
+          ".env.example",
+          "render.yaml"
+        ],
+        "invariant": "Every shipped placeholder signing secret is refused by name in both API and worker.",
+        "method": "source",
+        "result": "The deny-list contains the .env.example placeholder but not the different production.env.example placeholder (replace-with-a-long-random-value, exactly 32 chars); the worker has only min(32). A template-derived deployment can boot with a public SESSION_SECRET that signs session cookies and storage links.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [
+      "apps/api/src/config/env.ts:session-secret-placeholder-denylist-incomplete"
+    ],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Flib%2Fpdf-browser.ts%20Chromium%20renderer%20and%20billing%20invoice%20PDF%20snapshot::pdf-browser.ts%20launch%2Frender%20lifecycle%20and%20billing%2Finvoice-pdf.ts%20stored%20issue%20snapshot::apps%2Fapi%2Fsrc%2Flib::Resource%20and%20file%20handling",
+    "canonical_refs": {
+      "surface": "apps/api/src/lib/pdf-browser.ts Chromium renderer and billing invoice PDF snapshot",
+      "boundary": "pdf-browser.ts launch/render lifecycle and billing/invoice-pdf.ts stored issue snapshot",
+      "subsystem": "apps/api/src/lib",
+      "attack_class": "Resource and file handling"
+    },
+    "surface": "apps/api/src/lib/pdf-browser.ts Chromium renderer and billing invoice PDF snapshot",
+    "boundary": "pdf-browser.ts launch/render lifecycle and billing/invoice-pdf.ts stored issue snapshot",
+    "subsystem": "apps/api/src/lib",
+    "attack_class": "Resource and file handling",
+    "starting_paths": [
+      "apps/api/src/lib/pdf-browser.ts",
+      "apps/api/src/modules/reports/export-pdf.ts",
+      "apps/api/src/modules/billing/invoice-pdf.ts",
+      "apps/api/src/modules/billing/service.ts",
+      "apps/api/src/lib/storage.ts",
+      "packages/shared/src/storage.ts"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Resource and file handling",
+    "selected_companion_blocks": [
+      "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Core discipline",
+      "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Resource accumulation attack classes",
+      "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Quota and scheduling attack classes",
+      "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Universal moves",
+      "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Validation rules",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Deletion, revocation, and lifecycle attack classes",
+      "CLOUD-AND-DEPLOYMENT.md#Container and orchestration attack classes"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "new",
+    "attempts": [],
+    "wave": 2,
+    "status": "candidate",
+    "agent_id": "infra2-hunter",
+    "reviewed_paths": [
+      "apps/api/src/lib/pdf-browser.ts",
+      "apps/api/src/modules/reports/export-pdf.ts",
+      "apps/api/src/modules/billing/invoice-pdf.ts",
+      "apps/api/src/modules/billing/service.ts",
+      "packages/shared/src/storage.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "infra2-hunter",
+        "reviewed_paths": [
+          "apps/api/src/lib/pdf-browser.ts",
+          "apps/api/src/modules/reports/export-pdf.ts",
+          "apps/api/src/modules/billing/invoice-pdf.ts",
+          "apps/api/src/modules/billing/service.ts",
+          "packages/shared/src/storage.ts"
+        ],
+        "invariant": "PDF HTML cannot execute/fetch attacker content; render work is bounded; issued snapshots are immutable, tenant-bound and hash-verified; render does not pin shared DB resources.",
+        "method": "source",
+        "result": "All interpolated values are escaped, JavaScript is disabled, invoice size is capped, and the issued snapshot is re-hashed and size-checked on read. But issue and draft-preview render inside withTenant, holding a pool client (and FOR UPDATE lock on issue) across browser launch/render; the limiter queue is unbounded with a timeout only after acquisition, so ten concurrent PDF requests can starve the shared 10-client pool for every tenant.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": ["billing.invoice-pdf.render-holds-db-transaction-starves-pool"],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Flib%2Fqueue.ts%20job%20producer%20and%20worker%20consumer::apps%2Fworker%2Fsrc%2Fprocessor.ts%20job%20schema%20and%20tenant%20claim::apps%2Fworker::Chained%20vulnerabilities%20and%20trust%20boundaries",
+    "canonical_refs": {
+      "surface": "apps/api/src/lib/queue.ts job producer and worker consumer",
+      "boundary": "apps/worker/src/processor.ts job schema and tenant claim",
+      "subsystem": "apps/worker",
+      "attack_class": "Chained vulnerabilities and trust boundaries"
+    },
+    "surface": "apps/api/src/lib/queue.ts job producer and worker consumer",
+    "boundary": "apps/worker/src/processor.ts job schema and tenant claim",
+    "subsystem": "apps/worker",
+    "attack_class": "Chained vulnerabilities and trust boundaries",
+    "starting_paths": [
+      "apps/api/src/lib/queue.ts",
+      "apps/worker/src/processor.ts",
+      "apps/worker/src/mail",
+      "apps/worker/src/processors",
+      "packages/contracts/src/jobs.ts"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Chained vulnerabilities and trust boundaries",
+    "selected_companion_blocks": [
+      "PROTOCOLS-RPC-AND-MESSAGING.md#Core discipline",
+      "PROTOCOLS-RPC-AND-MESSAGING.md#Framing, schema, and interpretation attack classes",
+      "PROTOCOLS-RPC-AND-MESSAGING.md#Broker and queue isolation attack classes",
+      "PROTOCOLS-RPC-AND-MESSAGING.md#Replay, ordering, and transaction attack classes",
+      "PROTOCOLS-RPC-AND-MESSAGING.md#Universal moves",
+      "PROTOCOLS-RPC-AND-MESSAGING.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "worker-hunter",
+    "reviewed_paths": [
+      "apps/api/src/lib/queue.ts",
+      "apps/worker/src/processor.ts",
+      "apps/worker/src/processors",
+      "apps/worker/src/mail",
+      "packages/contracts/src/jobs.ts",
+      "packages/db/src/jobs.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "worker-hunter",
+        "reviewed_paths": [
+          "apps/api/src/lib/queue.ts",
+          "apps/worker/src/processor.ts",
+          "apps/worker/src/processors",
+          "apps/worker/src/mail",
+          "packages/contracts/src/jobs.ts",
+          "packages/db/src/jobs.ts"
+        ],
+        "invariant": "Job payloads are validated on both sides, tenant existence is checked, claim plus work commit atomically, and retention prunes every claim it creates.",
+        "method": "source",
+        "result": "Producer/consumer both parse payloads; tenant presence locks the org row and claims in the same transaction; email recipients are schema-valid; worker export scope is preserved. However pruneProcessedJobs runs only inside a tenant transaction while global auth-email claims have tenant_id NULL and are hidden by both RLS policies, so those claims accumulate forever.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": ["worker.processed-jobs.global-claim-prune-gap"],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Fmiddleware%2Frequire-permission.ts%20and%20auth-context.ts%20request%20authorization%20context::requirePermission%20all-of%20enforcement%2C%20getTenantAuth%20missing-context%20guard%2C%20and%20require-session%20401%20resolution::apps%2Fapi%2Fsrc%2Fmiddleware::Access%20control",
+    "canonical_refs": {
+      "surface": "apps/api/src/middleware/require-permission.ts and auth-context.ts request authorization context",
+      "boundary": "requirePermission all-of enforcement, getTenantAuth missing-context guard, and require-session 401 resolution",
+      "subsystem": "apps/api/src/middleware",
+      "attack_class": "Access control"
+    },
+    "surface": "apps/api/src/middleware/require-permission.ts and auth-context.ts request authorization context",
+    "boundary": "requirePermission all-of enforcement, getTenantAuth missing-context guard, and require-session 401 resolution",
+    "subsystem": "apps/api/src/middleware",
+    "attack_class": "Access control",
+    "starting_paths": [
+      "apps/api/src/middleware/require-permission.ts",
+      "apps/api/src/middleware/auth-context.ts",
+      "apps/api/src/middleware/require-tenant.ts",
+      "apps/api/src/lib/require-session.ts"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Access control",
+    "selected_companion_blocks": [
+      "WEB-PROTOCOL-AND-AUTH.md#Core discipline",
+      "WEB-PROTOCOL-AND-AUTH.md#Browser-session attack classes",
+      "WEB-PROTOCOL-AND-AUTH.md#Universal moves",
+      "WEB-PROTOCOL-AND-AUTH.md#Validation rules",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Core discipline"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "new",
+    "attempts": [],
+    "wave": 3,
+    "status": "covered",
+    "agent_id": "authz-hunter",
+    "reviewed_paths": [
+      "apps/api/src/middleware/require-permission.ts",
+      "apps/api/src/middleware/auth-context.ts",
+      "apps/api/src/middleware/require-tenant.ts",
+      "apps/api/src/lib/require-session.ts",
+      "apps/api/src/modules/memberships/service.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "authz-hunter",
+        "reviewed_paths": [
+          "apps/api/src/middleware/require-permission.ts",
+          "apps/api/src/middleware/auth-context.ts",
+          "apps/api/src/middleware/require-tenant.ts",
+          "apps/api/src/lib/require-session.ts",
+          "apps/api/src/modules/memberships/service.ts"
+        ],
+        "invariant": "requirePermission enforces every named permission and fails closed without context; tenant scope reloads membership each request; session errors are 401/503, never anonymous.",
+        "method": "source",
+        "result": "requirePermission requires all listed permissions and 403s on any missing; getTenantAuth throws on missing context; requireTenant reloads the membership and current grants per request; missing/tampered/expired sessions 401 and store outages 503. Every tenant route either mounts the guard or re-resolves the session in the service.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Fmodules%2Fattachments%2Froutes.ts%20upload%20and%20signed%20download::packages%2Fshared%2Fsrc%2Fstorage.ts%20signed%20URL%20and%20key%20containment::apps%2Fapi%2Fsrc%2Fmodules%2Fattachments::Resource%20and%20file%20handling",
+    "canonical_refs": {
+      "surface": "apps/api/src/modules/attachments/routes.ts upload and signed download",
+      "boundary": "packages/shared/src/storage.ts signed URL and key containment",
+      "subsystem": "apps/api/src/modules/attachments",
+      "attack_class": "Resource and file handling"
+    },
+    "surface": "apps/api/src/modules/attachments/routes.ts upload and signed download",
+    "boundary": "packages/shared/src/storage.ts signed URL and key containment",
+    "subsystem": "apps/api/src/modules/attachments",
+    "attack_class": "Resource and file handling",
+    "starting_paths": [
+      "apps/api/src/modules/attachments",
+      "apps/api/src/lib/image-signature.ts",
+      "packages/shared/src/storage.ts"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Resource and file handling",
+    "selected_companion_blocks": [
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Core discipline",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Tenant and object-isolation attack classes",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Universal moves",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "file-hunter",
+    "reviewed_paths": [
+      "apps/api/src/modules/attachments/routes.ts",
+      "apps/api/src/modules/attachments/service.ts",
+      "apps/api/src/lib/image-signature.ts",
+      "packages/shared/src/storage.ts",
+      "packages/contracts/src/attachments.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "file-hunter",
+        "reviewed_paths": [
+          "apps/api/src/modules/attachments/routes.ts",
+          "apps/api/src/modules/attachments/service.ts",
+          "apps/api/src/lib/image-signature.ts",
+          "packages/shared/src/storage.ts",
+          "packages/contracts/src/attachments.ts"
+        ],
+        "invariant": "Signed upload/download binds key, expiry and tenant; stored bytes are an allowed image within the cap; cross-tenant and cross-resident access answers 404.",
+        "method": "source",
+        "result": "HMAC verify is constant-time and rejects expired keys; pathFor rejects traversal on both separators; keys are server-built tenants/<tenant>/<uuid>; magic bytes must match the declared content type; pending uploads belong to the uploader; every row lookup adds tenant+id and uses requireVisibleRequest; raw bytes are octet-stream.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Fmodules%2Fauth%2Froutes.ts%20public%20auth%20endpoints::apps%2Fapi%2Fsrc%2Fmodules%2Fauth%2Fsession-cookie.ts%20signed%20session%20identity::apps%2Fapi%2Fsrc%2Fmodules%2Fauth::Access%20control",
+    "canonical_refs": {
+      "surface": "apps/api/src/modules/auth/routes.ts public auth endpoints",
+      "boundary": "apps/api/src/modules/auth/session-cookie.ts signed session identity",
+      "subsystem": "apps/api/src/modules/auth",
+      "attack_class": "Access control"
+    },
+    "surface": "apps/api/src/modules/auth/routes.ts public auth endpoints",
+    "boundary": "apps/api/src/modules/auth/session-cookie.ts signed session identity",
+    "subsystem": "apps/api/src/modules/auth",
+    "attack_class": "Access control",
+    "starting_paths": [
+      "apps/api/src/modules/auth",
+      "apps/api/src/middleware/csrf.ts",
+      "apps/api/src/lib/rate-limiter.ts"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Access control",
+    "selected_companion_blocks": [
+      "WEB-PROTOCOL-AND-AUTH.md#Core discipline",
+      "WEB-PROTOCOL-AND-AUTH.md#Browser-session attack classes",
+      "WEB-PROTOCOL-AND-AUTH.md#MFA, passkey, and account-transition attack classes",
+      "WEB-PROTOCOL-AND-AUTH.md#Universal moves",
+      "WEB-PROTOCOL-AND-AUTH.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "auth-hunter",
+    "reviewed_paths": [
+      "apps/api/src/modules/auth/routes.ts",
+      "apps/api/src/modules/auth/service.ts",
+      "apps/api/src/modules/auth/session-cookie.ts",
+      "apps/api/src/middleware/csrf.ts",
+      "apps/api/src/lib/rate-limiter.ts",
+      "apps/api/src/middleware/require-tenant.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "auth-hunter",
+        "reviewed_paths": [
+          "apps/api/src/modules/auth/routes.ts",
+          "apps/api/src/modules/auth/service.ts",
+          "apps/api/src/modules/auth/session-cookie.ts",
+          "apps/api/src/middleware/csrf.ts",
+          "apps/api/src/lib/rate-limiter.ts",
+          "apps/api/src/middleware/require-tenant.ts"
+        ],
+        "invariant": "Public auth endpoints derive identity only from an HMAC-verified session cookie; login checks password, status and verification; no endpoint accepts user or tenant from the body.",
+        "method": "source",
+        "result": "Identity comes from SessionCookie.read; login verifies the password, rejects inactive/unverified users and creates a 256-bit session with the membership-resolved tenant. Links use the configured WEB_PUBLIC_URL, not request Host. Login/reset counters are consumed before lookup and fail closed on Redis error.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Fmodules%2Fauth%2Fsession-store.ts%20session%20lookup%20and%20revocation::apps%2Fapi%2Fsrc%2Fmodules%2Fauth%2Fsession-cookie.ts%20HMAC%20cookie%20and%20server-side%20session%20authority::apps%2Fapi%2Fsrc%2Fmodules%2Fauth::Cryptography%20and%20secrets",
+    "canonical_refs": {
+      "surface": "apps/api/src/modules/auth/session-store.ts session lookup and revocation",
+      "boundary": "apps/api/src/modules/auth/session-cookie.ts HMAC cookie and server-side session authority",
+      "subsystem": "apps/api/src/modules/auth",
+      "attack_class": "Cryptography and secrets"
+    },
+    "surface": "apps/api/src/modules/auth/session-store.ts session lookup and revocation",
+    "boundary": "apps/api/src/modules/auth/session-cookie.ts HMAC cookie and server-side session authority",
+    "subsystem": "apps/api/src/modules/auth",
+    "attack_class": "Cryptography and secrets",
+    "starting_paths": [
+      "apps/api/src/modules/auth/session-store.ts",
+      "apps/api/src/modules/auth/session-cookie.ts",
+      "apps/api/src/lib/rate-limiter.ts",
+      "apps/api/src/config/env.ts"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Cryptography and secrets",
+    "selected_companion_blocks": [
+      "WEB-PROTOCOL-AND-AUTH.md#Core discipline",
+      "WEB-PROTOCOL-AND-AUTH.md#Browser-session attack classes",
+      "WEB-PROTOCOL-AND-AUTH.md#Universal moves",
+      "WEB-PROTOCOL-AND-AUTH.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "auth-hunter",
+    "reviewed_paths": [
+      "apps/api/src/modules/auth/session-store.ts",
+      "apps/api/src/modules/auth/session-cookie.ts",
+      "apps/api/src/modules/auth/service.ts",
+      "apps/api/src/config/env.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "auth-hunter",
+        "reviewed_paths": [
+          "apps/api/src/modules/auth/session-store.ts",
+          "apps/api/src/modules/auth/session-cookie.ts",
+          "apps/api/src/modules/auth/service.ts",
+          "apps/api/src/config/env.ts"
+        ],
+        "invariant": "Session ids are random, cookie signatures use constant-time HMAC, and revocation cannot be undone by an in-flight request.",
+        "method": "source",
+        "result": "Cookie signing and TTLs are sound, but touch/setActiveTenant write sess:<id> unconditionally without checking existence and never re-add the user index member, so an in-flight request can resurrect a session deleted by logout/reset and hide it from later revocation.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": ["fixflow:auth:session-touch-resurrects-destroyed-session"],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Fmodules%2Fbilling%2Froutes.ts%20invoices%20and%20payments::apps%2Fapi%2Fsrc%2Fmodules%2Fbilling%2Fservice.ts%20invoice%20totals%20and%20void%20rules::apps%2Fapi%2Fsrc%2Fmodules%2Fbilling::Business%20logic",
+    "canonical_refs": {
+      "surface": "apps/api/src/modules/billing/routes.ts invoices and payments",
+      "boundary": "apps/api/src/modules/billing/service.ts invoice totals and void rules",
+      "subsystem": "apps/api/src/modules/billing",
+      "attack_class": "Business logic"
+    },
+    "surface": "apps/api/src/modules/billing/routes.ts invoices and payments",
+    "boundary": "apps/api/src/modules/billing/service.ts invoice totals and void rules",
+    "subsystem": "apps/api/src/modules/billing",
+    "attack_class": "Business logic",
+    "starting_paths": ["apps/api/src/modules/billing"],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Business logic",
+    "selected_companion_blocks": [
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Core discipline",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Tenant and object-isolation attack classes",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Universal moves",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "ops-hunter",
+    "reviewed_paths": [
+      "apps/api/src/modules/billing/service.ts",
+      "apps/api/src/modules/billing/routes.ts",
+      "packages/shared/src/invoice-status.ts",
+      "packages/db/src/schema/billing.ts",
+      "packages/db/drizzle/0039_billing_guards.sql"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "ops-hunter",
+        "reviewed_paths": [
+          "apps/api/src/modules/billing/service.ts",
+          "apps/api/src/modules/billing/routes.ts",
+          "packages/shared/src/invoice-status.ts",
+          "packages/db/src/schema/billing.ts",
+          "packages/db/drizzle/0039_billing_guards.sql"
+        ],
+        "invariant": "Money is exact integer minor units, totals are DB-checked, payments cannot overpay, and only drafts are editable.",
+        "method": "source",
+        "result": "BigInt half-up totals, non-negative contracts and DB CHECKs agree; the payment trigger re-sums under FOR UPDATE and refuses overpayment; issue/void use FOR UPDATE plus version and paid->void is excluded; one active invoice per work order and atomic numbering hold.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Fmodules%2Fcategories%20category%20tree%20management%20and%20use%20when%20filing%20requests::categories%2Fservice.ts%20tree%20depth%2Fcycle%20and%20effective-disabled%20rules%20and%20maintenance%2Fservice.ts%20requireCategory::apps%2Fapi%2Fsrc%2Fmodules%2Fcategories::Business%20logic",
+    "canonical_refs": {
+      "surface": "apps/api/src/modules/categories category tree management and use when filing requests",
+      "boundary": "categories/service.ts tree depth/cycle and effective-disabled rules and maintenance/service.ts requireCategory",
+      "subsystem": "apps/api/src/modules/categories",
+      "attack_class": "Business logic"
+    },
+    "surface": "apps/api/src/modules/categories category tree management and use when filing requests",
+    "boundary": "categories/service.ts tree depth/cycle and effective-disabled rules and maintenance/service.ts requireCategory",
+    "subsystem": "apps/api/src/modules/categories",
+    "attack_class": "Business logic",
+    "starting_paths": [
+      "apps/api/src/modules/categories/routes.ts",
+      "apps/api/src/modules/categories/service.ts",
+      "apps/api/src/modules/maintenance/service.ts",
+      "packages/db/src/schema/maintenance-categories.ts",
+      "packages/db/drizzle/0010_category_isolation.sql",
+      "packages/contracts/src/categories.ts"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Business logic",
+    "selected_companion_blocks": [
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Core discipline",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Tenant and object-isolation attack classes",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Deletion, revocation, and lifecycle attack classes",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Universal moves",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "new",
+    "attempts": [],
+    "wave": 3,
+    "status": "candidate",
+    "agent_id": "category-hunter",
+    "reviewed_paths": [
+      "apps/api/src/modules/categories/routes.ts",
+      "apps/api/src/modules/categories/service.ts",
+      "apps/api/src/modules/maintenance/service.ts",
+      "packages/db/src/schema/categories.ts",
+      "packages/contracts/src/categories.ts",
+      "packages/db/drizzle/0010_category_isolation.sql"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "category-hunter",
+        "reviewed_paths": [
+          "apps/api/src/modules/categories/routes.ts",
+          "apps/api/src/modules/categories/service.ts",
+          "apps/api/src/modules/maintenance/service.ts",
+          "packages/db/src/schema/categories.ts",
+          "packages/contracts/src/categories.ts",
+          "packages/db/drizzle/0010_category_isolation.sql"
+        ],
+        "invariant": "Category writes are tenant-bound and category.manage gated; tree depth/cycle and effective-disabled rules hold.",
+        "method": "source",
+        "result": "Writes and tenant binding hold; single-request depth/cycle checks hold. But maintenance requireCategory checks only tenant/id/deleted_at, so request create/edit accepts a disabled or effective-disabled category. Concurrent re-parents validate against an unlocked snapshot with no version/lock, so a cycle or depth-4 node can be committed.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [
+      "apps/api/src/modules/maintenance/service.ts:requireCategory-disabled-category",
+      "apps/api/src/modules/categories/service.ts:reparent-tree-invariant-race"
+    ],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Fmodules%2Fdemo%2Froutes.ts%20public%20sandbox%20creation::apps%2Fapi%2Fsrc%2Fmodules%2Fdemo%2Fservice.ts%20per-IP%20and%20quota%20limits::apps%2Fapi%2Fsrc%2Fmodules%2Fdemo::Resource%20and%20file%20handling",
+    "canonical_refs": {
+      "surface": "apps/api/src/modules/demo/routes.ts public sandbox creation",
+      "boundary": "apps/api/src/modules/demo/service.ts per-IP and quota limits",
+      "subsystem": "apps/api/src/modules/demo",
+      "attack_class": "Resource and file handling"
+    },
+    "surface": "apps/api/src/modules/demo/routes.ts public sandbox creation",
+    "boundary": "apps/api/src/modules/demo/service.ts per-IP and quota limits",
+    "subsystem": "apps/api/src/modules/demo",
+    "attack_class": "Resource and file handling",
+    "starting_paths": ["apps/api/src/modules/demo", "packages/db/src/seed/sandbox.ts"],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Resource and file handling",
+    "selected_companion_blocks": [
+      "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Core discipline",
+      "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Resource accumulation attack classes",
+      "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Quota and scheduling attack classes",
+      "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Universal moves",
+      "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "worker-hunter",
+    "reviewed_paths": [
+      "apps/api/src/modules/demo/routes.ts",
+      "apps/api/src/modules/demo/service.ts",
+      "apps/api/src/lib/rate-limiter.ts",
+      "packages/db/src/seed/sandbox.ts",
+      "apps/api/src/modules/maintenance/service.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "worker-hunter",
+        "reviewed_paths": [
+          "apps/api/src/modules/demo/routes.ts",
+          "apps/api/src/modules/demo/service.ts",
+          "apps/api/src/lib/rate-limiter.ts",
+          "packages/db/src/seed/sandbox.ts",
+          "apps/api/src/modules/maintenance/service.ts"
+        ],
+        "invariant": "Sandbox creation is disabled unless enabled, per-IP limited, credential-safe, quota-bound, and purged with its tenant.",
+        "method": "source",
+        "result": "Service returns NOT_FOUND when disabled; 3/hour Redis limit on req.ip; random 18-byte one-time password hashed with Argon2id and no-store; 6h TTL/quota enforced in the insert transaction; email disabled; purge is per-tenant objects-first.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Fmodules%2Fmaintenance%2Froutes.ts%20requests%20comments%20activity::apps%2Fapi%2Fsrc%2Fmodules%2Fmaintenance%2Factivity.ts%20request%20visibility%20and%20staff%20predicate::apps%2Fapi%2Fsrc%2Fmodules%2Fmaintenance::Access%20control",
+    "canonical_refs": {
+      "surface": "apps/api/src/modules/maintenance/routes.ts requests comments activity",
+      "boundary": "apps/api/src/modules/maintenance/activity.ts request visibility and staff predicate",
+      "subsystem": "apps/api/src/modules/maintenance",
+      "attack_class": "Access control"
+    },
+    "surface": "apps/api/src/modules/maintenance/routes.ts requests comments activity",
+    "boundary": "apps/api/src/modules/maintenance/activity.ts request visibility and staff predicate",
+    "subsystem": "apps/api/src/modules/maintenance",
+    "attack_class": "Access control",
+    "starting_paths": ["apps/api/src/modules/maintenance"],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Access control",
+    "selected_companion_blocks": [
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Core discipline",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Tenant and object-isolation attack classes",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Derived-data and disclosure attack classes",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Universal moves",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "tenant-hunter",
+    "reviewed_paths": [
+      "apps/api/src/modules/maintenance/routes.ts",
+      "apps/api/src/modules/maintenance/service.ts",
+      "apps/api/src/modules/maintenance/activity.ts",
+      "apps/api/src/modules/maintenance/comments.ts",
+      "apps/api/src/modules/maintenance/search.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "tenant-hunter",
+        "reviewed_paths": [
+          "apps/api/src/modules/maintenance/routes.ts",
+          "apps/api/src/modules/maintenance/service.ts",
+          "apps/api/src/modules/maintenance/activity.ts",
+          "apps/api/src/modules/maintenance/comments.ts",
+          "apps/api/src/modules/maintenance/search.ts"
+        ],
+        "invariant": "Internal notes are filtered in the query for non-staff; reads and writes bind to the requester/staff predicate and the correct permission.",
+        "method": "source",
+        "result": "Comment/activity visibility is filtered in SQL and search stays tenant/requester-scoped. However PATCH /maintenance-requests/:id and POST /:id/related have only tenantGuard; update/addRelated authorize through loadVisibleRequest, whose isStaff branch skips the requester predicate. A default technician (workorder.update_status) can edit/link any request without request.assign.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": ["maintenance.update-related.write-authz-isStaff"],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Fmodules%2Fmemberships%2Froutes.ts%20roster%20and%20invitations::apps%2Fapi%2Fsrc%2Fmodules%2Finvitations%2Fservice.ts%20token%20and%20membership%20lifecycle::apps%2Fapi%2Fsrc%2Fmodules%2Fmemberships::Access%20control",
+    "canonical_refs": {
+      "surface": "apps/api/src/modules/memberships/routes.ts roster and invitations",
+      "boundary": "apps/api/src/modules/invitations/service.ts token and membership lifecycle",
+      "subsystem": "apps/api/src/modules/memberships",
+      "attack_class": "Access control"
+    },
+    "surface": "apps/api/src/modules/memberships/routes.ts roster and invitations",
+    "boundary": "apps/api/src/modules/invitations/service.ts token and membership lifecycle",
+    "subsystem": "apps/api/src/modules/memberships",
+    "attack_class": "Access control",
+    "starting_paths": ["apps/api/src/modules/memberships", "apps/api/src/modules/invitations"],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Access control",
+    "selected_companion_blocks": [
+      "WEB-PROTOCOL-AND-AUTH.md#Core discipline",
+      "WEB-PROTOCOL-AND-AUTH.md#MFA, passkey, and account-transition attack classes",
+      "WEB-PROTOCOL-AND-AUTH.md#Universal moves",
+      "WEB-PROTOCOL-AND-AUTH.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "org-hunter",
+    "reviewed_paths": [
+      "apps/api/src/modules/memberships/routes.ts",
+      "apps/api/src/modules/memberships/service.ts",
+      "apps/api/src/modules/invitations/routes.ts",
+      "apps/api/src/modules/invitations/service.ts",
+      "packages/contracts/src/memberships.ts",
+      "packages/contracts/src/invitations.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "org-hunter",
+        "reviewed_paths": [
+          "apps/api/src/modules/memberships/routes.ts",
+          "apps/api/src/modules/memberships/service.ts",
+          "apps/api/src/modules/invitations/routes.ts",
+          "apps/api/src/modules/invitations/service.ts",
+          "packages/contracts/src/memberships.ts",
+          "packages/contracts/src/invitations.ts"
+        ],
+        "invariant": "Appointment must obey the Q21 permission-subset rule, suspend must not be reversible by self-service join, and invitation tokens are single-use/revocable.",
+        "method": "source",
+        "result": "Tokens are 7-day, revocable and single-use with a compare-and-set accept. But invitation create/resend and membership approve resolve any tenant role without comparing grants to the actor, so a member.manage-only actor can appoint org_admin. join accepts a suspended row (single-membership predicate ignores suspended) and upserts it to active without touching retained member_roles.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [
+      "fixflow.invitations.appointment-role-grant-unbounded",
+      "fixflow.memberships.suspended-self-rejoin-retains-grants"
+    ],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Fmodules%2Fnotifications%2Femail%20and%20apps%2Fworker%2Fsrc%2Fmail%20outbound%20email%20pipeline::apps%2Fapi%2Fsrc%2Fmodules%2Fnotifications%2Femail%2Fqueued-email-queue.ts%20producer%20and%20apps%2Fworker%2Fsrc%2Fprocessors%2Femail.ts%20render%2Fsuppress%2Fprovider%20boundary::apps%2Fworker%2Fsrc%2Fmail::Chained%20vulnerabilities%20and%20trust%20boundaries",
+    "canonical_refs": {
+      "surface": "apps/api/src/modules/notifications/email and apps/worker/src/mail outbound email pipeline",
+      "boundary": "apps/api/src/modules/notifications/email/queued-email-queue.ts producer and apps/worker/src/processors/email.ts render/suppress/provider boundary",
+      "subsystem": "apps/worker/src/mail",
+      "attack_class": "Chained vulnerabilities and trust boundaries"
+    },
+    "surface": "apps/api/src/modules/notifications/email and apps/worker/src/mail outbound email pipeline",
+    "boundary": "apps/api/src/modules/notifications/email/queued-email-queue.ts producer and apps/worker/src/processors/email.ts render/suppress/provider boundary",
+    "subsystem": "apps/worker/src/mail",
+    "attack_class": "Chained vulnerabilities and trust boundaries",
+    "starting_paths": [
+      "apps/api/src/modules/notifications/email/queued-email-queue.ts",
+      "apps/api/src/lib/email-queue.ts",
+      "apps/worker/src/processors/email.ts",
+      "apps/worker/src/mail/index.ts",
+      "apps/worker/src/mail/resend.ts",
+      "apps/worker/src/mail/smtp.ts",
+      "apps/worker/src/mail/redirect.ts",
+      "apps/worker/src/mail/suppressed.ts",
+      "packages/shared/src/email/mailer.ts",
+      "packages/shared/src/email/templates.ts",
+      "packages/shared/src/email/idempotency.ts"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Chained vulnerabilities and trust boundaries",
+    "selected_companion_blocks": [
+      "PROTOCOLS-RPC-AND-MESSAGING.md#Core discipline",
+      "PROTOCOLS-RPC-AND-MESSAGING.md#Framing, schema, and interpretation attack classes",
+      "PROTOCOLS-RPC-AND-MESSAGING.md#Broker and queue isolation attack classes",
+      "PROTOCOLS-RPC-AND-MESSAGING.md#Replay, ordering, and transaction attack classes",
+      "PROTOCOLS-RPC-AND-MESSAGING.md#Universal moves",
+      "PROTOCOLS-RPC-AND-MESSAGING.md#Validation rules",
+      "CLOUD-AND-DEPLOYMENT.md#Configuration and secret lifecycle attack classes"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "new",
+    "attempts": [],
+    "wave": 2,
+    "status": "covered",
+    "agent_id": "worker2-hunter",
+    "reviewed_paths": [
+      "apps/api/src/modules/notifications/email/queued-email-queue.ts",
+      "apps/worker/src/processors/email.ts",
+      "apps/worker/src/mail",
+      "packages/shared/src/email/templates.ts",
+      "packages/shared/src/email/idempotency.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "worker2-hunter",
+        "reviewed_paths": [
+          "apps/api/src/modules/notifications/email/queued-email-queue.ts",
+          "apps/worker/src/processors/email.ts",
+          "apps/worker/src/mail",
+          "packages/shared/src/email/templates.ts",
+          "packages/shared/src/email/idempotency.ts"
+        ],
+        "invariant": "Email jobs are idempotent, recipients schema-valid, templates escape values, suppression is recipient-only, and the dev redirect cannot fire in production.",
+        "method": "source",
+        "result": "Deterministic job ids, schema-validated recipients at both edges, escaped templates/static subjects, provider error classification, and a production-safe redirect hold. No cross-tenant or header-injection path found; dead-letter token retention and tenant-less idempotency are hardening.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Fmodules%2Fnotifications%2Froutes.ts%20inbox%20and%20producers::apps%2Fapi%2Fsrc%2Fmodules%2Fnotifications%2Fservice.ts%20recipient%20membership%20scope::apps%2Fapi%2Fsrc%2Fmodules%2Fnotifications::Access%20control",
+    "canonical_refs": {
+      "surface": "apps/api/src/modules/notifications/routes.ts inbox and producers",
+      "boundary": "apps/api/src/modules/notifications/service.ts recipient membership scope",
+      "subsystem": "apps/api/src/modules/notifications",
+      "attack_class": "Access control"
+    },
+    "surface": "apps/api/src/modules/notifications/routes.ts inbox and producers",
+    "boundary": "apps/api/src/modules/notifications/service.ts recipient membership scope",
+    "subsystem": "apps/api/src/modules/notifications",
+    "attack_class": "Access control",
+    "starting_paths": ["apps/api/src/modules/notifications"],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Access control",
+    "selected_companion_blocks": [
+      "PROTOCOLS-RPC-AND-MESSAGING.md#Core discipline",
+      "PROTOCOLS-RPC-AND-MESSAGING.md#Broker and queue isolation attack classes",
+      "PROTOCOLS-RPC-AND-MESSAGING.md#Universal moves",
+      "PROTOCOLS-RPC-AND-MESSAGING.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "worker-hunter",
+    "reviewed_paths": [
+      "apps/api/src/modules/notifications/routes.ts",
+      "apps/api/src/modules/notifications/service.ts",
+      "apps/api/src/modules/notifications/producer.ts",
+      "packages/db/src/notifications.ts",
+      "packages/db/src/recipients.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "worker-hunter",
+        "reviewed_paths": [
+          "apps/api/src/modules/notifications/routes.ts",
+          "apps/api/src/modules/notifications/service.ts",
+          "apps/api/src/modules/notifications/producer.ts",
+          "packages/db/src/notifications.ts",
+          "packages/db/src/recipients.ts"
+        ],
+        "invariant": "Inbox and preference reads/writes bind to the session tenant and membership; recipients/dedupe keys are tenant-derived.",
+        "method": "source",
+        "result": "All inbox queries predicate on tenantId+membershipId and markRead adds recipientMemberId. Preferences use the session user with a strict schema. Recipients come from tenant-filtered queries and dedupe keys are tenant-bound.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Fmodules%2Forganizations%20public%20directory%20search%20and%20tenant%20creation::apps%2Fapi%2Fsrc%2Fmodules%2Forganizations%2Fservice.ts%20search%2Fcreate%20and%20packages%2Fdb%20organization_directory%20and%20slug_history::apps%2Fapi%2Fsrc%2Fmodules%2Forganizations::Access%20control",
+    "canonical_refs": {
+      "surface": "apps/api/src/modules/organizations public directory search and tenant creation",
+      "boundary": "apps/api/src/modules/organizations/service.ts search/create and packages/db organization_directory and slug_history",
+      "subsystem": "apps/api/src/modules/organizations",
+      "attack_class": "Access control"
+    },
+    "surface": "apps/api/src/modules/organizations public directory search and tenant creation",
+    "boundary": "apps/api/src/modules/organizations/service.ts search/create and packages/db organization_directory and slug_history",
+    "subsystem": "apps/api/src/modules/organizations",
+    "attack_class": "Access control",
+    "starting_paths": [
+      "apps/api/src/modules/organizations/routes.ts",
+      "apps/api/src/modules/organizations/service.ts",
+      "packages/db/src/schema/organization-directory.ts",
+      "packages/db/src/schema/slug-history.ts",
+      "packages/db/src/schema/organizations.ts",
+      "packages/contracts/src/organizations.ts"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Access control",
+    "selected_companion_blocks": [
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Core discipline",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Tenant and object-isolation attack classes",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Deletion, revocation, and lifecycle attack classes",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Universal moves",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "new",
+    "attempts": [],
+    "wave": 2,
+    "status": "candidate",
+    "agent_id": "property-hunter",
+    "reviewed_paths": [
+      "apps/api/src/modules/organizations/routes.ts",
+      "apps/api/src/modules/organizations/service.ts",
+      "apps/api/src/modules/organizations/settings.ts",
+      "packages/db/src/schema/organization-directory.ts",
+      "packages/db/src/schema/slug-history.ts",
+      "packages/db/src/schema/organizations.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "property-hunter",
+        "reviewed_paths": [
+          "apps/api/src/modules/organizations/routes.ts",
+          "apps/api/src/modules/organizations/service.ts",
+          "apps/api/src/modules/organizations/settings.ts",
+          "packages/db/src/schema/organization-directory.ts",
+          "packages/db/src/schema/slug-history.ts",
+          "packages/db/src/schema/organizations.ts"
+        ],
+        "invariant": "Public search exposes only directory fields and no deleted tenants; tenant creation is authenticated, single-membership safe, and serialized with slug rename.",
+        "method": "source",
+        "result": "Search projects only id/name/slug and deletion removes the directory row; creation requires a session and refuses an existing membership; live slug uniqueness holds. But create() reads slug_history on the pool without the advisory lock rename takes, and checks history in a different transaction from the insert, so a concurrent rename can leave one handle both live for the new tenant and historic for the old, hijacking the old public handle.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": ["organizations.create.slug-history-race"],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Fmodules%2Forganizations%2Fsettings-routes.ts%20organization%20settings%20and%20delete::apps%2Fapi%2Fsrc%2Fmodules%2Forganizations%2Fsettings.ts%20tenant%20lifecycle%20and%20purge::apps%2Fapi%2Fsrc%2Fmodules%2Forganizations::Business%20logic",
+    "canonical_refs": {
+      "surface": "apps/api/src/modules/organizations/settings-routes.ts organization settings and delete",
+      "boundary": "apps/api/src/modules/organizations/settings.ts tenant lifecycle and purge",
+      "subsystem": "apps/api/src/modules/organizations",
+      "attack_class": "Business logic"
+    },
+    "surface": "apps/api/src/modules/organizations/settings-routes.ts organization settings and delete",
+    "boundary": "apps/api/src/modules/organizations/settings.ts tenant lifecycle and purge",
+    "subsystem": "apps/api/src/modules/organizations",
+    "attack_class": "Business logic",
+    "starting_paths": ["apps/api/src/modules/organizations", "apps/worker/src/tenant-purge.ts"],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Business logic",
+    "selected_companion_blocks": [
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Core discipline",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Deletion, revocation, and lifecycle attack classes",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Universal moves",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "org-hunter",
+    "reviewed_paths": [
+      "apps/api/src/modules/organizations/settings.ts",
+      "apps/api/src/modules/organizations/settings-routes.ts",
+      "apps/worker/src/tenant-purge.ts",
+      "packages/db/src/cleanup.ts",
+      "packages/db/src/schema/billing.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "org-hunter",
+        "reviewed_paths": [
+          "apps/api/src/modules/organizations/settings.ts",
+          "apps/api/src/modules/organizations/settings-routes.ts",
+          "apps/worker/src/tenant-purge.ts",
+          "packages/db/src/cleanup.ts",
+          "packages/db/src/schema/billing.ts"
+        ],
+        "invariant": "Deleting an organization ends access immediately and a purge deletes every stored object before its naming rows.",
+        "method": "source",
+        "result": "Deletion marks deleted_at, removes the directory row, destroys sessions and evicts sockets; slug history is reserved. But tenantStorageKeys enumerates only request_attachments.storage_key; issued invoice PDFs at invoices/<tenant>/<invoice>.pdf have only the invoices row as their index, and the tenant cascade deletes that row, orphaning the objects.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": ["fixflow.tenant-purge.issued-invoice-pdf-orphaned"],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Fmodules%2Fpreventive%2Froutes.ts%20and%20SLA%20routes::apps%2Fapi%2Fsrc%2Fmodules%2Fsla%2Fscan.ts%20escalation%20and%20clock%20rules::apps%2Fapi%2Fsrc%2Fmodules%2Fsla::Business%20logic",
+    "canonical_refs": {
+      "surface": "apps/api/src/modules/preventive/routes.ts and SLA routes",
+      "boundary": "apps/api/src/modules/sla/scan.ts escalation and clock rules",
+      "subsystem": "apps/api/src/modules/sla",
+      "attack_class": "Business logic"
+    },
+    "surface": "apps/api/src/modules/preventive/routes.ts and SLA routes",
+    "boundary": "apps/api/src/modules/sla/scan.ts escalation and clock rules",
+    "subsystem": "apps/api/src/modules/sla",
+    "attack_class": "Business logic",
+    "starting_paths": [
+      "apps/api/src/modules/preventive",
+      "apps/api/src/modules/sla",
+      "packages/shared/src/sla.ts",
+      "packages/shared/src/preventive.ts"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Business logic",
+    "selected_companion_blocks": [
+      "PROTOCOLS-RPC-AND-MESSAGING.md#Core discipline",
+      "PROTOCOLS-RPC-AND-MESSAGING.md#Replay, ordering, and transaction attack classes",
+      "PROTOCOLS-RPC-AND-MESSAGING.md#Universal moves",
+      "PROTOCOLS-RPC-AND-MESSAGING.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "ops-hunter",
+    "reviewed_paths": [
+      "apps/api/src/modules/sla/scan.ts",
+      "apps/api/src/modules/sla/service.ts",
+      "apps/api/src/modules/sla/routes.ts",
+      "packages/db/src/sla-scan.ts",
+      "apps/api/src/modules/preventive/service.ts",
+      "packages/shared/src/sla.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "ops-hunter",
+        "reviewed_paths": [
+          "apps/api/src/modules/sla/scan.ts",
+          "apps/api/src/modules/sla/service.ts",
+          "apps/api/src/modules/sla/routes.ts",
+          "packages/db/src/sla-scan.ts",
+          "apps/api/src/modules/preventive/service.ts",
+          "packages/shared/src/sla.ts"
+        ],
+        "invariant": "Escalation is announced once per clock cycle, preventive edits are compare-and-set, and pause/effectiveDueAt agree with terminal exclusions.",
+        "method": "source",
+        "result": "Pause/effectiveDueAt and terminal exclusions agree. But reopen resets escalationLevel/breachedAt on the same sla_instances row while sla_escalations keeps prior (tenant,instance,level) rows, so onConflictDoNothing makes every new-cycle escalation a no-op and rescans every 60s. Preventive update checks version then writes without a version predicate, so concurrent planners lose updates.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [
+      "sla.escalation.reopen-cycle-dedupe",
+      "preventive.update.missing-version-cas"
+    ],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Fmodules%2Fproperties%20and%20apps%2Fapi%2Fsrc%2Fmodules%2Fassets%20physical%20hierarchy::apps%2Fapi%2Fsrc%2Fmodules%2Fproperties%2Fservice.ts%20unit-member%20visibility%20and%20apps%2Fapi%2Fsrc%2Fmodules%2Fassets%2Fservice.ts%20asset-history%20and%20soft-delete%2Frestore%20lifecycle::apps%2Fapi%2Fsrc%2Fmodules::Access%20control",
+    "canonical_refs": {
+      "surface": "apps/api/src/modules/properties and apps/api/src/modules/assets physical hierarchy",
+      "boundary": "apps/api/src/modules/properties/service.ts unit-member visibility and apps/api/src/modules/assets/service.ts asset-history and soft-delete/restore lifecycle",
+      "subsystem": "apps/api/src/modules",
+      "attack_class": "Access control"
+    },
+    "surface": "apps/api/src/modules/properties and apps/api/src/modules/assets physical hierarchy",
+    "boundary": "apps/api/src/modules/properties/service.ts unit-member visibility and apps/api/src/modules/assets/service.ts asset-history and soft-delete/restore lifecycle",
+    "subsystem": "apps/api/src/modules",
+    "attack_class": "Access control",
+    "starting_paths": [
+      "apps/api/src/modules/properties/routes.ts",
+      "apps/api/src/modules/properties/service.ts",
+      "apps/api/src/modules/assets/routes.ts",
+      "apps/api/src/modules/assets/service.ts",
+      "packages/db/src/schema/properties.ts",
+      "packages/db/src/schema/unit-members.ts",
+      "packages/contracts/src/properties.ts",
+      "packages/contracts/src/assets.ts"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Access control",
+    "selected_companion_blocks": [
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Core discipline",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Tenant and object-isolation attack classes",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Derived-data and disclosure attack classes",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Deletion, revocation, and lifecycle attack classes",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Universal moves",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "new",
+    "attempts": [],
+    "wave": 2,
+    "status": "candidate",
+    "agent_id": "property-hunter",
+    "reviewed_paths": [
+      "apps/api/src/modules/properties/routes.ts",
+      "apps/api/src/modules/properties/service.ts",
+      "apps/api/src/modules/assets/routes.ts",
+      "apps/api/src/modules/assets/service.ts",
+      "apps/api/src/lib/tenant-rows.ts",
+      "packages/db/src/schema/unit-members.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "property-hunter",
+        "reviewed_paths": [
+          "apps/api/src/modules/properties/routes.ts",
+          "apps/api/src/modules/properties/service.ts",
+          "apps/api/src/modules/assets/routes.ts",
+          "apps/api/src/modules/assets/service.ts",
+          "apps/api/src/lib/tenant-rows.ts",
+          "packages/db/src/schema/unit-members.ts"
+        ],
+        "invariant": "Hierarchy writes require property.manage; soft-deleted rows are manager-only; asset history is own-or-staff; lifecycle transitions are tenant-bound.",
+        "method": "source",
+        "result": "Writes are permission-gated and cross-tenant ids answer 404; asset history filters to the caller; deleted assets are excluded. But GET property detail reuses requirePropertyInTenant, which has no deleted_at predicate, so a non-manager direct GET returns a soft-deleted property with its buildings/unit counts, bypassing the management-only deleted view that listProperties enforces.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": ["properties.get.deleted-property-nonmanager-disclosure"],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Fmodules%2Freports%2Froutes.ts%20CSV%20and%20PDF%20exports::apps%2Fapi%2Fsrc%2Fmodules%2Freports%2Fexport-csv.ts%20visibility%20and%20row%20caps::apps%2Fapi%2Fsrc%2Fmodules%2Freports::Feature%20abuse%20and%20data%20leakage",
+    "canonical_refs": {
+      "surface": "apps/api/src/modules/reports/routes.ts CSV and PDF exports",
+      "boundary": "apps/api/src/modules/reports/export-csv.ts visibility and row caps",
+      "subsystem": "apps/api/src/modules/reports",
+      "attack_class": "Feature abuse and data leakage"
+    },
+    "surface": "apps/api/src/modules/reports/routes.ts CSV and PDF exports",
+    "boundary": "apps/api/src/modules/reports/export-csv.ts visibility and row caps",
+    "subsystem": "apps/api/src/modules/reports",
+    "attack_class": "Feature abuse and data leakage",
+    "starting_paths": [
+      "apps/api/src/modules/reports",
+      "packages/shared/src/csv.ts",
+      "packages/shared/src/export-layout.ts",
+      "apps/api/src/lib/pdf-browser.ts"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Feature abuse and data leakage",
+    "selected_companion_blocks": [
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Core discipline",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Derived-data and disclosure attack classes",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Export, backup, restore, and migration attack classes",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Universal moves",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "file-hunter",
+    "reviewed_paths": [
+      "apps/api/src/modules/reports/routes.ts",
+      "apps/api/src/modules/reports/export-csv.ts",
+      "apps/api/src/modules/reports/export-pdf.ts",
+      "apps/api/src/modules/reports/pdf-layout.ts",
+      "packages/shared/src/csv.ts",
+      "packages/db/src/export-rows.ts",
+      "apps/worker/src/processors/exports.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "file-hunter",
+        "reviewed_paths": [
+          "apps/api/src/modules/reports/routes.ts",
+          "apps/api/src/modules/reports/export-csv.ts",
+          "apps/api/src/modules/reports/export-pdf.ts",
+          "apps/api/src/modules/reports/pdf-layout.ts",
+          "packages/shared/src/csv.ts",
+          "packages/db/src/export-rows.ts",
+          "apps/worker/src/processors/exports.ts"
+        ],
+        "invariant": "Every export shape carries the caller's resolved visibility to API/worker and escapes output; PDF is static HTML with JS disabled.",
+        "method": "source",
+        "result": "buildExportFilters sets scopeToMember whenever !request.view_all and the worker rebuilds without widening; CSV neutralizes formulas and enforces row caps; PDF escapes all values and renders with JavaScript disabled; dashboard cache is tenant-keyed. No cross-tenant export found.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Fmodules%2Froles%2Froutes.ts%20role%20and%20permission%20editing::packages%2Fshared%2Fsrc%2Fpermissions.ts%20deny-wins%20privilege%20aggregation::apps%2Fapi%2Fsrc%2Fmodules%2Froles::Access%20control",
+    "canonical_refs": {
+      "surface": "apps/api/src/modules/roles/routes.ts role and permission editing",
+      "boundary": "packages/shared/src/permissions.ts deny-wins privilege aggregation",
+      "subsystem": "apps/api/src/modules/roles",
+      "attack_class": "Access control"
+    },
+    "surface": "apps/api/src/modules/roles/routes.ts role and permission editing",
+    "boundary": "packages/shared/src/permissions.ts deny-wins privilege aggregation",
+    "subsystem": "apps/api/src/modules/roles",
+    "attack_class": "Access control",
+    "starting_paths": ["apps/api/src/modules/roles", "packages/shared/src/permissions.ts"],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Access control",
+    "selected_companion_blocks": [
+      "WEB-PROTOCOL-AND-AUTH.md#Core discipline",
+      "WEB-PROTOCOL-AND-AUTH.md#API-key and mTLS attack classes",
+      "WEB-PROTOCOL-AND-AUTH.md#Universal moves",
+      "WEB-PROTOCOL-AND-AUTH.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "auth-hunter",
+    "reviewed_paths": [
+      "apps/api/src/modules/roles/routes.ts",
+      "apps/api/src/modules/roles/service.ts",
+      "packages/shared/src/permissions.ts",
+      "packages/contracts/src/roles.ts",
+      "apps/api/src/modules/memberships/service.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "auth-hunter",
+        "reviewed_paths": [
+          "apps/api/src/modules/roles/routes.ts",
+          "apps/api/src/modules/roles/service.ts",
+          "packages/shared/src/permissions.ts",
+          "packages/contracts/src/roles.ts",
+          "apps/api/src/modules/memberships/service.ts"
+        ],
+        "invariant": "A role editor may only add or remove permissions it effectively holds; a replaced matrix is authorized on the union of old and new keys.",
+        "method": "source",
+        "result": "Routes require role.manage and system roles are immutable, but update() calls assertHeld only on the submitted grants, then deletes every existing role_permissions row and inserts the replacement. Removing a grant/deny by omission and re-enabling a disabled role bypass the actor's effective-set check.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": ["fixflow:roles:update-matrix-removal-unchecked"],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Fmodules%2Fvendors%2Froutes.ts%20vendor%20portal::apps%2Fapi%2Fsrc%2Fmodules%2Fvendors%2Fservice.ts%20vendor%20link%20scoping::apps%2Fapi%2Fsrc%2Fmodules%2Fvendors::Access%20control",
+    "canonical_refs": {
+      "surface": "apps/api/src/modules/vendors/routes.ts vendor portal",
+      "boundary": "apps/api/src/modules/vendors/service.ts vendor link scoping",
+      "subsystem": "apps/api/src/modules/vendors",
+      "attack_class": "Access control"
+    },
+    "surface": "apps/api/src/modules/vendors/routes.ts vendor portal",
+    "boundary": "apps/api/src/modules/vendors/service.ts vendor link scoping",
+    "subsystem": "apps/api/src/modules/vendors",
+    "attack_class": "Access control",
+    "starting_paths": ["apps/api/src/modules/vendors"],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Access control",
+    "selected_companion_blocks": [
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Core discipline",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Tenant and object-isolation attack classes",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Universal moves",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "org-hunter",
+    "reviewed_paths": [
+      "apps/api/src/modules/vendors/routes.ts",
+      "apps/api/src/modules/vendors/service.ts",
+      "packages/db/src/schema/vendors.ts",
+      "apps/api/src/modules/memberships/service.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "org-hunter",
+        "reviewed_paths": [
+          "apps/api/src/modules/vendors/routes.ts",
+          "apps/api/src/modules/vendors/service.ts",
+          "packages/db/src/schema/vendors.ts",
+          "apps/api/src/modules/memberships/service.ts"
+        ],
+        "invariant": "Vendor identity is bound to the caller's own membership/user; a firm reaches only its own live assignments and quotes.",
+        "method": "source",
+        "result": "requireVendorForCaller joins vendors.user_id to organization_members.id and tenant, with a partial unique index; cross-vendor ids answer 404. Portal queries require a live assignment or quote ownership; projections exclude requester and internal notes.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Fmodules%2Fwork-orders%2Froutes.ts%20assignment%20and%20status::apps%2Fapi%2Fsrc%2Fmodules%2Fwork-orders%2Fservice.ts%20assignment%20and%20transition%20checks::apps%2Fapi%2Fsrc%2Fmodules%2Fwork-orders::Business%20logic",
+    "canonical_refs": {
+      "surface": "apps/api/src/modules/work-orders/routes.ts assignment and status",
+      "boundary": "apps/api/src/modules/work-orders/service.ts assignment and transition checks",
+      "subsystem": "apps/api/src/modules/work-orders",
+      "attack_class": "Business logic"
+    },
+    "surface": "apps/api/src/modules/work-orders/routes.ts assignment and status",
+    "boundary": "apps/api/src/modules/work-orders/service.ts assignment and transition checks",
+    "subsystem": "apps/api/src/modules/work-orders",
+    "attack_class": "Business logic",
+    "starting_paths": ["apps/api/src/modules/work-orders"],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Business logic",
+    "selected_companion_blocks": [
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Core discipline",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Tenant and object-isolation attack classes",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Universal moves",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "ops-hunter",
+    "reviewed_paths": [
+      "apps/api/src/modules/work-orders/routes.ts",
+      "apps/api/src/modules/work-orders/service.ts",
+      "apps/api/src/modules/work-orders/auto-assign.ts",
+      "packages/shared/src/request-status.ts",
+      "apps/api/src/modules/maintenance/service.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "ops-hunter",
+        "reviewed_paths": [
+          "apps/api/src/modules/work-orders/routes.ts",
+          "apps/api/src/modules/work-orders/service.ts",
+          "apps/api/src/modules/work-orders/auto-assign.ts",
+          "packages/shared/src/request-status.ts",
+          "apps/api/src/modules/maintenance/service.ts"
+        ],
+        "invariant": "Every maintenance_requests.status write passes assertTransition/version CAS and terminal/closed guards; terminal work orders are immutable.",
+        "method": "source",
+        "result": "Work-order edges and version CAS are correct, and dispatch requires request.assign. But syncRequestStatus writes the derived request status with no assertTransition, version predicate or terminal guard, so starting/completing a live order under a cancelled/closed/resolved request rewrites the request and bypasses the reopen window. addTask/unassign also lack assertOrderIsEditable.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": ["workorders.request-status.derived-terminal-bypass"],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Frealtime%2Froutes.ts%20socket%20ticket%20and%20handshake::apps%2Fapi%2Fsrc%2Frealtime%2Fsocket-server.ts%20ticket%20gate%20and%20room%20derivation::apps%2Fapi%2Fsrc%2Frealtime::Access%20control",
+    "canonical_refs": {
+      "surface": "apps/api/src/realtime/routes.ts socket ticket and handshake",
+      "boundary": "apps/api/src/realtime/socket-server.ts ticket gate and room derivation",
+      "subsystem": "apps/api/src/realtime",
+      "attack_class": "Access control"
+    },
+    "surface": "apps/api/src/realtime/routes.ts socket ticket and handshake",
+    "boundary": "apps/api/src/realtime/socket-server.ts ticket gate and room derivation",
+    "subsystem": "apps/api/src/realtime",
+    "attack_class": "Access control",
+    "starting_paths": [
+      "apps/api/src/realtime",
+      "apps/web/src/lib/socket.ts",
+      "apps/web/src/hooks/use-socket.ts",
+      "packages/shared/src/realtime.ts"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Access control",
+    "selected_companion_blocks": [
+      "CLIENT-SIDE.md#Core discipline",
+      "CLIENT-SIDE.md#Cross-origin messaging and network attack classes",
+      "CLIENT-SIDE.md#Universal moves",
+      "CLIENT-SIDE.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "client-hunter",
+    "reviewed_paths": [
+      "apps/api/src/realtime/routes.ts",
+      "apps/api/src/realtime/tickets.ts",
+      "apps/api/src/realtime/socket-server.ts",
+      "apps/api/src/realtime/emitter.ts",
+      "apps/web/src/lib/socket.ts",
+      "packages/shared/src/realtime.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "client-hunter",
+        "reviewed_paths": [
+          "apps/api/src/realtime/routes.ts",
+          "apps/api/src/realtime/tickets.ts",
+          "apps/api/src/realtime/socket-server.ts",
+          "apps/api/src/realtime/emitter.ts",
+          "apps/web/src/lib/socket.ts",
+          "packages/shared/src/realtime.ts"
+        ],
+        "invariant": "Ticket redemption requires a live membership; room/staff authority derives from current permissions, and revocation closes both existing and future connections.",
+        "method": "source",
+        "result": "Tickets are single-use 60s GETDEL and rooms derive from server claims. But the ticket stores only claims with no session/membership version and consume does not recheck; remove/suspend/logout-all evict only connected sockets. A pre-removal ticket can reconnect after eviction, and a live socket keeps stale staff rooms after a role change.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [
+      "realtime.ticket.revoked-membership-outstanding-ticket",
+      "realtime.socket.stale-permissions-after-role-change"
+    ],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Froutes%2Fapi.ts%20HTTP%20router%20and%20tenant-in-body%20guard::apps%2Fapi%2Fsrc%2Fmiddleware%2Frequire-tenant.ts%20tenant%20membership%20reload::apps%2Fapi%2Fsrc%2Fmiddleware::Access%20control",
+    "canonical_refs": {
+      "surface": "apps/api/src/routes/api.ts HTTP router and tenant-in-body guard",
+      "boundary": "apps/api/src/middleware/require-tenant.ts tenant membership reload",
+      "subsystem": "apps/api/src/middleware",
+      "attack_class": "Access control"
+    },
+    "surface": "apps/api/src/routes/api.ts HTTP router and tenant-in-body guard",
+    "boundary": "apps/api/src/middleware/require-tenant.ts tenant membership reload",
+    "subsystem": "apps/api/src/middleware",
+    "attack_class": "Access control",
+    "starting_paths": [
+      "apps/api/src/routes/api.ts",
+      "apps/api/src/middleware/require-tenant.ts",
+      "apps/api/src/middleware/tenant-in-body.ts",
+      "apps/api/src/lib/tenant-scope.ts",
+      "apps/api/src/lib/tenant-rows.ts"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Access control",
+    "selected_companion_blocks": [
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Core discipline",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Tenant and object-isolation attack classes",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Universal moves",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "tenant-hunter",
+    "reviewed_paths": [
+      "apps/api/src/routes/api.ts",
+      "apps/api/src/middleware/require-tenant.ts",
+      "apps/api/src/middleware/tenant-in-body.ts",
+      "apps/api/src/lib/tenant-scope.ts",
+      "apps/api/src/lib/tenant-rows.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "tenant-hunter",
+        "reviewed_paths": [
+          "apps/api/src/routes/api.ts",
+          "apps/api/src/middleware/require-tenant.ts",
+          "apps/api/src/middleware/tenant-in-body.ts",
+          "apps/api/src/lib/tenant-scope.ts",
+          "apps/api/src/lib/tenant-rows.ts"
+        ],
+        "invariant": "Every tenant route binds the acting tenant to the membership reloaded each request; body/query tenant keys are rejected.",
+        "method": "source",
+        "result": "requireTenant resolves the membership in the path tenant each request; tenant-in-body rejects tenant keys at any depth; getTenantScope copies tenantId/membershipId/permissions from the same auth object; row loaders add explicit tenant predicates.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Fserver.ts%20API%20process%20composition%20root%20and%20security%20wiring::apps%2Fapi%2Fsrc%2Fserver.ts%20trust-proxy%2C%20docs%2C%20rate-limit%2C%20storage%20and%20queue%20wiring::apps%2Fapi%2Fsrc::Chained%20vulnerabilities%20and%20trust%20boundaries",
+    "canonical_refs": {
+      "surface": "apps/api/src/server.ts API process composition root and security wiring",
+      "boundary": "apps/api/src/server.ts trust-proxy, docs, rate-limit, storage and queue wiring",
+      "subsystem": "apps/api/src",
+      "attack_class": "Chained vulnerabilities and trust boundaries"
+    },
+    "surface": "apps/api/src/server.ts API process composition root and security wiring",
+    "boundary": "apps/api/src/server.ts trust-proxy, docs, rate-limit, storage and queue wiring",
+    "subsystem": "apps/api/src",
+    "attack_class": "Chained vulnerabilities and trust boundaries",
+    "starting_paths": [
+      "apps/api/src/server.ts",
+      "apps/api/src/lib/redis.ts",
+      "apps/api/src/lib/queue-depth.ts",
+      "apps/api/src/lib/tenant-cache.ts",
+      "apps/api/src/config/index.ts",
+      "apps/api/src/lib/storage.ts",
+      "apps/api/src/lib/pdf-browser.ts"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Chained vulnerabilities and trust boundaries",
+    "selected_companion_blocks": [
+      "WEB-PROTOCOL-AND-AUTH.md#Core discipline",
+      "WEB-PROTOCOL-AND-AUTH.md#HTTP framing and cache attack classes",
+      "WEB-PROTOCOL-AND-AUTH.md#Universal moves",
+      "WEB-PROTOCOL-AND-AUTH.md#Validation rules",
+      "CLOUD-AND-DEPLOYMENT.md#Configuration and secret lifecycle attack classes",
+      "CLOUD-AND-DEPLOYMENT.md#Ingress, network, and control-plane attack classes",
+      "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Quota and scheduling attack classes"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "new",
+    "attempts": [],
+    "wave": 2,
+    "status": "covered",
+    "agent_id": "infra2-hunter",
+    "reviewed_paths": [
+      "apps/api/src/server.ts",
+      "apps/api/src/app.ts",
+      "apps/api/src/config/env.ts",
+      "apps/api/src/lib/rate-limiter.ts",
+      "apps/api/src/lib/redis.ts",
+      "apps/api/src/lib/storage.ts",
+      "apps/api/src/lib/tenant-cache.ts",
+      "apps/api/src/routes/health.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "infra2-hunter",
+        "reviewed_paths": [
+          "apps/api/src/server.ts",
+          "apps/api/src/app.ts",
+          "apps/api/src/config/env.ts",
+          "apps/api/src/lib/rate-limiter.ts",
+          "apps/api/src/lib/redis.ts",
+          "apps/api/src/lib/storage.ts",
+          "apps/api/src/lib/tenant-cache.ts",
+          "apps/api/src/routes/health.ts"
+        ],
+        "invariant": "Trust proxy is a numeric hop count defaulting to zero; docs are opt-in; limiter fails closed; storage/queue/cache/realtime wiring preserves scoping; readiness/shutdown are clean.",
+        "method": "source",
+        "result": "TRUST_PROXY_HOPS defaults 0 and is bounded; docs are off in production; the limiter fails closed with bounded Redis retries; tenant cache keys are tenant-bound; readiness probes real deps and shutdown releases handles. Listener binds all interfaces by design; ingress isolation is the deployment control.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fweb%2Fsrc%2Flib%2Fapi.ts%20browser%20client%20and%20token%20pages::apps%2Fweb%2Fsrc%2Flib%2Fhttp.ts%20same-origin%20redirect%20and%20credentials%20policy::apps%2Fweb%2Fsrc::Injection",
+    "canonical_refs": {
+      "surface": "apps/web/src/lib/api.ts browser client and token pages",
+      "boundary": "apps/web/src/lib/http.ts same-origin redirect and credentials policy",
+      "subsystem": "apps/web/src",
+      "attack_class": "Injection"
+    },
+    "surface": "apps/web/src/lib/api.ts browser client and token pages",
+    "boundary": "apps/web/src/lib/http.ts same-origin redirect and credentials policy",
+    "subsystem": "apps/web/src",
+    "attack_class": "Injection",
+    "starting_paths": [
+      "apps/web/src/lib",
+      "apps/web/src/session",
+      "apps/web/src/features",
+      "apps/web/src/app"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Injection",
+    "selected_companion_blocks": [
+      "CLIENT-SIDE.md#Core discipline",
+      "CLIENT-SIDE.md#DOM and object-state attack classes",
+      "CLIENT-SIDE.md#UI-redress and navigation attack classes",
+      "CLIENT-SIDE.md#Universal moves",
+      "CLIENT-SIDE.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "client-hunter",
+    "reviewed_paths": [
+      "apps/web/src/lib/api.ts",
+      "apps/web/src/lib/http.ts",
+      "apps/web/src/lib/form-draft.ts",
+      "apps/web/src/features/requests/request-form.tsx",
+      "apps/web/src/session/use-session.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "client-hunter",
+        "reviewed_paths": [
+          "apps/web/src/lib/api.ts",
+          "apps/web/src/lib/http.ts",
+          "apps/web/src/lib/form-draft.ts",
+          "apps/web/src/features/requests/request-form.tsx",
+          "apps/web/src/session/use-session.ts"
+        ],
+        "invariant": "Untrusted values reach the DOM only as escaped React text/attributes; navigation stays same-origin; client persistence does not cross accounts.",
+        "method": "source",
+        "result": "No dangerous DOM/eval sink was found and the 401 redirect is same-origin. But RequestForm stores title/description/propertyId/categoryId under a constant localStorage key (ff-draft:new-maintenance-request) and logout never clears drafts, so a later account on the same browser is prefilled with the previous account's request text.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": ["web.form-draft.cross-account-persistence"],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "apps%2Fworker%2Fsrc%2Fmain.ts%20worker%20composition%20root%2C%20discovery%20role%20and%20periodic%20sweeps::apps%2Fworker%2Fsrc%2Fmain.ts%20discovery%2Fowner%20database%20selection%20and%20runtime%2Floop%20wiring::apps%2Fworker::Chained%20vulnerabilities%20and%20trust%20boundaries",
+    "canonical_refs": {
+      "surface": "apps/worker/src/main.ts worker composition root, discovery role and periodic sweeps",
+      "boundary": "apps/worker/src/main.ts discovery/owner database selection and runtime/loop wiring",
+      "subsystem": "apps/worker",
+      "attack_class": "Chained vulnerabilities and trust boundaries"
+    },
+    "surface": "apps/worker/src/main.ts worker composition root, discovery role and periodic sweeps",
+    "boundary": "apps/worker/src/main.ts discovery/owner database selection and runtime/loop wiring",
+    "subsystem": "apps/worker",
+    "attack_class": "Chained vulnerabilities and trust boundaries",
+    "starting_paths": [
+      "apps/worker/src/main.ts",
+      "apps/worker/src/runtime.ts",
+      "apps/worker/src/queues.ts",
+      "apps/worker/src/dead-letter.ts",
+      "apps/worker/src/periodic-loop.ts",
+      "apps/worker/src/scan-loop.ts",
+      "apps/worker/src/reminder-sweep.ts",
+      "apps/worker/src/realtime.ts",
+      "packages/db/src/cleanup.ts",
+      "packages/db/src/reminders.ts"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Chained vulnerabilities and trust boundaries",
+    "selected_companion_blocks": [
+      "PROTOCOLS-RPC-AND-MESSAGING.md#Core discipline",
+      "PROTOCOLS-RPC-AND-MESSAGING.md#Broker and queue isolation attack classes",
+      "PROTOCOLS-RPC-AND-MESSAGING.md#Replay, ordering, and transaction attack classes",
+      "PROTOCOLS-RPC-AND-MESSAGING.md#Universal moves",
+      "PROTOCOLS-RPC-AND-MESSAGING.md#Validation rules",
+      "CLOUD-AND-DEPLOYMENT.md#Configuration and secret lifecycle attack classes",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Tenant and object-isolation attack classes"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "new",
+    "attempts": [],
+    "wave": 2,
+    "status": "candidate",
+    "agent_id": "worker2-hunter",
+    "reviewed_paths": [
+      "apps/worker/src/main.ts",
+      "apps/worker/src/periodic-loop.ts",
+      "apps/worker/src/scan-loop.ts",
+      "apps/worker/src/dead-letter.ts",
+      "apps/worker/src/realtime.ts",
+      "packages/db/src/cleanup.ts",
+      "packages/db/src/database-roles.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "worker2-hunter",
+        "reviewed_paths": [
+          "apps/worker/src/main.ts",
+          "apps/worker/src/periodic-loop.ts",
+          "apps/worker/src/scan-loop.ts",
+          "apps/worker/src/dead-letter.ts",
+          "apps/worker/src/realtime.ts",
+          "packages/db/src/cleanup.ts",
+          "packages/db/src/database-roles.ts"
+        ],
+        "invariant": "App/owner/discovery connections are distinct; loops never overlap; each discovered tenant is re-entered through RLS; sandbox expiry is discovered from a marker no lower-trust path can erase.",
+        "method": "source",
+        "result": "Connection roles, discovery queries and loop guards are sound. But a sandbox visitor is org_admin and can PATCH organization settings; mergeOrganizationSettings writes back only four known keys, dropping settings.sandbox, while listExpiredSandboxOrganizationIds is the only expiry source, so the sandbox is never purged.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": ["fixflow.sandbox-expiry.settings-merge-drops-marker"],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "infrastructure%20docker%20compose%20render%20vercel%20and%20GitHub%20workflows::render.yaml%20and%20infrastructure%2Fcompose%20secrets%20and%20network%20exposure::infrastructure::Wildcard",
+    "canonical_refs": {
+      "surface": "infrastructure docker compose render vercel and GitHub workflows",
+      "boundary": "render.yaml and infrastructure/compose secrets and network exposure",
+      "subsystem": "infrastructure",
+      "attack_class": "Wildcard"
+    },
+    "surface": "infrastructure docker compose render vercel and GitHub workflows",
+    "boundary": "render.yaml and infrastructure/compose secrets and network exposure",
+    "subsystem": "infrastructure",
+    "attack_class": "Wildcard",
+    "starting_paths": [
+      "infrastructure",
+      "render.yaml",
+      "vercel.json",
+      ".github/workflows",
+      ".husky",
+      "lint-staged.config.mjs"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Wildcard",
+    "selected_companion_blocks": [
+      "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+      "CLOUD-AND-DEPLOYMENT.md#Container and orchestration attack classes",
+      "CLOUD-AND-DEPLOYMENT.md#Configuration and secret lifecycle attack classes",
+      "CLOUD-AND-DEPLOYMENT.md#Ingress, network, and control-plane attack classes",
+      "CLOUD-AND-DEPLOYMENT.md#Universal moves",
+      "CLOUD-AND-DEPLOYMENT.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "infra-hunter",
+    "reviewed_paths": [
+      "infrastructure/compose/docker-compose.prod.yml",
+      "infrastructure/docker/nginx.conf.template",
+      "infrastructure/docker",
+      ".dockerignore",
+      ".github/workflows/ci.yml",
+      ".github/workflows/release.yml",
+      "lint-staged.config.mjs",
+      ".husky/pre-commit"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "infra-hunter",
+        "reviewed_paths": [
+          "infrastructure/compose/docker-compose.prod.yml",
+          "infrastructure/docker/nginx.conf.template",
+          "infrastructure/docker",
+          ".dockerignore",
+          ".github/workflows/ci.yml",
+          ".github/workflows/release.yml",
+          "lint-staged.config.mjs",
+          ".husky/pre-commit"
+        ],
+        "invariant": "Production publishes only ingress, runs non-root, exposes no secrets in build context, PR CI cannot reach write tokens, and a staged filename cannot alter formatter argv.",
+        "method": "source",
+        "result": "Compose/nginx/Render/Vercel exposure and CI permissions are sound. But formatStagedCommands builds a single command string with quote() that only backslash-escapes quotes; lint-staged 17.6.2 parses it with string-argv 0.4.0, which closes on any quote and has no escape handling. A crafted staged .md filename can inject --plugin= into prettier and load attacker code at commit time.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": ["repo/lint-staged-formatter-argument-injection"],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "package.json%20pnpm-lock.yaml%20and%20dependency%20resolution::package.json%20scripts%20and%20lockfile%20integrity::packages::Wildcard",
+    "canonical_refs": {
+      "surface": "package.json pnpm-lock.yaml and dependency resolution",
+      "boundary": "package.json scripts and lockfile integrity",
+      "subsystem": "packages",
+      "attack_class": "Wildcard"
+    },
+    "surface": "package.json pnpm-lock.yaml and dependency resolution",
+    "boundary": "package.json scripts and lockfile integrity",
+    "subsystem": "packages",
+    "attack_class": "Wildcard",
+    "starting_paths": ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "packages", "apps"],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Wildcard",
+    "selected_companion_blocks": [
+      "SUPPLY-CHAIN-AND-RELEASE.md#Core discipline",
+      "SUPPLY-CHAIN-AND-RELEASE.md#Dependency and build-input attack classes",
+      "SUPPLY-CHAIN-AND-RELEASE.md#CI and automation attack classes",
+      "SUPPLY-CHAIN-AND-RELEASE.md#Universal moves",
+      "SUPPLY-CHAIN-AND-RELEASE.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "infra-hunter",
+    "reviewed_paths": [
+      "package.json",
+      "pnpm-lock.yaml",
+      "pnpm-workspace.yaml",
+      ".npmrc",
+      "apps/api/package.json",
+      "apps/worker/package.json"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "infra-hunter",
+        "reviewed_paths": [
+          "package.json",
+          "pnpm-lock.yaml",
+          "pnpm-workspace.yaml",
+          ".npmrc",
+          "apps/api/package.json",
+          "apps/worker/package.json"
+        ],
+        "invariant": "Dependencies are content-addressed, release paths install a frozen lockfile, and lifecycle scripts are allowlisted.",
+        "method": "source",
+        "result": "lockfileVersion 9 has 1154 sha512-pinned external resolutions and no git/tarball/file sources; every release path uses --frozen-lockfile; onlyBuiltDependencies allowlists four packages; runtime pins reviewed for known CVEs with none confirmed.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "packages%2Fdb%2Fdrizzle%20SQL%20migrations%20RLS%20policies::packages%2Fdb%2Fsrc%2Ftenant.ts%20app.current_tenant%20transaction%20setting::packages%2Fdb::Access%20control",
+    "canonical_refs": {
+      "surface": "packages/db/drizzle SQL migrations RLS policies",
+      "boundary": "packages/db/src/tenant.ts app.current_tenant transaction setting",
+      "subsystem": "packages/db",
+      "attack_class": "Access control"
+    },
+    "surface": "packages/db/drizzle SQL migrations RLS policies",
+    "boundary": "packages/db/src/tenant.ts app.current_tenant transaction setting",
+    "subsystem": "packages/db",
+    "attack_class": "Access control",
+    "starting_paths": [
+      "packages/db/drizzle",
+      "packages/db/src/tenant.ts",
+      "packages/db/src/schema",
+      "packages/db/src/database-roles.ts"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Access control",
+    "selected_companion_blocks": [
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Core discipline",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Tenant and object-isolation attack classes",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Deletion, revocation, and lifecycle attack classes",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Universal moves",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "tenant-hunter",
+    "reviewed_paths": [
+      "packages/db/src/tenant.ts",
+      "packages/db/src/database-roles.ts",
+      "packages/db/drizzle/0003_tenant_isolation.sql",
+      "packages/db/drizzle/0020_processed_jobs_isolation.sql",
+      "packages/db/drizzle/0022_global_job_claims.sql",
+      "packages/db/src/schema/requests.ts",
+      "packages/db/src/schema/billing.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "tenant-hunter",
+        "reviewed_paths": [
+          "packages/db/src/tenant.ts",
+          "packages/db/src/database-roles.ts",
+          "packages/db/drizzle/0003_tenant_isolation.sql",
+          "packages/db/drizzle/0020_processed_jobs_isolation.sql",
+          "packages/db/drizzle/0022_global_job_claims.sql",
+          "packages/db/src/schema/requests.ts",
+          "packages/db/src/schema/billing.ts"
+        ],
+        "invariant": "Every tenant table has ENABLE+FORCE RLS keyed on transaction-local app.current_tenant; composite tenant FKs block cross-tenant references; app role cannot bypass RLS.",
+        "method": "source",
+        "result": "withTenant uses set_config(..., true); withoutTenant/withUser/withInvitationToken clear the tenant. Standard RLS exists on tenant tables with narrow SELECT-only exceptions. Composite tenant FKs and pg_trigger_depth guards protect billing. fixflow_app is NOSUPERUSER/NOBYPASSRLS and cannot write the permission catalogue.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "packages%2Fdb%2Fsrc%2Fpreventive.ts%20recurring%20preventive%20scan%20and%20worker%20preventive%20sweep::runPreventiveScan%20tenant%20iteration%2C%20open-run%20blocking%2C%20cycle%20generation%20and%20%28tenant%2Cschedule%2Ccycle%29%20idempotency::packages%2Fdb::Business%20logic",
+    "canonical_refs": {
+      "surface": "packages/db/src/preventive.ts recurring preventive scan and worker preventive sweep",
+      "boundary": "runPreventiveScan tenant iteration, open-run blocking, cycle generation and (tenant,schedule,cycle) idempotency",
+      "subsystem": "packages/db",
+      "attack_class": "Business logic"
+    },
+    "surface": "packages/db/src/preventive.ts recurring preventive scan and worker preventive sweep",
+    "boundary": "runPreventiveScan tenant iteration, open-run blocking, cycle generation and (tenant,schedule,cycle) idempotency",
+    "subsystem": "packages/db",
+    "attack_class": "Business logic",
+    "starting_paths": [
+      "packages/db/src/preventive.ts",
+      "apps/worker/src/preventive-sweep.ts",
+      "packages/db/src/cleanup.ts",
+      "packages/db/src/notifications.ts",
+      "packages/db/src/recipients.ts",
+      "packages/db/drizzle/0035_preventive_isolation.sql",
+      "packages/db/src/schema/preventive.ts"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Business logic",
+    "selected_companion_blocks": [
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Core discipline",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Tenant and object-isolation attack classes",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Deletion, revocation, and lifecycle attack classes",
+      "PROTOCOLS-RPC-AND-MESSAGING.md#Replay, ordering, and transaction attack classes",
+      "PROTOCOLS-RPC-AND-MESSAGING.md#Universal moves",
+      "PROTOCOLS-RPC-AND-MESSAGING.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "new",
+    "attempts": [],
+    "wave": 3,
+    "status": "candidate",
+    "agent_id": "preventive2-hunter",
+    "reviewed_paths": [
+      "packages/db/src/preventive.ts",
+      "apps/worker/src/preventive-sweep.ts",
+      "apps/worker/src/main.ts",
+      "packages/db/src/schema/preventive.ts",
+      "packages/db/drizzle/0035_preventive_isolation.sql",
+      "apps/api/src/modules/preventive/service.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "preventive2-hunter",
+        "reviewed_paths": [
+          "packages/db/src/preventive.ts",
+          "apps/worker/src/preventive-sweep.ts",
+          "apps/worker/src/main.ts",
+          "packages/db/src/schema/preventive.ts",
+          "packages/db/drizzle/0035_preventive_isolation.sql",
+          "apps/api/src/modules/preventive/service.ts"
+        ],
+        "invariant": "Each due (tenant,schedule,cycle) is generated once under replay/concurrency; one tenant failure cannot stop the sweep.",
+        "method": "source",
+        "result": "RLS and the unique (tenant,schedule,cycle) index cover scan-to-scan races. But a preventive update reads next_run_at unlocked and writes it back without version CAS; a concurrent scan commits a cycle, the stale edit rewinds next_run_at, and once the original work closes every scan retries an already-generated cycle, hitting 23505. runPreventiveScan has no per-tenant catch and runs before cleanup/purge, so one tenant aborts later tenants and lifecycle phases.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": ["packages/db/preventive/cycle-unique-abort"],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "packages%2Fshared%2Fsrc%20cross-cutting%20serializers%20and%20sinks::packages%2Fshared%2Fsrc%2Fobservability.ts%20log%20and%20error%20scrubbing::packages%2Fshared::Injection",
+    "canonical_refs": {
+      "surface": "packages/shared/src cross-cutting serializers and sinks",
+      "boundary": "packages/shared/src/observability.ts log and error scrubbing",
+      "subsystem": "packages/shared",
+      "attack_class": "Injection"
+    },
+    "surface": "packages/shared/src cross-cutting serializers and sinks",
+    "boundary": "packages/shared/src/observability.ts log and error scrubbing",
+    "subsystem": "packages/shared",
+    "attack_class": "Injection",
+    "starting_paths": [
+      "packages/shared/src",
+      "apps/api/src/lib/logger.ts",
+      "apps/worker/src/logger.ts"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Injection",
+    "selected_companion_blocks": [
+      "CLIENT-SIDE.md#Core discipline",
+      "CLIENT-SIDE.md#Cross-site information leak classes",
+      "CLIENT-SIDE.md#Universal moves",
+      "CLIENT-SIDE.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "infra-hunter",
+    "reviewed_paths": [
+      "packages/shared/src/observability.ts",
+      "packages/shared/src/errors.ts",
+      "apps/api/src/lib/logger.ts",
+      "apps/api/src/lib/sentry.ts",
+      "apps/worker/src/reporter.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "infra-hunter",
+        "reviewed_paths": [
+          "packages/shared/src/observability.ts",
+          "packages/shared/src/errors.ts",
+          "apps/api/src/lib/logger.ts",
+          "apps/api/src/lib/sentry.ts",
+          "apps/worker/src/reporter.ts"
+        ],
+        "invariant": "Telemetry carries no users, bodies, headers, cookies, queries, emails, signed credentials, sensitive keys or unbounded payloads; logs cannot be forged via control characters.",
+        "method": "source",
+        "result": "Sentry scrubber deletes user/request credentials, scrubs URLs/stack/breadcrumbs with depth and array caps; API logger redacts credential paths and scrubs error messages; AppError emits only code/message/details/requestId; request-id is validated; pino JSON-escapes control characters.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": []
+  }
+]

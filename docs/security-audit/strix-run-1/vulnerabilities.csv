@@ -1,0 +1,6 @@
+id,title,severity,timestamp,file
+vuln-0001,Privilege escalation: member reactivation restores roles the caller cannot grant,MEDIUM,2026-12-07 06:18:50 UTC,vulnerabilities/vuln-0001.md
+vuln-0002,"Login, registration and password-reset rate limits bypassable with a spoofed X-Forwarded-For header",MEDIUM,2026-12-07 06:41:10 UTC,vulnerabilities/vuln-0002.md
+vuln-0003,Anonymous demo-sandbox rate limit bypassed with a client-controlled X-Forwarded-For header,MEDIUM,2026-12-07 06:47:06 UTC,vulnerabilities/vuln-0003.md
+vuln-0005,Demo request allowance bypassed with parallel request creation,MEDIUM,2026-12-07 06:56:09 UTC,vulnerabilities/vuln-0005.md
+vuln-0004,Socket.IO connections survive logout and keep tenant realtime access,LOW,2026-12-07 06:49:50 UTC,vulnerabilities/vuln-0004.md

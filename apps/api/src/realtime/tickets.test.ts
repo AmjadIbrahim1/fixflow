@@ -18,6 +18,7 @@ const claims: RealtimeTicketClaims = {
   userId: '01a21d2a-1d58-723f-9edc-5dba74a3905e',
   tenantId: '01a21d2a-1d58-723f-9edc-5dba74a3905f',
   membershipId: '01a21d2a-1d58-723f-9edc-5dba74a39060',
+  sessionId: '01a21d2a-1d58-723f-9edc-5dba74a39061',
   permissions: ['request.view_all'],
 };
 

@@ -123,6 +123,14 @@ export const ERROR_CODES = {
   FILE_TOO_LARGE: 413,
   UPLOAD_NOT_FOUND: 404,
   /**
+   * A request already carries the documented maximum of five images (edge Q65).
+   *
+   * `409` rather than `413`: the upload itself was fine, the *request* is full,
+   * and the answer a person can act on is "remove one first" — which a size error
+   * would not say.
+   */
+  ATTACHMENT_LIMIT_REACHED: 409,
+  /**
    * The PDF renderer is not usable right now.
    *
    * A separate code from `SERVICE_UNAVAILABLE` because the answer to the client is

@@ -1,6 +1,11 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+import express from 'express';
 import { describe, expect, it } from 'vitest';
 
 import { createApp } from '../src/app.js';
+import { limiterAddress } from '../src/lib/limiter-address.js';
 
 import { createTestApp, request } from './helpers/app.js';
 
@@ -68,5 +73,76 @@ describe('proxy trust', () => {
   it('trusts exactly the configured number of hops', () => {
     expect(app({}, 1).get('trust proxy')).toBe(1);
     expect(app({}, 2).get('trust proxy')).toBe(2);
+  });
+
+  /**
+   * Trusting a proxy and keying a limiter on `req.ip` are incompatible (2026-12-07).
+   *
+   * With `TRUST_PROXY_HOPS=1` — the development and single-proxy deployment
+   * setting — Express fills `req.ip` from `X-Forwarded-For`, which the caller
+   * writes. The Strix scan sent fourteen failed logins with a different address
+   * each time and never met the ten-per-window limit: every one got a fresh
+   * bucket. Six demo sandboxes came out of a three-per-hour budget the same way.
+   *
+   * The limiters are now keyed on `limiterAddress`, the socket peer. This asserts
+   * the property that made the bypass work is no longer what the limiters read —
+   * i.e. that a forged header cannot change the value they key on. It runs the
+   * real middleware pipeline with proxy trust on, because the bug only exists in
+   * that configuration.
+   */
+  it('keys rate-limit addresses on the socket, not on a forged header', async () => {
+    // A bare Express app with the same trust setting: `createApp` mounts its 404
+    // fallback before any router a test could add, so the probe has to stand in the
+    // same configuration (trust proxy = 1) rather than inside the real pipeline.
+    const trusted = express();
+    trusted.set('trust proxy', 1);
+
+    const seen: string[] = [];
+    trusted.post('/probe', (req, res) => {
+      seen.push(req.ip ?? 'undefined-ip');
+      seen.push(limiterAddress(req));
+      res.status(200).json({ ok: true });
+    });
+
+    await request(trusted).post('/probe').set('X-Forwarded-For', '198.51.100.7').send({});
+    await request(trusted).post('/probe').set('X-Forwarded-For', '198.51.100.8').send({});
+
+    const [ipOne, limiterOne, ipTwo, limiterTwo] = seen;
+
+    // The premise: `req.ip` really does follow the header when a proxy is trusted.
+    expect(ipOne).toBe('198.51.100.7');
+    expect(ipTwo).toBe('198.51.100.8');
+
+    // The fix: the limiter key does not move, so both attempts share one bucket.
+    expect(limiterOne).toBe(limiterTwo);
+    expect(limiterOne).not.toBe(ipOne);
+    expect(limiterOne).not.toBe(ipTwo);
+  });
+
+  /**
+   * The rate-limited routes must actually call the helper.
+   *
+   * A correct helper that a route ignores changes nothing; the scan's bypass came
+   * from `req.ip` being read directly. This checks the four call sites the findings
+   * named, so a future edit cannot quietly reintroduce a forgeable key.
+   */
+  it('routes the rate-limited endpoints through limiterAddress', () => {
+    // Comments mention `req.ip` on purpose (they explain why it is wrong), so the
+    // assertions run on code with the comments removed.
+    const code = (path: string): string =>
+      readFileSync(resolve(process.cwd(), path), 'utf8')
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/\/\/.*$/gm, '');
+
+    const authRoutes = code('src/modules/auth/routes.ts');
+    const demoRoutes = code('src/modules/demo/routes.ts');
+
+    // Login, register and forgot-password: three limiter keys, none from `req.ip`.
+    expect(authRoutes.match(/limiterAddress\(req\)/g)).toHaveLength(3);
+    expect(authRoutes).not.toMatch(/req\.ip/);
+
+    // The anonymous sandbox budget.
+    expect(demoRoutes).toMatch(/service\.create\(limiterAddress\(req\)\)/);
+    expect(demoRoutes).not.toMatch(/req\.ip/);
   });
 });

@@ -1,8 +1,12 @@
-﻿# FixFlow — Project Log & Status
+# FixFlow — Project Log & Status
 
 > **Living document.** Every completed task gets a status row ticked and a log line appended. Read this first when resuming a session; read `Plan.md` for the full task detail.
 >
-> **Last updated:** 2026-12-06 (**closing audit — the purged-tenant worker defect is fixed, the nine Health findings are adjudicated, and the project is honestly not production-ready yet**, §52). A cleanup job for a purged tenant now returns `orphaned` instead of failing its foreign key (9 new regression tests, proved live: `outcome=orphaned`, dead-letter count unchanged). All 133 API operations were probed without a session: **112 × 401**, 16 × 400 for malformed bodies (401 with a valid one), 4 legitimate successes; RBAC and RLS were probed live, so the six "anyone could change data" Health items are false positives and the three "secret" ones are the documented development value that production refuses. Gates: **1 418 tests / 174 files**, **9 e2e passed**, typecheck ×7, lint ×7, build ×7, `knip`, `format:check`. **Not production-ready:** no deployment has been performed, no backup/restore story exists, three mail-sending endpoints are unthrottled, and `/echo` is public. **Phase 13's exit gate still needs a deployed demo URL.**
+> **Last updated:** 2026-12-09 (**P13-T18 — the final audit's four launch conditions are closed, and the restore drill found a real schema defect**, §59). Releases no longer publish source maps; the web origin declares CSP/HSTS/XFO/Referrer-Policy with `script-src 'self'`; CI fails on new high production advisories, with Dependabot and SHA-pinned actions; and the backup runbook now has an executed drill behind it — 389 792 B restored in 2.70 s with identical counts, and a `public.unaccent()` defect the first run exposed. The worker refuses to boot on a discovery connection that cannot see tenants. Gates: **1461 tests / 179 files**, typecheck ×7, lint ×7, build ×7, `knip`, `format:check`, `duplicates`, `audit:gate`. **Still open (account/edge):** Neon PITR confirmation, deployed role attributes, live-edge headers, paid DAST, and the deployed demo URL.
+>
+> **2026-12-06 (§52):** (**closing audit — the purged-tenant worker defect is fixed, the nine Health findings are adjudicated, and the project is honestly not production-ready yet**, §52). A cleanup job for a purged tenant now returns `orphaned` instead of failing its foreign key (9 new regression tests, proved live: `outcome=orphaned`, dead-letter count unchanged). All 133 API operations were probed without a session: **112 × 401**, 16 × 400 for malformed bodies (401 with a valid one), 4 legitimate successes; RBAC and RLS were probed live, so the six "anyone could change data" Health items are false positives and the three "secret" ones are the documented development value that production refuses. Gates: **1 418 tests / 174 files**, **9 e2e passed**, typecheck ×7, lint ×7, build ×7, `knip`, `format:check`. **Not production-ready:** no deployment has been performed, no backup/restore story exists, three mail-sending endpoints are unthrottled, and `/echo` is public. **Phase 13's exit gate still needs a deployed demo URL.**
+
+> **2026-12-06 (security audit, §56):** the Cloudflare `security-audit` skill is installed at `fixflow/.agents/skills/security-audit/`; a standard pass produced 9 confirmed records, 12 `needs_validation` leads and 1 rejected claim. The confirmed issues and the high-value leads were fixed; the offline gates are green. §56 lists the changed files, the gates, and the Docker-dependent suites that could not run on this host.
 
 ---
 
@@ -2777,7 +2781,7 @@ The first full-suite run after this fix failed once, in `preventive.test.tsx > c
 
 ---
 
-### 36. P12-T4 — Playwright end-to-end (done 2026-12-05)
+## 36. P12-T4 — Playwright end-to-end (done 2026-12-05)
 
 The seven journeys from the floor plan now run **headless against the real stack** — Vite on 5173 proxying `/api` to Express on 4000, PostgreSQL, Redis — not against mocks. `pnpm e2e` → **9 passed in 16.2 s**, twice in a row.
 
@@ -2842,7 +2846,7 @@ pnpm e2e                          # 9 tests, headless
 
 ---
 
-### 37. Session identity in the public header, and the sign-out race (fixed 2026-12-05)
+## 37. Session identity in the public header, and the sign-out race (fixed 2026-12-05)
 
 **The report.** Sign in, open the account, then press the logo or walk to the landing page: the navbar still offered «تسجيل الدخول», and pressing it opened a usable sign-in form — as if no session existed.
 
@@ -2881,7 +2885,7 @@ The recurring `401` in the browser console after sign-out is the identity probe 
 
 ---
 
-### 38. Full-bleed landing, the brand artwork, and the signed-in quick-navigation menu (2026-12-05)
+## 38. Full-bleed landing, the brand artwork, and the signed-in quick-navigation menu (2026-12-05)
 
 Four owner requests landed together. None of them touched business logic; all four are now measured in a browser.
 
@@ -2913,7 +2917,7 @@ The mirrors under `fixflow/docs/planning/` were refreshed byte-for-byte after th
 
 ---
 
-### 39. The quick-navigation menu no longer closes when it scrolls (fixed 2026-12-05)
+## 39. The quick-navigation menu no longer closes when it scrolls (fixed 2026-12-05)
 
 **The report.** Signed in, a right-click opens the menu — and the moment a person scrolls it (dragging its scrollbar or using the middle-button autoscroll) to reach a destination below the fold, the whole menu disappears. Thirteen destinations do not fit a 720 px window, so the last few were unreachable by pointer.
 
@@ -2940,7 +2944,7 @@ Gates after the change: web **44 files / 286 tests**; full repo **165 files / 13
 
 ---
 
-### 40. P12-T5 — the CI quality gate, and a job that could never have run (done 2026-12-05)
+## 40. P12-T5 — the CI quality gate, and a job that could never have run (done 2026-12-05)
 
 #### 40.1 What the plan asked for
 
@@ -4480,3 +4484,422 @@ build, with the numbers re-measured (`docs/seo/fixflow-audit/BEFORE-AFTER.md`).
 the two files without rewriting them, and Chromium at build time for the prerender.
 hreflang was deliberately **not** added: both languages share one URL, so a pair of
 alternate links would point at addresses that do not exist.
+
+---
+
+## 56. Security Audit (2026-12-06) — Cloudflare `security-audit` skill
+
+### 56.1 Installation
+
+| Item | Value |
+| --- | --- |
+| Skill | `security-audit` from `github.com/cloudflare/security-audit-skill` |
+| Installed at | `fixflow/.agents/skills/security-audit/` (SKILL.md, RECONNAISSANCE/HUNTING/VALIDATION, 9 domain companions, schema, both zero-dependency validators) |
+| Profile | `standard`, whole application: `apps/`, `packages/`, `infrastructure/`, `.github/`, deployment config |
+| Source ref | `2fcc55e7401f7b8ce7f69d0fcb46bcb218ec16f0` |
+| Durable artifacts | `fixflow/docs/security-audit/run-1/` — `REPORT.md`, `FINDINGS-DETAIL.md`, `NEEDS-VALIDATION.md`, `findings.json`, `coverage-ledger.json`, `architecture.md`, `run-metadata.json` |
+
+The run used 4 reconnaissance agents, 11 hunter assignments over **33 coverage units in 3 waves**, a post-wave critic after each wave and a final-clean critic that returned `stop: true` with no missing units, 6 candidate-verifier passes and 2 independent final-record verifier passes. `findings.json` validates against `report-schema.json` and the ledger validates against `validate-coverage-ledger.cjs` (the validators' POSIX `O_NOFOLLOW` guard is unavailable on Windows; a local copy without that guard was used for structural validation only, and the original files are unchanged).
+
+**Execution limit:** this host has no OS-enforced sandbox (no per-process network/scratch isolation; Docker daemon unreachable). The audit therefore used source checks only; decisive runtime/deployment facts are `needs_validation`, not confirmed. This is one standard pass, not proof of exhaustive coverage.
+
+### 56.2 Verdicts
+
+- **9 confirmed** (all independently re-verified): role-matrix replacement authorization; invitation/approval role appointment; SLA reopen escalation dedupe; preventive version CAS; global `processed_jobs` retention; browser draft cross-account persistence; lint-staged filename → prettier `--plugin` injection; sandbox expiry marker erased by settings PATCH; disabled/ancestor-disabled category accepted on request create/edit.
+- **12 needs_validation** (source-grounded, runtime step unobservable here): session-touch resurrection; suspended self-rejoin; technician request-metadata write; derived terminal-request rewrite; realtime ticket after membership revocation; stale socket permissions after a role change; issued invoice PDFs outside tenant purge; production-template `SESSION_SECRET`; invoice PDF render holding a DB transaction; slug-history/create race; category re-parent race; preventive duplicate-cycle abort.
+- **1 rejected:** the alleged soft-deleted-property disclosure; property detail is deliberately membership-readable and E31 keeps deleted properties referenced.
+
+### 56.3 Fixes applied
+
+| Finding | Fix |
+| --- | --- |
+| Role matrix removal unchecked | `roles/service.ts` loads the old grants inside the transaction and authorizes the **union** of old and new keys (and re-enable), then evicts holders' sockets. |
+| Invitation/approval appointment | `invitations/service.ts` and `memberships/service.ts` require the actor to hold every `allow` grant of the chosen role before writing `member_roles`. |
+| SLA reopen dedupe | `sla/service.ts` deletes the instance's prior `sla_escalations` rows on reopen, in both the manual and derived reopen paths. |
+| Preventive lost update | `preventive/service.ts` uses `WHERE version = expected` and returns 409 on zero rows. |
+| Global auth-email claims | `worker/main.ts` runs `pruneProcessedJobs` under `withoutTenant` every sweep; tenant cleanup still handles tenant rows. |
+| Draft crosses accounts | `form-draft.ts` adds `clearAllDrafts`; logout clears `ff-draft:*`; the request draft key includes the organization id. |
+| lint-staged argument injection | `lint-staged.config.mjs` rejects staged paths containing quotes/control characters or a leading `-`; no filename can become extra argv. |
+| Sandbox expiry erased | `mergeOrganizationSettings` preserves unknown jsonb keys; its unit test now asserts preservation. |
+| Disabled category accepted | `maintenance/service.ts` validates the selected category **and its ancestor chain**; request create/edit rejects effective-disabled categories. |
+| Session touch resurrection | `session-store.ts` uses `SET … XX` and re-adds the user-index member; a stale touch after logout now answers 401 instead of recreating the key (with a regression test). |
+| Suspended self-rejoin | `memberships/service.ts` refuses `join` for a suspended membership in that tenant; reactivation stays behind `member.manage`. |
+| Technician request write | `maintenance/service.ts` separates read visibility from write authority: own request or `request.assign`. |
+| Derived request rewrite | `work-orders/service.ts` skips cancelled/rejected/closed requests and resolved→other moves, and uses a status+version CAS on the derived write. |
+| Realtime ticket after revocation | tickets carry the minting `sessionId`; the handshake rejects a ticket whose session is no longer live. |
+| Stale socket permissions | `memberships.replaceRoles` and `roles.update` evict affected users' sockets after commit. |
+| Invoice PDFs outside purge | `cleanup.ts` `tenantStorageKeys` also enumerates `invoices.issued_pdf_key`. |
+| Production secret placeholder | both API and worker refuse `replace-with-a-long-random-value`; the worker gained the same deny-list. |
+| Invoice PDF pool starvation | `billing/service.ts` renders **outside** the DB transaction, writes a per-attempt object key, then re-locks and version-checks inside a short second transaction; draft previews also render after the read transaction. |
+| Slug-history/create race | `organizations/service.ts` takes the same `pg_advisory_xact_lock('fixflow.organization_slug')` and checks history inside the create transaction. |
+| Category re-parent race | `categories/service.ts` serializes tree edits per tenant with `pg_advisory_xact_lock`. |
+| Preventive duplicate cycle | `packages/db/preventive.ts` isolates each tenant behind `onError`, treats an existing `(schedule, cycle)` run as idempotent and advances past it instead of aborting the sweep. |
+
+### 56.4 Gates (2026-12-06)
+
+- `pnpm -r typecheck` ✓ ×7
+- `pnpm -r lint` ✓ ×7
+- `pnpm format:check` ✓
+- `pnpm knip` ✓
+- `pnpm -r build` ✓ ×7 (web build needed `TEMP`/`TMP` pointed at `fixflow/.tmp/esbuild`; the default `%TEMP%` produced an esbuild "Access is denied" cleanup error)
+- Tests: **shared 197**, **contracts 6**, **worker 94**, **web 319**, **db 219 + 17 preventive/jobs**, **API 260 unit tests + 1 new session regression**. Docker was started for this task; every API integration file was then run (billing 14, roles 11, invitations 12, memberships 13, maintenance 15, work-orders 9, SLA 22 + 11, notifications 21, realtime 5, categories 6, preventive 5, properties 14, assets 8, attachments 6, vendors 6, reports/dashboard/CSV/PDF 21, auth 70, org settings 10, demo 3, guard/middleware 6) — all passed. The first `pnpm test` invocation was stopped by the 40-minute tool limit; its only observed failure was the billing concurrent-issue test, which the per-invoice single-flight fixed and the re-run passed.
+- **Playwright e2e was not run** (it needs the API + worker + web + seeded stack simultaneously). It is the one gate still outstanding; the code gates above are not.
+
+### 56.5 Remaining owner-observed leads
+
+These are documented with exact blockers in `docs/security-audit/run-1/NEEDS-VALIDATION.md`; none has a severity:
+
+1. session-touch / destroy interleaving under real Redis
+2. suspended self-rejoin only if a tenant enabled open enrolment
+3. technician metadata write if the product intends technicians to triage
+4. derived terminal-request rewrite under a live order
+5. realtime ticket redeemed after eviction
+6. stale socket permissions after a role edit (the fix evicts, but a deployment with multiple API instances needs the Redis adapter eviction verified)
+7. issued invoice PDFs only if the bucket has no `invoices/` lifecycle rule
+8. a deployment still using the production template secret
+9. PDF pool starvation under real Chromium latency
+10. slug-history create/rename interleaving
+11. category re-parent interleaving
+12. preventive duplicate-cycle abort under a forced concurrency schedule
+
+### 56.6 What still needs a deployment/owner
+
+Actual TLS/HSTS/proxy-hop chain, Neon role attributes and grants, R2 bucket privacy/lifecycle, Resend sender verification, Sentry DSN/project and alert rules, Redis network isolation/auth, and Chromium availability for PDF/prerender. Source cannot establish any of these; the audit treats them as `needs_validation` rather than assuming either state.
+---
+
+## 57. Strix — installed, run against the whole application, five findings fixed (2026-12-07)
+
+### 57.1 What was installed
+
+| Item | Value |
+| --- | --- |
+| Upstream | `github.com/usestrix/strix` (cloned to `strix/`, git-ignored like the other vendored clones) |
+| CLI | `strix-agent` 1.8.0, installed with `uv tool install strix-agent` (`strix --version` → `strix 1.8.0`) |
+| Sandbox | `ghcr.io/usestrix/strix-sandbox:1.4.2`, 5.87 GB, booted and proven with `docker run … echo ok` |
+| Skill, vendored | `fixflow/.agents/skills/strix/` — all nine `SKILL.md` files, `LICENSE`, `README.upstream.md` (136 KB, text only) |
+| Gate exclusions | `.prettierignore` ignores `docs/security-audit/strix-run-*/` (the scanner's own output, kept byte-identical); `.agents/skills/` and `knip.json` already excluded vendored skills |
+| Durable artifacts | `fixflow/docs/security-audit/strix-run-1/` — `penetration_test_report.md`, 5 × `vulnerabilities/*.md`, `vulnerabilities.json/.csv`, `findings.sarif`, `coverage.json`, `run.json` (1.7 MB, harness state removed) |
+
+**Why the repo copy is nine skills and not one.** Strix is a CLI with an agent-side skill set, not a
+single prompt: the entry points are `penetration-testing-with-strix` (install, flags, both run
+modes), `find-security-vulnerabilities-in-code` (the white-box run used here),
+`web-app-penetration-testing` and `api-security-testing` (the two live-target workflows),
+`fix-security-vulnerabilities-with-strix` (the remediation loop), `owasp-top-10-testing`,
+`application-security-testing` (asset → test routing), `ci-security-scanning-with-strix` and
+`managed-pentesting-with-strix` (cloud). Vendoring only the entry point would leave its cross-links
+dangling, so the set stays whole.
+
+**Installing from PyPI, not the clone.** `uv tool install --from .` fails on this host: the
+build hook in `scripts/tui_sidecar_hook.py` requires Go 1.24+ to compile the Bubble Tea TUI and no
+Go toolchain is installed. The published wheel is the same 1.8.0 with the TUI compiled, so that is
+what was installed. The clone stays as the reference source for the skills.
+
+### 57.2 How the scan was configured, and what had to be fixed to make it run
+
+| Step | Detail |
+| --- | --- |
+| Model route | No paid provider key on this host works: OpenAI and Anthropic answer `401`, DeepSeek `Insufficient Balance`, OpenRouter `User not found`. The working route was `LLM_API_BASE=<tokenrouter>/v1` + `STRIX_LLM=openai/deepseek/deepseek-v4.1-flash-1017-free` + `STRIX_API_TYPE=chat_completions`. **The `openai/` prefix is load-bearing**: without it LiteLLM reroutes `deepseek/…` to DeepSeek's own API and the balance error comes back instead of the configured endpoint. |
+| Preflight | `preflight_model_connection` passed before the real scan, so the harness was proven separately from the target. |
+| Control run | A deliberately vulnerable two-route Flask app produced **2 validated findings with working PoCs** (SQLi with `UNION` into an unrelated table, reflected XSS). The harness demonstrably finds and proves real bugs before it was pointed at FixFlow. |
+| Targets | Source copy (264 MB → 57 MB after excluding `node_modules`, `.git`, `.tmp`, and — deliberately — `.env` and `.agents/`), `http://host.docker.internal:4000`, `http://host.docker.internal:5173`. |
+| Scope | `-m standard`, `--max-budget 12`, `--max-turns 200`, plus an instruction file naming the tenancy model, the ten demo accounts with their roles, the six focus areas, and the out-of-scope actions. |
+
+**Two real defects had to be fixed before the live half of the scan could run at all:**
+
+1. **The web dev server answered `403` to the sandbox.** Vite's dev server accepts only
+   `localhost` and raw IPs as `Host`; `host.docker.internal:5173` was refused with "Blocked
+   request. This host is not allowed." Any containerized tool — this scan, a Docker-based E2E run,
+   a headless browser in CI — hit that wall. `apps/web/vite.config.ts` now sets
+   `allowedHosts: ['host.docker.internal']`, and `apps/web/test/dev-server-binding.test.ts` asserts
+   it so it cannot regress. Verified: `403` → `200` from inside the sandbox.
+2. **A "restart" of the API silently did not restart it.** The first attempt died with
+   `EADDRINUSE` against a stale process, so the fixes in §57.4 were verified only after the old
+   process was killed by PID. Recorded because a restart that did not happen would have made every
+   live verification after it meaningless.
+
+### 57.3 The scan's verdict
+
+`penetration_test_report.md`: **overall risk posture Moderate; 5 confirmed findings, all with
+working reproductions; no Critical and no High.**
+
+Coverage it claims and the evidence behind it: 133 API operations enumerated from OpenAPI; 90+
+cross-tenant object probes in both directions across 21 resource families; 63 mutating endpoints
+called by low-privilege roles; a baseline-plus-one-field mass-assignment sweep over 14 endpoints;
+cookie forgery/fixation/replay; SQL injection through search, filters, sort and cursor parameters;
+stored and reflected XSS exercised in a real browser; SSRF, upload validation, path traversal and
+signed-link tampering; invoice and SLA business logic; realtime ticket issuance, replay and room
+authorization.
+
+**Areas it verified clean, with named controls:** cross-tenant access (membership-scoped tenant
+resolution + explicit predicates + enforced RLS), mass assignment (strict schemas, tenant ids in
+bodies rejected, totals recomputed server-side), session forgery/fixation/logout replay, and
+object-property binding.
+
+Honest limits it records: no readable mail sink in demo mode, so emailed-token flows were tested
+only for invalid-token handling; no direct DB/cache access (only the two HTTP targets were
+authorized); upload exhaustion not driven to completion, deliberately.
+
+**The model route cut coverage, and the report says so.** The free flash model dispatched roughly an
+eighth of its tool calls and filed 0 of its agents' ~58 narrative leads through the reporting tool;
+the five findings below were the subset the verifiers proved end to end. The run's `coverage.json`
+marks 10 agents as not finishing cleanly and 19 gaps, most of them "assigned this risk class, no
+coverage entry recorded". A paid model would cover more. What it did prove, it proved with a live
+request and a response, which is the property that matters.
+
+### 57.4 The five findings, what was wrong, and the fix
+
+| # | Severity | Finding | Root cause | Fix |
+| --- | --- | --- | --- | --- |
+| 1 | Medium (CVSS 6.8) | A member with only `member.manage` could `POST …/members/:id/reactivate` a suspended **administrator** and get tenant-wide authority back | `reactivate` computed the actor's permissions (via `requireManage`) and discarded them; `approve`, invitation creation and role replacement all pass them to `assertAppointmentAllowed`, `reactivate` never did | `memberships/service.ts` loads every retained role and runs `assertAppointmentAllowed` for each before flipping to `active` — one definition of "appointing is a grant", now four callers |
+| 2 | Medium (CVSS 6.5) | Login (10/15 min), registration and password-reset (5/15 min) throttling bypassed by rotating `X-Forwarded-For` | limiters keyed on `req.ip`, which Express derives from `X-Forwarded-For` whenever `TRUST_PROXY_HOPS > 0` — and `.env` sets `1` | New `lib/limiter-address.ts`: limiters key on `req.socket.remoteAddress`, the one address the caller cannot set. Applied at all four call sites (login, register, forgot-password, demo sandbox) |
+| 3 | Medium (CVSS 5.3) | Anonymous demo-sandbox budget (3/hour) bypassed the same way, giving unlimited tenant creation | same root cause as #2, separate endpoint | `demo/routes.ts` uses `limiterAddress(req)` |
+| 4 | Medium (CVSS 4.3) | Demo allowance of 25 requests overshot to 29 under parallel creates | count-then-insert under READ COMMITTED; the code comment claimed an atomicity the code did not have | `maintenance/service.ts` takes a transaction-scoped `pg_advisory_xact_lock` per tenant around the count and the insert — the same mechanism the category tree and the organization slug already use |
+| 5 | Low (CVSS 3.1) | A Socket.IO connection opened before logout kept its tenant rooms and events | `logout` destroyed the Redis session but never called `realtime.evictUser`; every other revocation path (reset, suspend, remove, role change) did | `auth/service.ts` reads the session owner, destroys, then evicts that user's sockets |
+
+**Two more defects fixed from the same run's static leads**, both real and both confirmed live:
+
+| Finding | Evidence | Fix |
+| --- | --- | --- |
+| `PATCH /properties/:id` renamed a **soft-deleted** property (200, `deletedAt` already set) — the list hid it and `DELETE` refused it, so the API disagreed with itself about whether it existed | reproduced live before the fix | `properties/service.ts` adds `isNull(deletedAt)` to the UPDATE predicate; `lib/tenant-rows.ts` `requirePropertyInTenant` now filters deleted unless the caller opts in, and only `restoreProperty` does |
+| The five-image cap was documented ("5 MB × 5 images", edgeCases Q65) but never enforced — a resident could attach unlimited 5 MB images to one request until the 24-hour purge | code comment vs. no count anywhere | `image-signature.ts` exports `MAX_ATTACHMENTS_PER_REQUEST`, `attachments/service.ts` counts inside the attach transaction and answers `409 ATTACHMENT_LIMIT_REACHED` (new code in the shared error table) |
+
+**Two concurrency invariants were also hardened after the scan called them candidates:** the
+last-administrator guard (`assertNotLastAdmin`) read the holder set and then wrote, so two
+simultaneous self-demotions could each see "2 admins" and both commit — it now takes a
+`pg_advisory_xact_lock` per tenant; and `invitations.accept` added the invited role with
+`onConflictDoNothing`, leaving a suspended member's stale `manager` grant in place, so accepting a
+`resident` invitation silently restored authority nobody re-approved — it now sets the grants to
+exactly the invited role.
+
+### 57.5 Each fix has a test, and each was re-tested live
+
+| Fix | Regression test | Live re-test |
+| --- | --- | --- |
+| Reactivation escalation | `memberships/invitations` suites — `drops stale granted roles when a suspended member accepts an invitation` (13 pass) | technician reactivating a suspended manager → **403**; admin → **200** |
+| `X-Forwarded-For` login bypass | `test/security.test.ts` — keys on the socket, not a forged header; routes every rate-limited endpoint through the helper (7 pass) | 14 bad logins with rotating `X-Forwarded-For` → **10 × 401 then 4 × 429, first 429 at attempt 11** (was 14 × 401) |
+| Demo sandbox bypass | same `security.test.ts` call-site assertion | 6 sandbox creates with rotating `X-Forwarded-For` → **3 × 201, 3 × 429** (was 6 × 201) |
+| Demo quota race | — (needs a barrier; verified live) | 6 parallel creates at 22/25 → **3 × 201, 3 × 429, final count exactly 25** (was 29) |
+| Socket survives logout | — (needs a live socket; verified live) | ticket gate re-checked: no ticket **REJECTED**, bogus **REJECTED**, first use **ADMITTED**, replay **REJECTED** |
+| Soft-deleted property edit | `properties.integration.test.ts` — refuses to edit or build under a soft-deleted property (15 pass) | `PATCH` after `DELETE` → **404**, row still named as before |
+| Attachment cap | `attachments.integration.test.ts` — refuses a sixth attachment on one request (7 pass) | — (covered by the suite) |
+| Registration throttle | `auth/service.integration.test.ts` — refuses registration past the limit, before hashing | 12 rapid registrations → **5 × 201 then 429** (was 12 × 201) |
+
+**My own probe's side effect, recorded because it is a real operational fact:** the first
+brute-force test locked the demo admin out of login for the full 15-minute window, and the
+demo-sandbox probes exhausted the 3/hour budget. Both are the limiters working. Clearing them meant
+deleting `rl:*` keys in the local Redis — a local-development action only.
+
+### 57.6 Gates (2026-12-07)
+
+- `pnpm -r typecheck` ✓ ×7
+- `pnpm -r lint` ✓ ×7
+- `pnpm format:check` ✓ (after excluding the scanner's own artifacts and formatting the changed files)
+- `pnpm knip` ✓
+- `pnpm -r build` ✓ ×7 (web emits its usual >500 kB chunk warning for `index-*.js`, 514.83 kB — unchanged by this work)
+- Tests, per package: **shared 197**, **contracts 6**, **worker 94**, **web 320** (was 319; +1 `allowedHosts` case), **db 211 passed + 8 skipped** (219 total, plus the 17 preventive/jobs), **API 581 passed + 30 skipped** (611 total, was 604; the six new cases are named in §57.5).
+- **About the four hook timeouts, because they must not be mistaken for failures.** The first full `pnpm -r test` reported 4 "failed" files (3 in the API, 1 in db). Every one is `Error: Hook timed out in 180000ms` followed by `TypeError: Cannot read properties of undefined (reading 'close')` in `afterAll` — i.e. the `beforeAll` that starts a Testcontainers Postgres never returned, so the teardown had nothing to close. No assertion failed and no test body ran. Each of the four was re-run **alone** and passed: `switch-tenant` + `memberships/routes` + `route-authorization` → **30/30 passed**, `db/src/schema/requests` → **8/8 passed**. The cause is three container-starting suites racing for the same Docker daemon on a machine already running the dev stack; the suites are independent processes, so this is an infrastructure-contention artifact, not a code regression. `pnpm -r test` as a single command was also cut short twice by the 40-minute tool limit, so results are reported per package.
+
+### 57.7 What the scan did not prove, and what is left
+
+1. **Coverage is partial by construction.** The free model route dispatched ~1/8 of its tool calls and filed none of its narrative leads formally. The report's own `coverage.json` marks 10 agents unfinished and 19 gaps. A re-run on a paid model is the honest way to close that, and the run artifacts are kept so a re-run can be diffed against this one.
+2. **Emailed-token flows were not exercised end to end** (invitation accept, password reset, verification, email change) because demo mode has no readable mail sink. Their invalid-token handling was tested; replay and expiry were not.
+3. **No direct DB or cache access was authorized**, so RLS was verified through the API's behaviour and the existing RLS test suite rather than by querying as a bypassing role during the scan.
+4. **One network-exposure fix is configuration, not code:** `TRUST_PROXY_HOPS=1` in a local `.env` is only correct when a proxy really sits in front; the code no longer trusts it for limiter keys, but a deployment that exposes the API directly should still set `0`.
+5. **The last-admin race and the reactivation rule are fixed but not concurrency-tested** with a forced interleaving; the advisory lock makes the interleaving impossible rather than tested.
+
+### 57.8 Documentation review asked for in the same task
+
+`project.md`, `Plan.md`, `edgeCases.md`, `floor plan.md` and `understand project.en.md` were checked
+for gaps and duplication: **0 duplicate headings** (305/115/24/86/27 headings respectively), **0
+repeated paragraphs** in `project.md` (432 long paragraphs), **0 tables shared verbatim** between
+`project.md` and `Plan.md`, and **no `⬜` or `⛔` left in the task board** — every planned task is ✅.
+One real defect was found and fixed: **sections 36–40 of `project.md` were written as `###`**, so they
+never appeared as top-level sections and the numbering read 35 → 41. All five are now `##`, the
+numbering is continuous 1…57, and the mirror in `fixflow/docs/planning/` was refreshed byte-for-byte.
+
+---
+
+## 58. Final security audit — re-verification of both prior runs (2026-12-07)
+
+A third pass treated `docs/security-audit/run-1/` (22 findings) and `docs/security-audit/strix-run-1/`
+(5 findings) as claims to re-test rather than proof. The durable record is
+`fixflow/docs/security-audit/final-2026-12-07/FINAL-AUDIT.md`; the two earlier run directories are
+unmodified.
+
+### 58.1 Previous findings
+
+- **All 22 run-1 findings are FIXED in the current tree**, each with the remediation present at a
+  named file:line and, for most, a regression test. Finding 15 (soft-deleted property) remains
+  deliberately membership-readable per E31; the real defect it hid (editing a deleted property) is
+  fixed and live-verified `404`.
+- **All 5 Strix findings are FIXED**, re-confirmed live this session: rotating `X-Forwarded-For`
+  produced `10×401 then 429` (login) and `3×201 then 429` (sandbox); 5 parallel creates at 23/25
+  ended at exactly 25; sole-admin self-demotion answers `409 LAST_ADMIN`.
+- **No regressions introduced by the remediation set** were found.
+
+### 58.2 New findings (none Critical/High)
+
+| # | Severity | Finding | Evidence |
+| --- | --- | --- | --- |
+| 1 | Medium | Production web build publishes source maps with original TypeScript — 65 files, 7.7 MB, 57 with `/src/` content | `apps/web/vite.config.ts:91` `sourcemap: true`; measured on disk |
+| 2 | Medium | No CSP/HSTS/XFO/Referrer-Policy declared for the web origin | `vercel.json` has only `rewrites`; nginx template sets 4 headers but not those two |
+| 3 | Medium | CI has no dependency audit, no Dependabot, 12 `uses:` on floating `@v4` | `.github/workflows/ci.yml` |
+| 4 | Medium (ops) | No backup/PITR runbook or restore drill | absent from `docs/deployment/` |
+| 5 | Low | `/health/queues` is unauthenticated and unthrottled | live `200` with queue names, failed counts, threshold |
+| 6 | Low | Export/PDF routes have no rate limiter | `modules/reports/routes.ts:134-189` |
+| 7 | Low | Prod compose lacks `read_only`/`cap_drop`/`no-new-privileges`/limits | `infrastructure/compose/docker-compose.prod.yml` |
+| 8 | Low / deployment | `fixflow_discovery` is configured with `BYPASSRLS` when a password is supplied, but the local role has `rolbypassrls = f`; production unverified | `database-roles.ts:117` vs live DB |
+
+Production dependency audit: 5 prod (3 high, 1 moderate, 1 low), 53 overall (4 critical, all
+devDependencies). `drizzle-orm` is not reachable (0 `sql.identifier`/`raw`/`unsafe`); `ws` 8.21.3 is
+devDependency/browser-graph only (API server resolves 8.23.1); `zod` 3.x applicability of the 4.x
+advisory is uncertain and the request arrays are bounded; `i18next` and `minimatch` are low-exposure.
+
+### 58.3 Checks that passed, with live evidence
+
+RLS as `fixflow_app`: 36/36 enabled+forced, 39 policies, `rolsuper=f`, `rolbypassrls=f`. Cross-tenant
+requests/properties/exports/dashboard → `404`. Technician PATCH and comment on a foreign request →
+`403`; resident close → `403`; resident export → 1 own row. Logout replay → `401`; forged cookie →
+`401`; tenant switch foreign → `409`. Uploads: valid PNG `200`, HTML-as-PNG `400`, oversize `400`,
+bad signature `403`, traversal `404`. `Retry-After: 900` on 429. Foreign origin `403`. 1.2 MB body
+`413`. Sole-admin demote `409`. Mutual category re-parent: no cycle. Demo quota: exactly 25.
+
+### 58.4 Suites run (security-relevant subset)
+
+API security/session/tickets 23; members 22; invitations 13; properties+attachments 22; auth 27;
+work-orders+SLA+categories 37; billing 14; preventive+realtime 10; env-security 5; db RLS 12; db jobs
+12; Playwright E2E **9/9** including both tenant-isolation journeys. Typecheck 3/3 changed packages;
+`knip` exit 0.
+
+### 58.5 Decision
+
+**CONDITIONAL.** No Critical/High is reachable in production application code and every prior finding
+is remediated. Four cheap conditions remain before READY FOR REVIEW: stop publishing source maps,
+declare CSP+HSTS on the web origin, add dependency auditing + SHA-pinned actions to CI, and confirm
+database recovery (plus verify the deployed discovery-role attributes). This audit is source + local
+live testing only; production edge behaviour, Neon PITR, R2 ACL and Cloudflare remain NOT VERIFIED,
+and it does not replace human review or automated DAST.
+
+---
+
+## 59. P13-T18 — the audit's launch conditions, closed with evidence (2026-12-09)
+
+§58 ended **CONDITIONAL**: no Critical/High was reachable in production code, but four
+cheap deploy/process conditions and one unverified deployment fact stood between the
+project and READY FOR REVIEW. This session closed the four and converted the fifth
+from a fact someone must remember into a check the process performs on every boot.
+The durable evidence is
+`fixflow/docs/security-audit/final-2026-12-07/REMEDIATION.md`; the audit itself is
+unchanged.
+
+### 59.1 F1 — a release no longer publishes its own source
+
+`vite.config.ts` read `sourcemap: true`; a production build wrote 65 map files
+(7.7 MB) containing the original TypeScript, next to the served bundle. The value
+now comes from `sourceMapsEnabled()` (`apps/web/build/sourcemap-policy.ts`), which
+is true only for `SOURCE_MAPS=true`. Measured on the same build: **0 `.map` files**, and
+`dist/index.html` still 36 KB.
+
+Defence in depth: the nginx production image returns **404** for any `*.map` path,
+so a release mistakenly built with maps still does not serve them. A test asserts
+the default, the config's use of the policy, and the nginx rule.
+
+### 59.2 F2 — a CSP that does not break the theme bootstrap
+
+The pre-paint theme script was inline in `index.html`. Adding `script-src 'self'`
+would have removed the only thing that prevents a light/dark flash on first paint,
+so the script moved to `apps/web/public/theme-init.js` (~1.6 KB, still blocking and
+still before the bundle). `index.html` now has one `<script src>` and no inline
+JavaScript, which the tests enforce.
+
+The same six headers are declared in `vercel.json` and in all three header-declaring
+nginx blocks (`server`, `/assets/`, `= /index.html`; nginx drops inherited
+`add_header` when a location declares its own):
+
+| Header | Value |
+| --- | --- |
+| Content-Security-Policy | `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://*.ingest.sentry.io https://*.ingest.us.sentry.io https://*.ingest.de.sentry.io; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'` |
+| Strict-Transport-Security | `max-age=63072000; includeSubDomains; preload` |
+| X-Content-Type-Options / X-Frame-Options | `nosniff` / `DENY` |
+| Referrer-Policy / Permissions-Policy | `strict-origin-when-cross-origin` / `camera=(), microphone=(), geolocation=()` |
+
+`style-src` keeps `'unsafe-inline'` deliberately: the design system writes CSS custom
+properties on the document element. `upgrade-insecure-requests` is deliberately
+absent so the local HTTP stack keeps working; HSTS covers the deployed origin.
+Tests (6) compare the copies, parse the directives, and would fail if a fourth nginx
+block forgot the set.
+
+### 59.3 F3 — a supply chain the build can fail on
+
+`scripts/security/audit-gate.mjs` runs `pnpm audit --prod --json` and fails on any
+high/critical advisory that is not listed, or whose review date has passed. It exits
+**0** on the current tree with two accepted entries — `drizzle-orm` 0.38.4 (advisory
+1116251, fix is a 0.45 rewrite) and `zod` 3.x (advisory 1243066, fix is v4) — each
+with reachability notes and a **2027-03-31** review date, plus one low (`minimatch`)
+below the threshold. CI gained the `audit` job, so the gate runs before e2e.
+
+Dependabot opens grouped weekly PRs for npm (production and development separately,
+zod majors ignored until that migration is planned) and for Actions. All **25**
+`uses:` lines across `ci.yml` and `release.yml` (the same actions repeated per job)
+are pinned to commit SHAs with the version in a comment. `ws` is forced to 8.23.1; `i18next` moved 25.6 → 26.7.2 and the
+web suite re-ran green (**329 tests / 49 files**, including this session's header and audit-exception tests).
+
+### 59.4 F4 — a backup is a hypothesis until it is restored
+
+`docs/deployment/backup-and-restore.md` now carries the RPO/RTO targets (15 min /
+1 h), how to confirm Neon PITR in the console or with `neonctl`, the nightly
+`pg_dump --format=custom` + encryption + offsite procedure, both restore shapes
+(same cluster, and a fresh branch where roles must be recreated with `pnpm db:roles`),
+the verification queries, and the 90-day re-drill.
+
+The drill ran against the local PostgreSQL 16 cluster with the development data:
+
+| Step | Result |
+| --- | --- |
+| Dump | 389 792 bytes, sha256 `3790398491b4…43b0d6` |
+| Restore | exit 0, **2.70 s** |
+| Tables / policies / forced RLS | 42 / 39 / 36 — identical |
+| Migrations | 41 — identical |
+| Requests / work orders | 147 / 23 — identical |
+| Users / members / organizations | 166 / 103 / 70 — identical |
+| Activity events | 319 — identical |
+| Isolation as `fixflow_app` | **0** requests, **0** work orders |
+
+**The first run failed, and that is the point of a drill.** `pg_restore` executes with
+an empty `search_path`; creating `maintenance_requests` inlines the generated
+`search_text` expression, and `normalize_arabic()` called `unaccent()` unqualified.
+In the live database that resolves through `public`; during the restore it did not,
+so the table and 28 dependent objects were lost (`errors ignored on restore: 29`).
+The function now calls `public.unaccent(...)` (`packages/db/sql/search.sql`), and the
+re-run restored every object with no warnings. A dump that had never been restored
+would have failed exactly this way on the day it was needed.
+
+### 59.5 F8 — the discovery role fails at boot instead of silently
+
+The audit could not call production verified: locally `fixflow_discovery` has no
+password (= `NOLOGIN`) and `rolbypassrls = f`; the code creates it `LOGIN BYPASSRLS`
+only when `DISCOVERY_ROLE_PASSWORD` is supplied, and 22 Testcontainers tests cover
+that SQL and its five-table grant.
+
+The functional failure was the real risk: under `FORCE ROW LEVEL SECURITY` a discovery
+connection without `BYPASSRLS` does not error, it returns no rows, so the reminder, SLA,
+preventive and retention sweeps would report success while doing nothing. The worker
+now reads `current_user`'s attributes at startup
+(`apps/worker/src/discovery-role.ts`) and refuses to boot with a message naming
+`DATABASE_URL_DISCOVERY`. Proven live: with the `fixflow_app` connection string the
+worker exits with that message; with the owner connection it logs
+`discovery role verified` (`role=fixflow_owner, superuser=true, bypassesRls=true`) and
+starts. Production's remaining action is check 7 of
+`docs/deployment/production-demo.md` §9.
+
+### 59.6 Gates
+
+**Gates (2026-12-09):** typecheck ×7 and lint ×7 exit 0; build ×7 exit 0 with **0** source maps in `apps/web/dist`; **1 461 tests / 179 files** — shared 197/20, contracts 6/1, db 219/24, api 611/67, web 329/49, worker 99/18 — all passing; `knip` clean (the classic `public/theme-init.js` is in its ignore list, since it is deliberately outside the module graph); `format:check` clean; `duplicates` **3.16%** against the 5% gate; `audit:gate` exit 0 (2 accepted high, 1 tolerated low, 0 blocking).
+
+### 59.7 What is still open
+
+These are account or edge actions, not code: Neon PITR retention must be confirmed
+and the drill repeated against the hosted project; the deployed role attributes must
+be read once; the headers must be observed from the real Vercel origin (the tests
+prove the files, not the edge); and the paid-model DAST re-run from §58 still stands.
+Phase 13's exit gate — a live demo URL and one full lifecycle on it — is unchanged.

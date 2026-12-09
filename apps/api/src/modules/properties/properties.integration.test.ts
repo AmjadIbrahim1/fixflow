@@ -199,6 +199,42 @@ describe('properties, buildings, and units', () => {
     expect(secondPage.body.nextCursor).toBeNull();
   });
 
+  /**
+   * A soft-deleted property must behave like one that does not exist.
+   *
+   * It did not: `PATCH` matched on tenant and id only, so an authorized manager
+   * could rename a row the list endpoint had stopped showing and `DELETE` refused
+   * to touch again. The row stayed invisible and the edit silently landed — found
+   * by the Strix scan's static trace and confirmed live before this test existed.
+   */
+  it('refuses to edit or build under a soft-deleted property', async () => {
+    const admin = await flow.signIn('admin-soft@example.test');
+    const organizationId = await flow.createTenant(admin, 'nile-soft');
+
+    const created = await admin
+      .post(`/api/v1/organizations/${organizationId}/properties`)
+      .send({ name: 'Gone', code: 'GONE-1' });
+    await admin.delete(`/api/v1/organizations/${organizationId}/properties/${created.body.id}`);
+
+    const edited = await admin
+      .patch(`/api/v1/organizations/${organizationId}/properties/${created.body.id}`)
+      .send({ name: 'Renamed after deletion' });
+    expect(edited.status).toBe(404);
+
+    const built = await admin
+      .post(`/api/v1/organizations/${organizationId}/properties/${created.body.id}/buildings`)
+      .send({ name: 'A building nobody can see' });
+    expect(built.status).toBe(404);
+
+    // The tombstone itself is untouched: still deleted, still under its old name.
+    const all = await admin.get(
+      `/api/v1/organizations/${organizationId}/properties?includeDeleted=true`,
+    );
+    expect(all.body.data).toHaveLength(1);
+    expect(all.body.data[0].name).toBe('Gone');
+    expect(all.body.data[0].deletedAt).not.toBeNull();
+  });
+
   it('hides a soft-deleted property from the list until asked for it', async () => {
     const admin = await flow.signIn('admin6@example.test');
     const organizationId = await flow.createTenant(admin, 'nile-six');

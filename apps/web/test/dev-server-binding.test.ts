@@ -54,4 +54,17 @@ describe('dev server binding', () => {
     expect(serverBlock()).toMatch(/port:\s*5173/);
     expect(serverBlock()).toMatch(/strictPort:\s*true/);
   });
+
+  /**
+   * Vite answers `403 Blocked request` to any Host it does not recognise, and its
+   * default allow-list is `localhost` plus raw IPs. A browser on this machine
+   * never sends another name, but a containerized client does: the Strix
+   * penetration-test sandbox reached the dev server as
+   * `host.docker.internal:5173` and got 403 before the app loaded, which made the
+   * web target of the security scan untestable. Allowing exactly that host keeps
+   * the DNS-rebinding guard for every other name.
+   */
+  it('accepts the container host a Docker-based scan or E2E run arrives as', () => {
+    expect(serverBlock()).toMatch(/allowedHosts:\s*\[\s*'host\.docker\.internal'\s*\]/);
+  });
 });

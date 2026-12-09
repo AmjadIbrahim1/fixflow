@@ -7,6 +7,7 @@ import {
   listExpiredSandboxOrganizationIds,
   memberRecipient,
   openDatabase,
+  pruneProcessedJobs,
   purgeOrganizations,
   readRequestExportBatch,
   readWorkOrderExportBatch,
@@ -15,6 +16,7 @@ import {
   runPreventiveScan,
   tenantStorageKeys,
   withTenant,
+  withoutTenant,
 } from '@fixflow/db';
 import {
   NOTIFICATION_DIGEST_WINDOW_MS,
@@ -31,6 +33,7 @@ import { Redis } from 'ioredis';
 import { z } from 'zod';
 
 import { BullMqDeadLetterSink } from './dead-letter.js';
+import { assertDiscoveryRole } from './discovery-role.js';
 import { createLogger } from './logger.js';
 import { createMailDriver } from './mail/index.js';
 import { createSuppressedMailDriver } from './mail/suppressed.js';
@@ -86,6 +89,17 @@ const optionalString = z
  * telemetry is misconfigured is a worse outage than the one telemetry exists to
  * find.
  */
+const SESSION_SECRET_PLACEHOLDERS = new Set([
+  'replace-me-with-a-long-random-value',
+  'replace-with-a-long-random-value',
+  'replace-me',
+  'changeme',
+  'change-me',
+  'secret',
+  'development-secret',
+  'test-session-secret-at-least-32-characters',
+]);
+
 const envSchema = z
   .object({
     /** Runtime role: RLS applies to every tenant-scoped statement. */
@@ -173,7 +187,13 @@ const envSchema = z
     R2_SECRET_ACCESS_KEY: optionalString,
     R2_BUCKET: optionalString,
     API_PUBLIC_URL: z.string().url().default('http://127.0.0.1:4000'),
-    SESSION_SECRET: z.string().min(32, 'SESSION_SECRET must be at least 32 characters'),
+    SESSION_SECRET: z
+      .string()
+      .min(32, 'SESSION_SECRET must be at least 32 characters')
+      .refine(
+        (value) => !SESSION_SECRET_PLACEHOLDERS.has(value.trim().toLowerCase()),
+        'SESSION_SECRET is a published placeholder; generate one with `openssl rand -base64 32`',
+      ),
 
     /** Sandbox mode accepts jobs and is a demo (edgeCases Q100, P13-T12). */
     DEMO_MODE: z
@@ -268,6 +288,15 @@ async function main(): Promise<void> {
    */
   const discoveryDatabase = openDatabase({
     connectionString: env.DATABASE_URL_DISCOVERY ?? env.DATABASE_URL,
+  });
+
+  // Refuse to start on a connection that cannot see every tenant (P13-T18, F8).
+  // Without this the sweeps do not fail — they find nothing and report success.
+  const discoveryRole = await assertDiscoveryRole(discoveryDatabase.db);
+  log('discovery role verified', {
+    role: discoveryRole.role,
+    superuser: discoveryRole.superuser,
+    bypassesRls: discoveryRole.bypassesRls,
   });
 
   /**
@@ -704,9 +733,27 @@ async function main(): Promise<void> {
        * dispatcher sees one sweep later. It speaks only when it did something.
        */
       await runPreventiveSweep({
-        scan: () => runPreventiveScan({ db: appDatabase.db, ownerDb: discoveryDatabase.db, now }),
+        scan: () =>
+          runPreventiveScan({
+            db: appDatabase.db,
+            ownerDb: discoveryDatabase.db,
+            now,
+            onError: (tenantId, error) => {
+              log('preventive scan failed for tenant', { tenantId, error: String(error) });
+            },
+          }),
         log,
       });
+
+      /**
+       * Global job-claim retention. Auth emails are tenantless, so their
+       * processed_jobs rows carry NULL and are invisible to the per-tenant
+       * cleanup jobs. This sweep runs with an empty tenant context so the global
+       * RLS policy can delete them.
+       */
+      await withoutTenant(appDatabase.db, (tx) =>
+        pruneProcessedJobs(tx, new Date(now.getTime() - 30 * 24 * 60 * 60_000)),
+      );
 
       for (const tenantId of tenantIds) {
         await cleanupQueue.add(

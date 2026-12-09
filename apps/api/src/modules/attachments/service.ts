@@ -6,9 +6,14 @@ import {
   type Transaction,
 } from '@fixflow/db';
 import { AppError, uuidv7, type StorageDriver } from '@fixflow/shared';
-import { and, eq, isNull, lt } from 'drizzle-orm';
+import { and, eq, isNull, lt, sql } from 'drizzle-orm';
 
-import { detectImageType, MAX_IMAGE_BYTES, mimeOf } from '../../lib/image-signature.js';
+import {
+  detectImageType,
+  MAX_ATTACHMENTS_PER_REQUEST,
+  MAX_IMAGE_BYTES,
+  mimeOf,
+} from '../../lib/image-signature.js';
 import { notFound } from '../../lib/tenant-rows.js';
 import { recordEvent, requireVisibleRequest } from '../maintenance/activity.js';
 
@@ -169,6 +174,34 @@ export class AttachmentService {
     return withTenant(this.db, scope.tenantId, async (tx) => {
       await requireVisibleRequest(tx, scope, requestId);
       const upload = await requireOwnPendingUpload(tx, scope, uploadId);
+
+      /**
+       * The cap the product documents, now enforced.
+       *
+       * `image-signature.ts` has described "5 MB × 5 images" since P5-T4, but
+       * nothing counted: a resident with `request.create` could reserve
+       * unlimited 5 MB slots that live until the 24-hour purge, which is an
+       * unauthenticated-ish disk sink on the shared deployment. The count is
+       * taken inside this transaction and after the id predicate, so two
+       * simultaneous attaches cannot both see "4 of 5".
+       */
+      const [counted] = await tx
+        .select({ used: sql<number>`count(*)::int` })
+        .from(requestAttachments)
+        .where(
+          and(
+            eq(requestAttachments.tenantId, scope.tenantId),
+            eq(requestAttachments.requestId, requestId),
+          ),
+        );
+      if ((counted?.used ?? 0) >= MAX_ATTACHMENTS_PER_REQUEST) {
+        throw new AppError(
+          'ATTACHMENT_LIMIT_REACHED',
+          409,
+          `لا يمكن إرفاق أكثر من ${MAX_ATTACHMENTS_PER_REQUEST} صور بالطلب الواحد.`,
+          [{ path: 'uploadId', message: `max ${MAX_ATTACHMENTS_PER_REQUEST} attachments` }],
+        );
+      }
 
       const [row] = await tx
         .update(requestAttachments)

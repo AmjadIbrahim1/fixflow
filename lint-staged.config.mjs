@@ -42,9 +42,21 @@ const prettierBin = join(here, 'node_modules', 'prettier', 'bin', 'prettier.cjs'
  */
 const COMMAND_BUDGET = 3_000;
 
-/** Wraps a path for `cmd.exe` and POSIX shells alike. */
+/**
+ * Wraps a path for the parser lint-staged actually uses.
+ *
+ * `string-argv` (the parser behind lint-staged) closes a quoted token on any
+ * quote character and has no backslash-escape handling, so a filename containing
+ * `"` cannot be made safe by escaping it. Reject those names instead: they are
+ * illegal on Windows and a commit must not turn one into extra prettier argv.
+ */
 function quote(value) {
-  return `"${value.replaceAll('"', '\\"')}"`;
+  if (/[\u0000-\u001f\u007f"'`]/u.test(value) || value.startsWith('-')) {
+    throw new Error(
+      `lint-staged: refusing a staged path that cannot be passed safely to prettier: ${JSON.stringify(value)}`,
+    );
+  }
+  return `"${value}"`;
 }
 
 /**

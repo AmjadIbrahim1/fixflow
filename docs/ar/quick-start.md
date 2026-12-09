@@ -1,4 +1,4 @@
-﻿# البدء السريع — FixFlow
+# البدء السريع — FixFlow
 
 > هذه الصفحة للمطوّر الذي يريد تشغيل المشروع على جهازه في أقل من عشر دقائق.
 > التفاصيل الكاملة بالإنجليزية في [`README.md`](../../README.md) و`docs/`، وهذه
@@ -83,15 +83,16 @@ pnpm knip
 
 ## أين أقرأ بعد ذلك
 
-| الموضوع                       | الملف                                                                    |
-| ----------------------------- | ------------------------------------------------------------------------ |
-| كيف يعمل العزل بين المستأجرين | [`docs/architecture/tenancy.md`](../architecture/tenancy.md)             |
-| اتفاقيات الـ API              | [`docs/api/conventions.md`](../api/conventions.md)                       |
-| مخطط قاعدة البيانات           | [`docs/database/erd.md`](../database/erd.md)                             |
-| القرارات المعمارية (ADR)      | [`docs/decisions/`](../decisions/)                                       |
-| النشر على Render وVercel      | [`docs/deployment/production-demo.md`](../deployment/production-demo.md) |
-| المراقبة وسجل الأخطاء         | [`docs/observability.md`](../observability.md)                           |
-| الخطة الكاملة وسجل المشروع    | [`docs/planning/Plan.md`](../planning/Plan.md)                           |
+| الموضوع                       | الملف                                                                          |
+| ----------------------------- | ------------------------------------------------------------------------------ |
+| كيف يعمل العزل بين المستأجرين | [`docs/architecture/tenancy.md`](../architecture/tenancy.md)                   |
+| اتفاقيات الـ API              | [`docs/api/conventions.md`](../api/conventions.md)                             |
+| مخطط قاعدة البيانات           | [`docs/database/erd.md`](../database/erd.md)                                   |
+| القرارات المعمارية (ADR)      | [`docs/decisions/`](../decisions/)                                             |
+| النشر على Render وVercel      | [`docs/deployment/production-demo.md`](../deployment/production-demo.md)       |
+| النسخ الاحتياطي والاستعادة    | [`docs/deployment/backup-and-restore.md`](../deployment/backup-and-restore.md) |
+| المراقبة وسجل الأخطاء         | [`docs/observability.md`](../observability.md)                                 |
+| الخطة الكاملة وسجل المشروع    | [`docs/planning/Plan.md`](../planning/Plan.md)                                 |
 
 ## ملاحظات صغيرة
 

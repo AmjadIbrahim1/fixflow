@@ -123,8 +123,16 @@ export function mergeOrganizationSettings(
   patch: Partial<OrganizationSettings>,
 ): OrganizationSettings {
   const current = readOrganizationSettings(raw);
+  const stored =
+    raw !== null && typeof raw === 'object' && !Array.isArray(raw)
+      ? (raw as Record<string, unknown>)
+      : {};
 
   return {
+    // Preserve keys this version does not know about. The comment above is a
+    // promise, and the sandbox expiry lives in one of them: rebuilding from only
+    // the four typed keys erased `settings.sandbox` on any settings save.
+    ...stored,
     defaultLocale: patch.defaultLocale ?? current.defaultLocale,
     joinApprovalRequired: patch.joinApprovalRequired ?? current.joinApprovalRequired,
     autoAssignWorkOrders: patch.autoAssignWorkOrders ?? current.autoAssignWorkOrders,

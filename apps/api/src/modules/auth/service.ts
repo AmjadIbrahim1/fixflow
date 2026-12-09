@@ -136,6 +136,14 @@ export interface PasswordResetContext {
 }
 
 /**
+ * Where a registration came from. Only the client address is used, and only as
+ * the rate-limit key — never stored on the user row.
+ */
+export interface RegisterContext {
+  ip?: string;
+}
+
+/**
  * A successful login. Same shape as the HTTP response plus the session id, which
  * only the route sees: the id goes into the cookie and never into the body.
  */
@@ -175,6 +183,17 @@ export interface AuthServiceOptions {
    */
   resetLimiter?: RateLimiter;
   /**
+   * Registration limiter, keyed on the client address alone.
+   *
+   * `register` is the one unauthenticated endpoint that writes a user row, spends
+   * an Argon2id hash (tens of milliseconds of CPU each) and enqueues a
+   * verification email, so an unthrottled caller gets both a CPU sink and a mail
+   * relay. The key cannot include the address: every request carries a fresh one,
+   * which is exactly what an abuser would send. Optional for the same reason as
+   * the other two — a test that never registers needs no Redis stand-in.
+   */
+  registerLimiter?: RateLimiter;
+  /**
    * Receives failures whose outcome must not change the response — a
    * verification email triggered by an unverified login, for instance. Wired to
    * the logger in production; left undefined in tests that do not care.
@@ -210,6 +229,7 @@ export class AuthService {
   private readonly webBaseUrl: string;
   private readonly loginLimiter: RateLimiter | undefined;
   private readonly resetLimiter: RateLimiter | undefined;
+  private readonly registerLimiter: RateLimiter | undefined;
   private readonly onBackgroundError: ((error: unknown, context: string) => void) | undefined;
   private readonly now: () => Date;
   private readonly verificationTtlMs: number;
@@ -228,6 +248,7 @@ export class AuthService {
     this.webBaseUrl = options.webBaseUrl.replace(/\/+$/, '');
     this.loginLimiter = options.loginLimiter;
     this.resetLimiter = options.resetLimiter;
+    this.registerLimiter = options.registerLimiter;
     this.onBackgroundError = options.onBackgroundError;
     this.now = options.now ?? (() => new Date());
     this.verificationTtlMs = options.verificationTtlMs ?? VERIFICATION_TTL_MS;
@@ -249,8 +270,15 @@ export class AuthService {
    * In demo mode the account is created verified and nothing is sent (P13-T12):
    * see `AuthServiceOptions.demoMode` for why a demo must not depend on an inbox.
    */
-  async register(input: RegisterRequest): Promise<RegisterResponse> {
+  async register(input: RegisterRequest, context: RegisterContext = {}): Promise<RegisterResponse> {
     const email = normalizeEmail(input.email);
+
+    // Before the hash and before any row: the expensive work is what an abuser
+    // is buying, so the limiter has to answer first. The key is the address
+    // alone — see `registerLimiter`.
+    if (this.registerLimiter !== undefined) {
+      await this.registerLimiter.consume(`${context.ip ?? 'unknown-ip'}|register`);
+    }
 
     assertPasswordStrength(input.password, email);
 
@@ -496,10 +524,24 @@ export class AuthService {
    * Idempotent by design: `null` (no cookie, or one that failed verification) and
    * an unknown id both return normally. Logging out twice, or from a tab whose
    * cookie is already stale, must not produce an error the UI has to explain.
+   *
+   * **The socket goes with the session.** A ticket presented after logout is
+   * already refused, but a connection opened *before* it stays authenticated: it
+   * keeps its tenant rooms and goes on receiving events for a workspace the person
+   * has left. Every other revocation path — password reset, suspension, removal —
+   * evicts; logout was the one that did not, which the scan demonstrated. Eviction
+   * is by user rather than by session because the emitter cannot address one
+   * socket, and every socket that user holds came from a session this sign-out is
+   * ending anyway.
    */
   async logout(sessionId: string | null): Promise<void> {
     if (sessionId === null) return;
+
+    // Read the owner before destroying: afterwards there is nothing left to name.
+    const session = await this.sessions.read(sessionId);
     await this.sessions.destroy(sessionId);
+
+    if (session !== null) this.realtime.evictUser(session.userId);
   }
 
   /**

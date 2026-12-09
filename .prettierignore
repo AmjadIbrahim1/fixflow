@@ -24,3 +24,8 @@ floorplan/
 # Archify's code-analysis reports are generated JSON; only its config is hand-written.
 .archify/
 
+# Strix's scan artifacts (docs/security-audit/strix-run-*/) are the tool's own
+# output, kept byte-identical to what it wrote: reformatting a report would make it
+# stop being evidence of what the scanner actually produced.
+docs/security-audit/strix-run-*/
+

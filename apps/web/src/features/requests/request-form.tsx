@@ -25,7 +25,7 @@ const MAX_IMAGES = 5;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 
-const draftKey = 'new-maintenance-request';
+const DRAFT_KEY = 'new-maintenance-request';
 
 const schema = z.object({
   title: z.string().trim().min(1, 'requests.errors.titleRequired').max(140),
@@ -67,6 +67,9 @@ export function RequestForm({
 }) {
   const { t, i18n } = useTranslation();
   const organizationId = useActiveOrganizationId();
+  // The tenant is part of the key as well as the logout cleanup: a draft must
+  // never belong to the origin alone.
+  const draftKey = organizationId === undefined ? DRAFT_KEY : `${DRAFT_KEY}:${organizationId}`;
   const mutations = useRequestMutations(organizationId);
 
   const [files, setFiles] = useState<File[]>([]);
@@ -108,7 +111,7 @@ export function RequestForm({
       });
     });
     return () => subscription.unsubscribe();
-  }, [form]);
+  }, [form, draftKey]);
 
   function onPickFiles(event: React.ChangeEvent<HTMLInputElement>): void {
     const picked = Array.from(event.target.files ?? []);

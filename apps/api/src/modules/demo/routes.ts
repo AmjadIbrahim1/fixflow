@@ -1,5 +1,7 @@
 import { Router } from 'express';
 
+import { limiterAddress } from '../../lib/limiter-address.js';
+
 import type { SandboxCredentials } from '@fixflow/db/sandbox';
 
 /**
@@ -39,9 +41,17 @@ export function createDemoRouter(service: SandboxPort): Router {
    * machine.
    */
   router.post('/sandbox', async (req, res) => {
-    // The address is the only identity available. Behind a proxy it is the real
-    // client's because `TRUST_PROXY_HOPS` tells Express how many hops to believe.
-    const sandbox = await service.create(req.ip ?? 'unknown');
+    /**
+     * The sandbox budget is keyed on the socket peer, not `req.ip`.
+     *
+     * `req.ip` follows `X-Forwarded-For` once `TRUST_PROXY_HOPS` is set, so a
+     * caller reaching the API directly could invent a fresh address — and a fresh
+     * three-sandbox budget — per request. The scan did exactly that and got six
+     * tenants from a limit of three. The socket address cannot be chosen by the
+     * caller; behind a single proxy every client shares it, which makes the budget
+     * conservative rather than bypassable.
+     */
+    const sandbox = await service.create(limiterAddress(req));
 
     res.setHeader('Cache-Control', 'no-store');
     res.status(201).json({ sandbox });

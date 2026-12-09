@@ -8,5 +8,5 @@
   "ignoreIssues": {
     "packages/shared/src/reminders.ts": ["duplicates"]
   },
-  "ignore": ["floorplan/**", ".agents/skills/**"]
+  "ignore": ["floorplan/**", ".agents/skills/**", "apps/web/public/theme-init.js"]
 }

@@ -45,7 +45,13 @@ const USER_INDEX_PREFIX = 'user_sessions:';
  */
 export interface SessionRedisClient {
   get(key: string): Promise<string | null>;
-  set(key: string, value: string, mode: 'EX', ttlSeconds: number): Promise<unknown>;
+  set(
+    key: string,
+    value: string,
+    mode: 'EX',
+    ttlSeconds: number,
+    condition?: 'NX' | 'XX',
+  ): Promise<unknown>;
   del(...keys: string[]): Promise<number>;
   expire(key: string, ttlSeconds: number): Promise<number>;
   sadd(key: string, ...members: string[]): Promise<number>;
@@ -173,7 +179,21 @@ export class SessionStore {
     };
 
     await this.guard(async () => {
-      await this.redis.set(sessionKey(session.id), JSON.stringify(stored), 'EX', this.ttlSeconds);
+      // XX: only extend a session that still exists. An unconditional SET here
+      // could recreate a session that logout or destroyAllForUser deleted while
+      // this request was in flight. Re-indexing the id keeps a resurrected-key
+      // window closed even if another writer removed the set member.
+      const written = await this.redis.set(
+        sessionKey(session.id),
+        JSON.stringify(stored),
+        'EX',
+        this.ttlSeconds,
+        'XX',
+      );
+      if (written === null) {
+        throw new AppError('SESSION_EXPIRED', 401, 'انتهت الجلسة. سجّل الدخول من جديد.');
+      }
+      await this.redis.sadd(userIndexKey(session.userId), session.id);
       await this.redis.expire(userIndexKey(session.userId), this.ttlSeconds);
     });
 
@@ -214,11 +234,23 @@ export class SessionStore {
     };
 
     await this.guard(async () => {
-      await this.redis.set(sessionKey(session.id), JSON.stringify(stored), 'EX', this.ttlSeconds);
+      // Same compare-and-set as `touch`: a revoked session must stay revoked
+      // rather than being re-created by a tenant switch that read it earlier.
+      const written = await this.redis.set(
+        sessionKey(session.id),
+        JSON.stringify(stored),
+        'EX',
+        this.ttlSeconds,
+        'XX',
+      );
+      if (written === null) {
+        throw new AppError('SESSION_EXPIRED', 401, 'انتهت الجلسة. سجّل الدخول من جديد.');
+      }
       // The per-user index is what `destroyAllForUser` reads, and a set has no
       // per-member expiry: if this key lapses while the session key lives, a
       // password change or a member removal finds no ids and leaves the stale
       // session working for the rest of its lifetime. Both are refreshed together.
+      await this.redis.sadd(userIndexKey(session.userId), session.id);
       await this.redis.expire(userIndexKey(session.userId), this.ttlSeconds);
     });
 

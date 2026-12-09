@@ -1,5 +1,6 @@
 export * from './client.js';
 export * from './database-roles.js';
+export * from './role-inspection.js';
 export * from './jobs.js';
 export * from './notifications.js';
 export * from './email.js';

@@ -318,6 +318,43 @@ describe('attachments', () => {
    * attaching that photo. One rule now serves all three, and this is the case that
    * proves it.
    */
+  /**
+   * The documented budget is 5 MB × 5 images (edgeCases Q65).
+   *
+   * Only the size half was enforced. A resident with `request.create` could attach
+   * any number of 5 MB images to one request, each living until the 24-hour purge
+   * — a disk sink on a shared deployment. The sixth is refused, and the answer
+   * names what to do about it.
+   */
+  it('refuses a sixth attachment on one request', async () => {
+    const f = await tenantWithRequest();
+
+    for (let index = 0; index < 5; index += 1) {
+      const { attached } = await uploadAndAttach(
+        f.resident,
+        f.organizationId,
+        f.requestId,
+        PNG_BYTES,
+      );
+      expect(attached.status).toBe(201);
+    }
+
+    const { attached: sixth } = await uploadAndAttach(
+      f.resident,
+      f.organizationId,
+      f.requestId,
+      PNG_BYTES,
+    );
+    expect(sixth.status).toBe(409);
+    expect(sixth.body.error.code).toBe('ATTACHMENT_LIMIT_REACHED');
+
+    // The list still shows exactly the five that were accepted.
+    const listed = await f.resident.get(
+      `/api/v1/organizations/${f.organizationId}/maintenance-requests/${f.requestId}/attachments`,
+    );
+    expect(listed.body.data).toHaveLength(5);
+  });
+
   it('lets a technician attach evidence to a request they can already read', async () => {
     const f = await tenantWithRequest();
     const { agent: technician } = await addTechnician(

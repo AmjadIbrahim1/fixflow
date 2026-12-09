@@ -5,6 +5,7 @@ import {
   memberRoles,
   organizationDirectory,
   organizationMembers,
+  rolePermissions,
   roles,
   users,
   withInvitationToken,
@@ -20,7 +21,7 @@ import { isUniqueViolation } from '../../lib/pg-errors.js';
 import { assertPasswordStrength, hashPassword } from '../auth/password.js';
 
 import type { EmailQueue } from '../../lib/email-queue.js';
-import type { MembershipService } from '../memberships/service.js';
+import type { MembershipService, TenantContext } from '../memberships/service.js';
 import type {
   AcceptInvitationRequest,
   AcceptInvitationResponse,
@@ -162,6 +163,7 @@ export class InvitationService {
 
     const created = await withTenant(this.db, tenantId, async (tx) => {
       const role = await this.resolveRole(tx, tenantId, input.roleId);
+      await this.assertAppointmentAllowed(tx, tenantId, role.id, actor.permissions);
       const row = await this.insertInvitation(tx, {
         tenantId,
         email,
@@ -212,6 +214,7 @@ export class InvitationService {
         .where(and(eq(invitations.tenantId, tenantId), eq(invitations.id, invitationId)));
 
       const role = await this.findRoleById(tx, tenantId, original.roleId);
+      await this.assertAppointmentAllowed(tx, tenantId, role.id, actor.permissions);
       const row = await this.insertInvitation(tx, {
         tenantId,
         email: original.email,
@@ -358,10 +361,25 @@ export class InvitationService {
 
       if (membership === undefined) throw new Error('accept: membership upsert returned no row');
 
+      /**
+       * A suspension preserves grants by design (see `MembershipService.suspend`),
+       * so a returning member arrives carrying roles nobody re-approved. Accepting
+       * an invitation only ever *added* the invited role (`onConflictDoNothing`),
+       * which left the stale set in place and made the appointment check — run for
+       * the invited role alone — beside the point.
+       *
+       * The grants are now set to exactly what the invitation carries: accepting
+       * is a fresh decision about this person, and it must not also be an implicit
+       * re-appointment to whatever they held before the suspension.
+       */
+      await tx
+        .delete(memberRoles)
+        .where(
+          and(eq(memberRoles.tenantId, row.tenantId), eq(memberRoles.memberId, membership.id)),
+        );
       await tx
         .insert(memberRoles)
-        .values({ tenantId: row.tenantId, memberId: membership.id, roleId })
-        .onConflictDoNothing();
+        .values({ tenantId: row.tenantId, memberId: membership.id, roleId });
 
       // Guarded so a concurrent accept cannot mark the same row twice: the
       // `WHERE` is the compare-and-set, and an empty result is the race loser.
@@ -389,15 +407,48 @@ export class InvitationService {
   }
 
   /** The caller's authority in the tenant, or `403`. */
-  private async requireManage(
-    sessionId: string | null,
-    tenantId: string,
-  ): Promise<{ userId: string }> {
+  private async requireManage(sessionId: string | null, tenantId: string): Promise<TenantContext> {
     const context = await this.members.resolveTenantContext(sessionId, tenantId);
     if (!context.permissions.has('member.manage')) {
       throw new AppError('FORBIDDEN', 403, 'تحتاج صلاحية إدارة الأعضاء لهذا الإجراء.');
     }
-    return { userId: context.userId };
+    return context;
+  }
+
+  /**
+   * Appointment is a grant (edgeCases Q21): the actor must hold every
+   * permission the chosen role would grant, otherwise a delegated roster
+   * manager could invite or re-send an invitation for `org_admin`.
+   */
+  private async assertAppointmentAllowed(
+    tx: Transaction,
+    tenantId: string,
+    roleId: string,
+    held: ReadonlySet<string>,
+  ): Promise<void> {
+    const rows = await tx
+      .select({ permission: rolePermissions.permissionKey })
+      .from(rolePermissions)
+      .where(
+        and(
+          eq(rolePermissions.tenantId, tenantId),
+          eq(rolePermissions.roleId, roleId),
+          eq(rolePermissions.effect, 'allow'),
+        ),
+      );
+
+    const missing = rows
+      .map((row) => row.permission)
+      .filter((permission, index, all) => all.indexOf(permission) === index)
+      .filter((permission) => !held.has(permission));
+    if (missing.length === 0) return;
+
+    throw new AppError(
+      'PERMISSION_NOT_HELD',
+      403,
+      'لا يمكنك تعيين دور يمنح صلاحية لا تملكها أنت.',
+      missing.map((permission) => ({ path: 'roleId', message: permission })),
+    );
   }
 
   /**

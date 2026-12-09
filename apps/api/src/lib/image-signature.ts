@@ -16,6 +16,14 @@
 /** The largest image the product accepts (edgeCases Q65: 5 MB × 5 images). */
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
+/**
+ * How many images one request may carry (edgeCases Q65).
+ *
+ * The "5 MB × 5 images" budget only bounds storage if both factors are enforced;
+ * the byte cap alone leaves the count unbounded.
+ */
+export const MAX_ATTACHMENTS_PER_REQUEST = 5;
+
 /** The MIME types this build can serve as-is. */
 const ALLOWED_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
 

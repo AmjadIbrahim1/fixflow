@@ -1,0 +1,38 @@
+{
+  "run_id": "fixflow-run-1-2026-12-06",
+  "repo": "fixflow",
+  "target": "D:/A/Projects/New folder/fixflow",
+  "source_ref": "2fcc55e7401f7b8ce7f69d0fcb46bcb218ec16f0",
+  "worktree_dirty": true,
+  "worktree_note": "Only untracked .agents/skills/security-audit/ (the installed audit skill). Audited source is the HEAD commit.",
+  "profile": "standard",
+  "scope_paths": [
+    "apps",
+    "packages",
+    "infrastructure",
+    ".github",
+    ".husky",
+    "e2e",
+    "*.json",
+    "*.mjs",
+    "render.yaml",
+    "vercel.json"
+  ],
+  "budget": null,
+  "execution_policy": "sandboxed-source-and-local-only",
+  "companion_files": [
+    "ATTACK-CLASSES.md",
+    "WEB-PROTOCOL-AND-AUTH.md",
+    "CLIENT-SIDE.md",
+    "DATA-ISOLATION-AND-LIFECYCLE.md",
+    "PROTOCOLS-RPC-AND-MESSAGING.md",
+    "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md",
+    "CLOUD-AND-DEPLOYMENT.md",
+    "SUPPLY-CHAIN-AND-RELEASE.md"
+  ],
+  "prior_runs": [],
+  "shared_file_owners": {
+    "parent": "only the coordinating agent writes shared run files"
+  },
+  "run_status": "complete"
+}

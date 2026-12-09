@@ -205,7 +205,22 @@ export class PropertyService {
             ...(input.city !== undefined ? { city: input.city } : {}),
             updatedAt: new Date(),
           })
-          .where(and(eq(properties.tenantId, scope.tenantId), eq(properties.id, propertyId)))
+          /**
+           * `deletedAt` is part of the predicate, not a post-check.
+           *
+           * Without it this UPDATE matched a soft-deleted row: the edit landed on
+           * a property the list endpoint no longer showed and `deleteProperty`
+           * refused to touch again, so the two halves of the API disagreed about
+           * whether it existed. A deleted property now answers 404 here, exactly
+           * like one that belongs to another tenant.
+           */
+          .where(
+            and(
+              eq(properties.tenantId, scope.tenantId),
+              eq(properties.id, propertyId),
+              isNull(properties.deletedAt),
+            ),
+          )
           .returning();
         if (!row) throw notFound('العقار غير موجود.');
         return row;
@@ -255,7 +270,11 @@ export class PropertyService {
   async restoreProperty(scope: TenantScope, propertyId: string): Promise<RestorePropertyResponse> {
     try {
       const restored = await withTenant(this.db, scope.tenantId, async (tx) => {
-        const existing = await requirePropertyInTenant(tx, scope.tenantId, propertyId);
+        // The tombstone is exactly what this operation restores, so the lookup
+        // has to see it; every other caller is given the live row only.
+        const existing = await requirePropertyInTenant(tx, scope.tenantId, propertyId, undefined, {
+          includeDeleted: true,
+        });
         if (existing.deletedAt === null) {
           throw new AppError('CONFLICT', 409, 'العقار غير محذوف أصلًا.');
         }

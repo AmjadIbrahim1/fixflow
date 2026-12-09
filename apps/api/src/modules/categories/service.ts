@@ -1,6 +1,6 @@
 import { maintenanceCategories, withTenant } from '@fixflow/db';
 import { AppError } from '@fixflow/shared';
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 
 import { notFound } from '../../lib/tenant-rows.js';
 
@@ -68,6 +68,10 @@ export class CategoryService {
 
   async create(scope: TenantScope, input: CreateCategoryRequest): Promise<CategoryNode> {
     return withTenant(this.db, scope.tenantId, async (tx) => {
+      // The depth/cycle check is a read followed by a write. Serialise tree
+      // edits per tenant; otherwise two concurrent re-parents can each validate
+      // against pre-commit state and both commit a cycle or a fourth level.
+      await lockCategoryTree(tx, scope.tenantId);
       const rows = await loadRows(tx, scope.tenantId);
 
       if (input.parentId !== undefined) {
@@ -105,6 +109,7 @@ export class CategoryService {
     input: UpdateCategoryRequest,
   ): Promise<CategoryNode> {
     return withTenant(this.db, scope.tenantId, async (tx) => {
+      await lockCategoryTree(tx, scope.tenantId);
       const rows = await loadRows(tx, scope.tenantId);
       const existing = rows.find((row) => row.id === categoryId);
       if (existing === undefined) throw notFound('التصنيف غير موجود.');
@@ -166,6 +171,13 @@ export class CategoryService {
 // -----------------------------------------------------------------------------
 // Tree helpers
 // -----------------------------------------------------------------------------
+
+/** Serialises every tree edit for one tenant; held until the transaction ends. */
+async function lockCategoryTree(tx: Transaction, tenantId: string): Promise<void> {
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtext(${`fixflow.category_tree:${tenantId}`}))`,
+  );
+}
 
 async function loadRows(tx: Transaction, tenantId: string): Promise<CategoryRow[]> {
   return tx

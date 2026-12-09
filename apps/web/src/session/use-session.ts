@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { authApi, type Me, type MyMembership } from './auth-api';
 
 import { isApiError } from '@/lib/api';
+import { clearAllDrafts } from '@/lib/form-draft';
 
 export const authKeys = {
   me: ['auth', 'me'] as const,
@@ -95,6 +96,7 @@ export function useLogout() {
        * reasoning the 401 handler in `lib/http.ts` already uses for a session that
        * ends under a screen.
        */
+      clearAllDrafts();
       queryClient.clear();
       window.location.assign('/');
     },

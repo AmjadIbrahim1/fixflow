@@ -44,3 +44,19 @@ export function clearDraft(key: string): void {
     // Nothing to do: the entry either goes away or the next read overwrites it.
   }
 }
+
+/**
+ * Removes every draft on this origin. Sign-out is the lifecycle boundary: a
+ * draft belongs to the person who typed it, and the next account on a shared
+ * browser must not open a form prefilled with someone else's request text.
+ */
+export function clearAllDrafts(): void {
+  try {
+    for (let index = localStorage.length - 1; index >= 0; index -= 1) {
+      const key = localStorage.key(index);
+      if (key !== null && key.startsWith(PREFIX)) localStorage.removeItem(key);
+    }
+  } catch {
+    // Storage can be disabled; the session is ending either way.
+  }
+}

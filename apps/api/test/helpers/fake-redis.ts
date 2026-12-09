@@ -43,9 +43,18 @@ export class FakeRedis implements SessionRedisClient, RateLimitRedisClient {
     return this.strings.get(key)?.value ?? null;
   }
 
-  async set(key: string, value: string, mode: 'EX', ttlSeconds: number): Promise<unknown> {
+  async set(
+    key: string,
+    value: string,
+    mode: 'EX',
+    ttlSeconds: number,
+    condition?: 'NX' | 'XX',
+  ): Promise<unknown> {
     this.tick();
     expect(mode).toBe('EX');
+    this.sweep();
+    if (condition === 'XX' && !this.strings.has(key)) return null;
+    if (condition === 'NX' && this.strings.has(key)) return null;
     this.strings.set(key, { value, expiresAt: this.now + ttlSeconds * 1000 });
     return 'OK';
   }

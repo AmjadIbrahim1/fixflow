@@ -1,4 +1,4 @@
-﻿import {
+import {
   isScheduleDue,
   missedCycles,
   nextSlotAfter,
@@ -77,6 +77,8 @@ export interface PreventiveScanOptions {
    */
   ownerDb: Database;
   now?: Date;
+  /** Reports a tenant whose scan failed; the sweep continues with the rest. */
+  onError?: (tenantId: string, error: unknown) => void;
 }
 
 /** One pass over every active tenant. */
@@ -94,14 +96,23 @@ export async function runPreventiveScan(
   };
 
   for (const tenantId of tenantIds) {
-    const outcome = await withTenant(options.db, tenantId, (tx) =>
-      scanTenantPreventive(tx, tenantId, now),
-    );
+    // One tenant's failure (a bad schedule, a duplicate cycle, a constraint)
+    // must not stop the sweep for every later tenant or the lifecycle phases the
+    // worker runs after this scan.
+    try {
+      const outcome = await withTenant(options.db, tenantId, (tx) =>
+        scanTenantPreventive(tx, tenantId, now),
+      );
 
-    report.resumed += outcome.resumed;
-    report.due += outcome.due;
-    report.generated += outcome.generated;
-    report.blocked += outcome.blocked;
+      report.resumed += outcome.resumed;
+      report.due += outcome.due;
+      report.generated += outcome.generated;
+      report.blocked += outcome.blocked;
+    } catch (error) {
+      // The transaction rolled back; the next pass retries this tenant. Report
+      // it rather than hiding a tenant that has stopped generating work.
+      options.onError?.(tenantId, error);
+    }
   }
 
   return report;
@@ -182,8 +193,7 @@ export async function scanTenantPreventive(
       continue;
     }
 
-    await generateCycle(tx, tenantId, schedule, cycleDueAt, now);
-    generated += 1;
+    if (await generateCycle(tx, tenantId, schedule, cycleDueAt, now)) generated += 1;
   }
 
   return { resumed, due: due.length, generated, blocked };
@@ -232,7 +242,7 @@ async function resumeFromCompletions(
     const next = resumeFromCompletion(new Date(row.completed_at), row.interval_days);
     await tx
       .update(preventiveSchedules)
-      .set({ nextRunAt: next, updatedAt: now })
+      .set({ nextRunAt: next, version: sql`${preventiveSchedules.version} + 1`, updatedAt: now })
       .where(
         and(
           eq(preventiveSchedules.tenantId, tenantId),
@@ -305,7 +315,36 @@ async function generateCycle(
   schedule: DueSchedule,
   cycleDueAt: Date,
   now: Date,
-): Promise<void> {
+): Promise<boolean> {
+  // A cycle that already has a run is done: advance the schedule past it rather
+  // than inserting a request that the unique index would reject. This is the
+  // idempotent half; the database index remains the backstop for a true race.
+  const [existingRun] = await tx
+    .select({ id: preventiveRuns.id })
+    .from(preventiveRuns)
+    .where(
+      and(
+        eq(preventiveRuns.tenantId, tenantId),
+        eq(preventiveRuns.scheduleId, schedule.id),
+        eq(preventiveRuns.cycleDueAt, cycleDueAt),
+      ),
+    )
+    .limit(1);
+
+  if (existingRun !== undefined) {
+    const nextRunAt =
+      schedule.mode === 'from_completion'
+        ? null
+        : nextSlotAfter(cycleDueAt, schedule.intervalDays, now);
+    await tx
+      .update(preventiveSchedules)
+      .set({ nextRunAt, version: sql`${preventiveSchedules.version} + 1`, updatedAt: now })
+      .where(
+        and(eq(preventiveSchedules.tenantId, tenantId), eq(preventiveSchedules.id, schedule.id)),
+      );
+    return false;
+  }
+
   const priority = await categoryPriority(tx, tenantId, schedule.categoryId);
   const code = await nextRequestCode(tx, tenantId);
 
@@ -367,10 +406,17 @@ async function generateCycle(
 
   await tx
     .update(preventiveSchedules)
-    .set({ nextRunAt, lastRunAt: now, updatedAt: now })
+    .set({
+      nextRunAt,
+      lastRunAt: now,
+      version: sql`${preventiveSchedules.version} + 1`,
+      updatedAt: now,
+    })
     .where(
       and(eq(preventiveSchedules.tenantId, tenantId), eq(preventiveSchedules.id, schedule.id)),
     );
+
+  return true;
 }
 
 /** The category's suggested priority (R4), or `null` when there is no category. */

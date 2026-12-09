@@ -38,7 +38,8 @@
     "e2e": "playwright test",
     "prepare": "husky",
     "generate:api": "pnpm -C apps/api openapi:write && pnpm -C packages/contracts generate:api",
-    "duplicates": "node node_modules/jscpd/run-jscpd.js --min-tokens 50 --min-lines 5 --format typescript --reporters console --threshold 5 --ignore \"**/node_modules/**,**/dist/**,**/*.test.*,**/*.d.ts,**/drizzle/**,**/.archify/**,**/.agents/**,**/floorplan/**,**/docs/**,**/generated/**,**/coverage/**\" apps/api/src apps/web/src apps/worker/src packages"
+    "duplicates": "node node_modules/jscpd/run-jscpd.js --min-tokens 50 --min-lines 5 --format typescript --reporters console --threshold 5 --ignore \"**/node_modules/**,**/dist/**,**/*.test.*,**/*.d.ts,**/drizzle/**,**/.archify/**,**/.agents/**,**/floorplan/**,**/docs/**,**/generated/**,**/coverage/**\" apps/api/src apps/web/src apps/worker/src packages",
+    "audit:gate": "node scripts/security/audit-gate.mjs"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.2.4",
@@ -49,5 +50,10 @@
     "knip": "6.51.1",
     "lint-staged": "^17.6.2",
     "prettier": "^3.4.2"
+  },
+  "pnpm": {
+    "overrides": {
+      "ws": "^8.23.1"
+    }
   }
 }
