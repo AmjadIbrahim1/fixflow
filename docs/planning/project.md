@@ -2,7 +2,9 @@
 
 > **Living document.** Every completed task gets a status row ticked and a log line appended. Read this first when resuming a session; read `Plan.md` for the full task detail.
 >
-> **Last updated:** 2026-12-09 (**P13-T18 — the final audit's four launch conditions are closed, and the restore drill found a real schema defect**, §59). Releases no longer publish source maps; the web origin declares CSP/HSTS/XFO/Referrer-Policy with `script-src 'self'`; CI fails on new high production advisories, with Dependabot and SHA-pinned actions; and the backup runbook now has an executed drill behind it — 389 792 B restored in 2.70 s with identical counts, and a `public.unaccent()` defect the first run exposed. The worker refuses to boot on a discovery connection that cannot see tenants. Gates: **1461 tests / 179 files**, typecheck ×7, lint ×7, build ×7, `knip`, `format:check`, `duplicates`, `audit:gate`. **Still open (account/edge):** Neon PITR confirmation, deployed role attributes, live-edge headers, paid DAST, and the deployed demo URL.
+> **Last updated:** 2026-12-10 (**P13-T19 — the demo is deployed and proved live**, §60). Neon PostgreSQL 18, Render (API + worker), Vercel, Cloudflare R2, and a Render Key Value in place of Redis. Two defects existed only on the provider and are fixed with regression tests: `ALTER ROLE … NOSUPERUSER` is refused to a non-superuser (so the first `preDeployCommand` failed), and `CREATE OR REPLACE FUNCTION uuidv7()` cannot replace the PostgreSQL 18 built-in. The `0.3.1` image's own pre-deploy migrated the hosted database, so the fix is proved where it mattered. Live now: `/health/ready` and `/health/queues` **200**, a login through the Vercel origin sets an `HttpOnly; Secure` session, an Arabic PDF exports, an attachment survives presign → upload → attach → signed download byte for byte in R2, and `admin@garden.demo` reads tenant 1's request as **404**. **Still open:** a verified Resend sending domain (`MAIL_DRIVER=none` until then), a Sentry DSN, Neon PITR confirmation, and the paid-model DAST re-run.
+>
+> **2026-12-09 (§59):** (**P13-T18 — the final audit's four launch conditions are closed, and the restore drill found a real schema defect**, §59). Releases no longer publish source maps; the web origin declares CSP/HSTS/XFO/Referrer-Policy with `script-src 'self'`; CI fails on new high production advisories, with Dependabot and SHA-pinned actions; and the backup runbook now has an executed drill behind it — 389 792 B restored in 2.70 s with identical counts, and a `public.unaccent()` defect the first run exposed. The worker refuses to boot on a discovery connection that cannot see tenants. Gates: **1461 tests / 179 files**, typecheck ×7, lint ×7, build ×7, `knip`, `format:check`, `duplicates`, `audit:gate`. **Still open (account/edge):** Neon PITR confirmation, deployed role attributes, live-edge headers, paid DAST, and the deployed demo URL.
 >
 > **2026-12-06 (§52):** (**closing audit — the purged-tenant worker defect is fixed, the nine Health findings are adjudicated, and the project is honestly not production-ready yet**, §52). A cleanup job for a purged tenant now returns `orphaned` instead of failing its foreign key (9 new regression tests, proved live: `outcome=orphaned`, dead-letter count unchanged). All 133 API operations were probed without a session: **112 × 401**, 16 × 400 for malformed bodies (401 with a valid one), 4 legitimate successes; RBAC and RLS were probed live, so the six "anyone could change data" Health items are false positives and the three "secret" ones are the documented development value that production refuses. Gates: **1 418 tests / 174 files**, **9 e2e passed**, typecheck ×7, lint ×7, build ×7, `knip`, `format:check`. **Not production-ready:** no deployment has been performed, no backup/restore story exists, three mail-sending endpoints are unthrottled, and `/echo` is public. **Phase 13's exit gate still needs a deployed demo URL.**
 
@@ -14,17 +16,17 @@
 
 | Item                   | Value                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Current phase          | **P13 — DevOps & Production Demo. P13-T1 ✅ … P13-T8 ✅ — all eight tasks complete.** The hosted CI gate is green, the images build/run/publish, the demo stack is documented, every process reports scrubbed errors, the demo runs two organizations plus an expiring sandbox, the documentation set was verified by a literal fresh clone, and the repository has an architecture map. **What remains is the phase exit gate itself:** a live demo URL, a demo login on it, and one request lifecycle executed there (§6 of `Plan.md`). |
-| Next task              | **Phase 13 exit verification** — needs a provider account: deploy the documented stack (Neon + Upstash + R2 + Resend + Render + Vercel), then run the walkthrough in `docs/deployment/production-demo.md` §9 and record the URLs. Until then the phase is "tasks done, gate open", and this file says so rather than claiming a deployment. |
+| Current phase          | **P13 — DevOps & Production Demo. P13-T1 ✅ … P13-T19 ✅ — the phase exit gate is closed and the demo is live.** Neon PostgreSQL 18 with the roles and the two-organization seed, Render for the API and the worker, Vercel for the web tier, Cloudflare R2 for attachments, and a Render Key Value in place of Redis (§60). |
+| Next task              | **Three provider-side actions, then the demo can be announced** — a verified Resend sending domain (then `MAIL_DRIVER=resend` with `RESEND_API_KEY` and `MAIL_FROM`), a Sentry DSN per process plus the two alert rules, and Neon PITR confirmed in the console with the restore drill repeated against the hosted project. None of them is code; all three are listed in `docs/deployment/production-demo.md` §12.3. |
 | App root               | `fixflow/` (git repo; this task — the Sentry wiring, the shared scrubber, the queue probe, and the observability docs — is the HEAD commit on `main`; see `git log -1`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | Demoable milestone     | **the vertical slice is usable end to end through the API and the browser, with a live service level, an administrable tenant, and a bill at the end**: raise a request with photos → triage → split into work orders with checklists → assign → technician starts, pauses, completes → request status follows with the timeline; the same request carries an SLA badge in the list, on the board card, and on its detail page, appears in the dispatcher's overdue queue once late, and is escalated once per level by the worker's scan; the organization is administrable — members, invitations, roles, its own identity and policies, and a deletion whose old links and stale sessions both stop working; and a completed job becomes an invoice that is issued into a fixed PDF, paid without overpayment, and corrected only by a reasoned void |
 | Blockers               | **None.** The GitHub billing lock cleared; the hosted run is green. Every local gate and both the Docker and hosted-CI proofs are green.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | Infrastructure         | postgres 17.12 (**host port 5433**), redis 7, mailpit — all healthy                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| Test totals            | **1409 tests / 174 files, all passing** — 197 shared · 6 contracts · 215 db · 601 api · 301 web · 89 worker. The browser suite adds **9 Playwright tests** (7 journeys) outside that total.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| Last repo-wide gate    | **2026-12-05, after P13-T6** — `pnpm install --frozen-lockfile` ✓; `pnpm format:check` ✓; `pnpm -r lint` ✓ ×7; `pnpm -r typecheck` ✓ ×7; `pnpm -r build` ✓ ×7; `pnpm knip` ✓; `pnpm test` exit 0 (**174 files / 1409 tests**: 197 shared, 6 contracts, 215 db, 601 api, 301 web, 89 worker); `pnpm db:seed` twice on the development database → identical counts with **both** organizations; a live API created a sandbox (**201**, `no-store`), signed its visitor in (**200**) and read their `org_admin` membership (**200**), then answered **404** for the same route with demo mode off; `GET /health/ready` **200** and `GET /health/queues` **200** (real Redis counts, including a queued dead letter); the Sentry suites prove the scrubbed envelope through a recording transport (§46). **No Sentry account is reachable here**, so the plan's "a thrown test error appears in Sentry with its request id and no PII" is proved at the transport — the last point before an event leaves the process — and the alert rules are specified in `docs/observability.md` instead of created.                                                                                            |
-| Frontend               | dev at `http://localhost:5173` (`pnpm -C apps/web dev`), proxies `/api` **and `/socket.io` (`ws: true`)** → `127.0.0.1:4000`. Browser telemetry reads `VITE_SENTRY_*` at **build** time; no DSN means no reporting and no behaviour change.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| Last live verification | **2026-12-05, P13-T5, real stack with Postgres + Redis + Mailpit on the host** — the built API started on port 4100 and answered `GET /health/ready` **200** `{database:ok, redis:ok}` and `GET /health/queues` **200** with real counts from Redis (`dead-letter` 1 waiting, `notifications` 1 failed, `totalBacklog` 1), while its startup line reported `{"errorReporting":"logs-only","environment":"development","release":"live-0.3.0"}`. §46.3 has the transcript. The Playwright suite was **not** re-run in this task; its last recorded run is `pnpm e2e` → **9 passed / 16.4 s** (§40).                                                                                                                                                                                                                                                                                                                                                                                   |
-| Working tree           | **clean in `fixflow/`** — the P13-T5 work (the shared scrubber, the three Sentry modules, the queue probe, `/health/queues`, the env additions, the observability doc, and their 63 new tests) is the HEAD commit on `main`; see `git log -1`. The specification repository (`Plan.md`, `project.md`, the mirrored planning copies) is modified but uncommitted, as it has been after every task since P12.                                                                                                                                                                                                                                                                                                                            |
+| Test totals            | **1 465 tests / 180 files, all passing** — 197 shared · 6 contracts · 223 db · 611 api · 329 web · 99 worker. The browser suite adds **9 Playwright tests** (7 journeys) outside that total. |
+| Last repo-wide gate    | **2026-12-10, after P13-T19, on the tree that is deployed** — `pnpm -r typecheck` ✓ ×7; `pnpm -r lint` ✓ ×7; `pnpm format:check` ✓; `pnpm knip` ✓; `pnpm test` exit 0 (**180 files / 1 465 tests**: 197 shared · 6 contracts · 223 db · 611 api · 329 web · 99 worker). The suite needed two runs: one API file first failed in `beforeAll` with the Testcontainers reaper refusing to map its port and ran no assertion; it passed alone (27/27) and the re-run was green. `db` gained four tests with the two portability fixes (§60). |
+| Frontend               | dev at `http://localhost:5173` (`pnpm -C apps/web dev`), proxies `/api` **and `/socket.io` (`ws: true`)** → `127.0.0.1:4000`. Browser telemetry reads `VITE_SENTRY_*` at **build** time; no DSN means no reporting and no behaviour change. **Deployed:** `https://fixflow-amjadibrahim218-3119s-projects.vercel.app`, proxying `/api` and `/socket.io` to `https://fixflow-api-0l3s.onrender.com`. |
+| Last live verification | **2026-12-10, P13-T19, the deployed stack** — `GET /health/ready` **200** `{database:ok, redis:ok}`; `GET /health/queues` **200** with eight queues and `totalBacklog 0`; login through the Vercel origin **200** with an `HttpOnly; Secure; SameSite` `ff_session`; `/auth/me` **200**; Arabic PDF export **200** `application/pdf` 75 310 B; attachment presign **201** → upload **200** → attach **201** → signed R2 GET **200** byte-identical; `admin@garden.demo` reading tenant 1's request **404**; CSP, HSTS, X-Frame-Options, Referrer-Policy and nosniff observed on the live origin; worker log `worker started` and `reminder sweep found work`. §60.3 has the transcript. |
+| Working tree           | **clean in `fixflow/`, and `origin/main` is up to date** — every commit of this session is pushed, including the two provider-side fixes and the deploy configuration (tags `v0.3.0` and `v0.3.1`). The specification repository (`Plan.md`, `project.md`, the mirrored planning copies) is modified but uncommitted, as it has been after every task since P12. |
 
 **Audit note (2026-11-30).** Baseline before the review: **948 passing / 112 files** (102 shared · 161 db · 423 api · 209 web · 48 worker · 5 contracts). After it: **962 / 113**. The 14 added tests close gaps the existing suite left open: ticket TTL/expiry edges, the panel's 8-row and 99+ limits, Escape/outside close, the full inbox and unread filter, preference persistence across a reload, duplicate-event dedupe, and a post-commit queue outage. That last test found a real bug: when the email batcher could not reach Redis, the already-committed status change answered `500` and the notification's realtime hint was never published. The fix catches the scheduling failure at both producer call sites, reports it to the logger, and still publishes the realtime hint; the in-app row remains the durable half. Known producer gaps were unchanged and confirmed at the time: `request_created`, `request_comment`, and `sla_breached` had no in-app producer (realtime events existed), and a status derived from a technician completing a work order did not write a `request_status_changed` notification. They were backend work, not P8-T5 browser regressions — and **P8-T7 closed all four (§16)**.
 
@@ -4903,3 +4905,144 @@ and the drill repeated against the hosted project; the deployed role attributes 
 be read once; the headers must be observed from the real Vercel origin (the tests
 prove the files, not the edge); and the paid-model DAST re-run from §58 still stands.
 Phase 13's exit gate — a live demo URL and one full lifecycle on it — is unchanged.
+
+---
+
+## 60. P13-T19 — the demo is deployed, and the two defects only a managed PostgreSQL exposes (2026-12-10)
+
+Phase 13's exit gate had been open for one reason: nothing had ever been deployed.
+This session deployed it, and the deployment found two defects that 1 461 passing
+tests could not see, because every local run is PostgreSQL 16/17 in Docker and the
+hosted project is 18. Both are fixed, both have regression tests, and the second one
+is proved by the deployed image's own pre-deploy step rather than by a local run.
+
+### 60.1 What was pushed, and what was built
+
+`origin/main` was **28 commits behind** and the completed P13-T18 work was sitting
+uncommitted in the tree. All of it is now pushed, and this session's four commits
+are on top:
+
+| Commit | What it is |
+| --- | --- |
+| `8c50b84` | `feat(repo)`: the P13-T18 work (127 files) — source-map policy, CSP/HSTS, audit gate, discovery-role check, restore runbook, both vendored audit skills |
+| `0aa4c2d` | `fix(db)`: the two managed-Postgres fixes and their tests |
+| `c75bf63` | `fix(infra)`: the worker may not reference an env var that is itself a reference |
+| `0ec85b1` | `chore(infra)`: pin the image that can migrate a managed database |
+
+Two releases were tagged because the first image was built before the fixes:
+`v0.3.0` at `a89186e` (3 images published), then `v0.3.1` at `557a76d`. The release
+workflow pulled each tag back from GHCR, and a local `docker pull` of both confirmed
+anonymous resolution before anything was pinned in `render.yaml`.
+
+### 60.2 The two defects
+
+**D1 — `ALTER ROLE … NOSUPERUSER` cannot be sent by a non-superuser.** The first
+`preDeployCommand` on the live API failed, and the log says exactly why:
+
+```text
+[migrate] failed: error: permission denied to alter role
+  code: '42501'
+  detail: 'Only roles with the SUPERUSER attribute may change the SUPERUSER attribute.'
+  at async applyDatabaseRoles (.../dist/database-roles.js:144:9)
+```
+
+PostgreSQL requires the SUPERUSER attribute **merely to mention it**, so the
+statement raises `42501` even when the role is already not superuser — which every
+freshly created role is. Neon's project owner is not a superuser, so the attribute
+that RLS depends on could not be asserted in the way the script asserted it. The
+demotion is now a guarded `DO` block per role: it acts only on a role that is
+actually superuser, and a superuser nobody can demote still fails the deploy loudly,
+which is the only acceptable outcome there.
+
+**D2 — `001_uuidv7.sql` replaced a built-in it does not own.** The next run got one
+step further and stopped at `must be owner of function uuidv7`. `CREATE OR REPLACE
+FUNCTION` requires owning the function it replaces; PostgreSQL 18 ships `uuidv7()`
+in `pg_catalog`, so on 18 the backport was illegal. It is now created only when the
+built-in is absent, and nothing needs to change elsewhere: no column default calls
+`public.uuidv7()` by name — every one says `uuidv7()`, which resolves through
+`pg_catalog` first.
+
+Four tests pin both (`bootstrap-sql.test.ts` ×3, plus one in `database-roles.test.ts`
+that forbids a bare `NOSUPERUSER` in any `ALTER ROLE … WITH` list). The proof is not
+the unit test: it is the `0.3.1` deploy, whose pre-deploy printed all four phases —
+`roles applied` · `bootstrap sql applied: 001_uuidv7.sql, search.sql` · `drizzle
+migrations applied` · `roles re-applied after migrations`.
+
+### 60.3 The deployment, and what answered
+
+| Layer | Resource | Result |
+| --- | --- | --- |
+| Database | Neon project `snowy-bar-70815131`, **PostgreSQL 18**, `us-east-2`, db `neondb` | 42 public tables, 39 policies, roles applied, seed loaded |
+| Roles | `fixflow_app` `LOGIN NOBYPASSRLS` · `fixflow_discovery` `LOGIN BYPASSRLS` · `fixflow_readonly` `NOLOGIN` | read back from `pg_roles` after the run |
+| Cache / queues | Render Key Value `fixflow-redis`, `noeviction`, persistence off | all eight queues readable |
+| Object storage | Cloudflare R2 `fixflow-uploads` (EEUR), bucket-scoped token, Object Read & Write | object keys `tenants/<tenant>/<upload>` |
+| API | Render `fixflow-api-0l3s`, image `0.3.1`, `1c-2g`, virginia | live, health green |
+| Worker | Render `fixflow-worker-0l3s`, image `0.3.1` | `worker started`, sweeps find work |
+| Web | Vercel `prj_rk7vHReAGrCe0qpQXHFiozc57HhQ`, node `22.x`, region `iad1` | production alias live |
+| Email | `MAIL_DRIVER=none` | no verified sending domain yet |
+| Sentry | no DSN | telemetry off — a supported state |
+
+The transcript, run against the public URLs:
+
+```text
+GET  https://fixflow-api-0l3s.onrender.com/health/ready
+     200  {"status":"ok","checks":{"database":"ok","redis":"ok"}}
+GET  https://fixflow-api-0l3s.onrender.com/health/queues
+     200  email/notifications/sla/reminders/cleanup/exports/attachments/dead-letter, totalBacklog 0
+POST https://fixflow-…-projects.vercel.app/api/v1/auth/login   (admin@nile.demo)
+     200  set-cookie: ff_session=…; HttpOnly; Secure; SameSite
+GET  …/api/v1/auth/me
+     200  {"email":"admin@nile.demo","locale":"ar","activeTenantId":"…0001"}
+POST …/organizations/<tenant>/uploads/presign                     201
+PUT  …/organizations/<tenant>/uploads/<id>/content                200
+POST …/organizations/<tenant>/maintenance-requests/<id>/attachments  201
+GET  …/organizations/<tenant>/attachments/<id>/url                200
+     → fixflow-uploads.<account>.r2.cloudflarestorage.com/tenants/<tenant>/<upload>
+GET  <signed url>                                                 200  70 B, byte-identical
+GET  tenant 1 request as admin@garden.demo                        404
+HEAD https://fixflow-…-projects.vercel.app/
+     200  CSP, HSTS max-age=63072000; includeSubDomains; preload, X-Frame-Options DENY,
+          Referrer-Policy strict-origin-when-cross-origin, X-Content-Type-Options nosniff
+GET  …/exports/requests.pdf?lang=ar                               200  application/pdf 75 310 B %PDF-1.4
+worker log                                                        worker started · reminder sweep found work
+```
+
+Three things are worth naming. The session cookie survived a cross-site deployment
+because the browser only ever talks to the Vercel origin and the rewrite proxies to
+Render — the D2 decision working in production rather than in a design note. The R2
+object key is tenant-scoped, so the bucket can never be walked by guessing. And the
+worker's `reminder sweep found work` is the discovery role reading **across tenants**
+without a tenant context, which is the one thing `NOBYPASSRLS` would have broken
+silently.
+
+Deployment protection was turned **off** on the Vercel project: it defaults to
+`all_except_custom_domains`, which would have put the demo behind a Vercel login. A
+public portfolio demo cannot be behind one.
+
+### 60.4 Gates
+
+**2026-12-10, on the tree that is deployed:** `pnpm -r typecheck` ✓ ×7, `pnpm -r
+lint` ✓ ×7, `pnpm format:check` ✓, `pnpm knip` ✓, and `pnpm test` exit 0 over
+**180 files / 1 465 tests** — shared 197/20 · contracts 6/1 · db 223/25 · api
+611/67 · web 329/49 · worker 99/18. The suite was run twice, and the reason is
+recorded rather than hidden: the first run had one API file fail in `beforeAll` with
+Testcontainers' reaper (`Expected Reaper to map exposed port 8080`) having executed
+no assertion; it passed alone (27/27) and the re-run was green. `db` is 223 rather
+than the 219 in §59 because of this session's four new tests.
+
+### 60.5 What is still open
+
+- **Email is off, not broken.** `MAIL_DRIVER=none` is the documented public-demo
+  state; notification jobs complete and the in-app half is durable. A verified
+  Resend domain plus `RESEND_API_KEY` and `MAIL_FROM` is the switch.
+- **Sentry is wired, not provisioned.** No DSN anywhere means no telemetry, which
+  is supported; the three projects and the two alert rules are account settings.
+- **Neon PITR** retention is still confirmed in the console, not in this file, and
+  the restore drill from §59.4 has not been repeated against the hosted project.
+- **Realtime on Vercel** stays on Socket.IO long-polling: Vercel rewrites do not
+  carry WebSocket upgrades, so the channel works but slower.
+- **The specification repository is still local-only.** `fixflow/` has an origin and
+  is pushed; the workspace root that holds `Plan.md`, `project.md` and the three spec
+  documents has **no remote**, so those four files are committed only in the
+  `docs/planning/` mirror inside `fixflow/`.
+- **The paid-model DAST re-run** from §58 still stands.

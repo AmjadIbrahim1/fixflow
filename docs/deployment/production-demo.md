@@ -73,8 +73,11 @@ from git.
 
 ## 2. Neon Postgres
 
-1. Create a Neon project in the region closest to Frankfurt (the demo runs there).
-   Create the database `fixflow`.
+1. Create a Neon project near the Render region the Blueprint uses. `render.yaml`
+   now pins **virginia** because the hosted Neon project is in `us-east-2`;
+   co-locating cut the cross-region round trip out of every request. Create the
+   database (the executed deployment uses the project's `neondb`; any name works
+   as long as all three URLs agree).
 2. Copy **two** connection strings from **Connect**:
    - the **direct** (non-pooled) owner URL — for migrations;
    - the **pooled** URL — for the app and worker.
@@ -152,7 +155,10 @@ from git.
 
 ## 3. Upstash Redis
 
-1. Create a Redis database in the same region (Frankfurt), eviction **disabled**.
+1. Create a Redis database in the same region as the services, eviction
+   **disabled**. If Upstash is not reachable, a Render Key Value instance in the
+   same workspace and region works and needs no password: `REDIS_URL` becomes
+   `redis://<resource-id>:6379` (proved in §12).
 2. Copy the TLS URL; it starts with `rediss://`.
 3. Verify:
 
@@ -428,3 +434,74 @@ clean-account run should not need any step that is not written here.
   and `zod` 3.x are recorded with their reasons and a 2027-03-31 review date in
   `scripts/security/audit-exceptions.json`. CI blocks any _new_ high or critical
   production advisory; the two upgrades are planned work, not oversights.
+
+---
+
+## 12. What was actually deployed (2026-12-10)
+
+The steps above were executed end to end, so this section records the concrete
+outcome rather than another checklist. It is the reference for "what a working
+deployment of this commit looks like".
+
+| Layer          | Resource                                                                                               | Note                                                |
+| -------------- | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------- |
+| Database       | Neon project `fixflow`, PostgreSQL **18**, `us-east-2`                                                 | 42 tables, roles applied, demo seed loaded          |
+| Roles          | `fixflow_app` `LOGIN NOBYPASSRLS`, `fixflow_discovery` `LOGIN BYPASSRLS`, `fixflow_readonly` `NOLOGIN` | read back after migration                           |
+| Cache / queues | Render Key Value, `noeviction`, region virginia                                                        | all eight BullMQ queues readable, `totalBacklog 0`  |
+| Object storage | Cloudflare R2 bucket `fixflow-uploads` (EEUR), token scoped to that bucket, Object Read & Write        | object keys are `tenants/<tenant-id>/<upload-id>`   |
+| API            | Render web service, image `ghcr.io/amjadibrahim1/fixflow-api:0.3.1`                                    | `preDeployCommand` ran all four migration phases    |
+| Worker         | Render background worker, image `...-worker:0.3.1`                                                     | `worker started`, sweeps find cross-tenant work     |
+| Web            | Vercel, `apps/web/dist`, region `iad1`                                                                 | proxy `/api` and `/socket.io` to the Render host    |
+| Email          | `MAIL_DRIVER=none`                                                                                     | no verified sending domain yet; jobs still complete |
+| Sentry         | no DSN                                                                                                 | telemetry off, a supported state                    |
+
+### 12.1 The two defects that only a managed PostgreSQL exposes
+
+Both were found by deploying, not by testing, because every local run is
+PostgreSQL 16/17 in Docker and the hosted project is 18. Both are fixed, with
+regression tests, and both are worth knowing before the next deploy:
+
+1. **`ALTER ROLE … NOSUPERUSER` cannot be sent by a non-superuser.** PostgreSQL
+   requires the SUPERUSER attribute merely to _mention_ it, so the statement
+   raises `42501` even when the role is already not superuser — which is every
+   freshly created role. Neon's project owner is not a superuser, so the first
+   `preDeployCommand` failed with `permission denied to alter role`. The demotion
+   is now a guarded `DO` block per role: it acts only on a role that really is
+   superuser, and still fails closed when it cannot demote one.
+2. **`001_uuidv7.sql` replaced a built-in it does not own.** `CREATE OR REPLACE
+FUNCTION uuidv7()` is a no-op on 17 and an error on 18, where the function
+   lives in `pg_catalog`: `must be owner of function uuidv7`. The backport is now
+   created only when the built-in is absent. Nothing calls `public.uuidv7()` by
+   name — every column default says `uuidv7()`, which resolves through
+   `pg_catalog` first — so the guard changes nothing on 18.
+
+### 12.2 Verification transcript
+
+```text
+GET  /health/ready                       200  {"status":"ok","checks":{"database":"ok","redis":"ok"}}
+GET  /health/queues                      200  eight queues, totalBacklog 0
+POST /api/v1/auth/login (via Vercel)     200  set-cookie: ff_session=…; HttpOnly; Secure; SameSite
+GET  /api/v1/auth/me                     200  admin@nile.demo, locale ar, active tenant set
+GET  /…/exports/requests.pdf?lang=ar     200  application/pdf, 75 310 B, %PDF-1.4
+POST /…/uploads/presign                  201
+PUT  /…/uploads/<id>/content             200
+POST /…/maintenance-requests/<id>/attachments  201
+GET  /…/attachments/<id>/url             200  signed GET on fixflow-uploads.<account>.r2.cloudflarestorage.com
+GET  <signed url>                        200  70 B, byte-identical to the upload; object present in the bucket
+GET  tenant 1 request as admin@garden…   404  cross-tenant read refused
+HEAD / (Vercel origin)                   200  CSP, HSTS, X-Frame-Options, Referrer-Policy, nosniff
+worker log                                   worker started · reminder sweep found work
+```
+
+### 12.3 Still open before the demo is announced
+
+- A **verified Resend sending domain**, then `MAIL_DRIVER=resend` plus
+  `MAIL_FROM` and `RESEND_API_KEY`. Until then the worker sends nothing, which is
+  the documented public-demo state.
+- A **Sentry DSN** per process (`SENTRY_DSN`, `VITE_SENTRY_DSN` at build time) and
+  the two alert rules from [`docs/observability.md`](../observability.md) §4.
+- **Neon PITR retention** confirmed in the console, and the restore drill in
+  [backup-and-restore.md](./backup-and-restore.md) repeated against the hosted
+  project rather than the local cluster.
+- **Realtime** from the Vercel origin stays on Socket.IO long-polling; Vercel
+  rewrites do not carry WebSocket upgrades (see §8).
