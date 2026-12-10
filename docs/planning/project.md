@@ -5370,3 +5370,48 @@ marketing; one that is wrong about its own numbers is not read at all.
   information, and why the PNGs ship beside the documents at full resolution.
 - **Depth over breadth was chosen.** The set is ~14 000 words across 29 documents, a median of ~480
   per file. Each is a section of one specification rather than a padded volume.
+
+---
+
+## 65. The new deployment origin was refused by the API (2026-12-10)
+
+A second Vercel deployment — `https://fixflow-nu.vercel.app` — reached the API and every
+non-`GET` request came back `403` with the interface showing «رُفض الطلب لأن عنوان الموقع لا يطابق
+العناوين المسموح بها على الخادم».
+
+**Cause.** `originGuard` in `apps/api/src/middleware/csrf.ts` rejects unsafe methods whose `Origin`
+(or `Referer`) is not in `CORS_ORIGINS`; the web app maps `CSRF_ORIGIN_REJECTED` to that message.
+`CORS_ORIGINS` is `sync: false` in `render.yaml`, so it only ever held the one origin that was set by
+hand when the first deployment went live. A second deployment is a second origin, and nothing about a
+new Vercel URL adds it.
+
+**Fix.** `CORS_ORIGINS` on the API service now carries both, comma-separated (the loader trims and
+splits, `env.test.ts` covers it):
+
+```
+https://fixflow-amjadibrahim218-3119s-projects.vercel.app,https://fixflow-nu.vercel.app
+```
+
+No code changed, and no redeploy of the web app was needed — the value is read at boot, so one deploy
+of the API was enough.
+
+**Evidence, before and after the deploy**, a `POST /api/v1/auth/login` with a deliberately wrong
+password and an `Origin` header:
+
+| Origin | Before | After |
+| --- | --- | --- |
+| the original demo URL | `401` | `401` |
+| `https://fixflow-nu.vercel.app` | **`403`** | `401` |
+
+`401` is the pass condition: the origin cleared the guard and the credentials were then rejected. The
+browser also needs the response headers, so both were checked: `OPTIONS` returned `204` with
+`Access-Control-Allow-Origin: https://fixflow-nu.vercel.app`, `Access-Control-Allow-Methods:
+GET,POST,PATCH,PUT,DELETE,OPTIONS` and `Allow-Credentials: true`, and a real `GET /health/ready` came
+back `200` with the same header. Finally the journey was driven in the browser: sign in at
+`fixflow-nu.vercel.app` lands on `/app/dashboard` with the demo banner visible.
+
+**Consequences worth knowing.** The same list configures the Socket.IO handshake, so realtime works
+from the new origin too. Adding a third deployment means appending an origin to that variable — there
+is no wildcard, deliberately, because an allowed origin is a CSRF decision and `*` would undo it.
+`WEB_PUBLIC_URL` still points at the original deployment; it is used for links in email, and mail is
+disabled on this demo, so it was left alone rather than silently rewritten.
