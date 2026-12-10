@@ -505,3 +505,46 @@ worker log                                   worker started · reminder sweep fo
   project rather than the local cluster.
 - **Realtime** from the Vercel origin stays on Socket.IO long-polling; Vercel
   rewrites do not carry WebSocket upgrades (see §8).
+
+### 12.4 The two-tenant demo dataset
+
+The hosted demo carries two additional tenants — `acme-technology-solutions` and
+`horizon-creative-agency` — written by a command that is separate from `db:seed` on
+purpose. [`docs/demo.md`](../demo.md) §5 is the reference (accounts, mapping,
+idempotency, reset); this is the deployment half.
+
+```sh
+# against the hosted database, with the same storage the API uses
+DATABASE_URL="<neon direct owner url>" \
+NODE_ENV=production \
+DEMO_SEED_ALLOW_PRODUCTION=true \
+STORAGE_DRIVER=r2 R2_ACCOUNT_ID=… R2_ACCESS_KEY_ID=… R2_SECRET_ACCESS_KEY=… R2_BUCKET=fixflow-uploads \
+pnpm demo:seed
+```
+
+Both guards are load-bearing: `NODE_ENV=production` refuses without the second
+variable, and `STORAGE_DRIVER=r2` writes the attachment bytes to the same bucket the
+API serves from. Run without a storage driver and the seed **skips** attachments and
+says so, rather than writing rows that point at nothing.
+
+What was verified on the hosted stack, after seeding:
+
+```text
+GET  /api/v1/auth/me (owner@acme.example.com)      200  activeTenant 019f0001-…-0001
+GET  /organizations/<acme>/maintenance-requests    200  25 rows (page size)
+GET  /organizations/<horizon>/maintenance-requests 200  25 rows
+GET  <acme>/maintenance-requests/<horizon-request> 404
+GET  <horizon>/maintenance-requests/<acme-request> 404
+GET  <acme>/maintenance-requests/<horizon>/comments 404
+GET  /organizations/<acme>/dashboard               200  open 26, overdue 13, critical 5
+GET  /organizations/<acme>/me/notifications        200  request_status_changed, sla_breached, request_comment
+GET  <horizon lead inbox>                          200  work_order_assigned, work_order_reminder (worker-produced)
+GET  <acme attachment url> → signed R2 GET         200  image/png
+auditor@acme.example.com: read requests 200, create request 403
+worker log                                         reminder sweep found work · targets 45 → 23
+```
+
+The reminder rows are not seeded: the deployed worker's sweep discovered the work
+orders that were seeded in an unacknowledged state, queued them, and its processor
+created the notifications — with `MAIL_DRIVER=none`, so nothing was emailed. That is
+the worker demonstrated on demo data rather than described.

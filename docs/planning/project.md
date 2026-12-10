@@ -2,7 +2,9 @@
 
 > **Living document.** Every completed task gets a status row ticked and a log line appended. Read this first when resuming a session; read `Plan.md` for the full task detail.
 >
-> **Last updated:** 2026-12-10 (**P13-T19 — the demo is deployed and proved live**, §60). Neon PostgreSQL 18, Render (API + worker), Vercel, Cloudflare R2, and a Render Key Value in place of Redis. Two defects existed only on the provider and are fixed with regression tests: `ALTER ROLE … NOSUPERUSER` is refused to a non-superuser (so the first `preDeployCommand` failed), and `CREATE OR REPLACE FUNCTION uuidv7()` cannot replace the PostgreSQL 18 built-in. The `0.3.1` image's own pre-deploy migrated the hosted database, so the fix is proved where it mattered. Live now: `/health/ready` and `/health/queues` **200**, a login through the Vercel origin sets an `HttpOnly; Secure` session, an Arabic PDF exports, an attachment survives presign → upload → attach → signed download byte for byte in R2, and `admin@garden.demo` reads tenant 1's request as **404**. **Still open:** a verified Resend sending domain (`MAIL_DRIVER=none` until then), Neon PITR confirmation, the paid-model DAST re-run, and one owner decision on source maps (§60.7).
+> **Last updated:** 2026-12-10 (**P14 — the production demo dataset: two tenants, 80 requests, 58 work orders**, §61). `pnpm demo:seed` writes Acme Technology Solutions and Horizon Creative Agency — 18 people across the product's real roles, 8 sites, 80 requests in every supported state, 58 work orders with 122 checklist items, comments, **16 real PNG attachments** written through the configured driver, and 205 notifications. A second run adds nothing; purge removes exactly those two slugs and refuses one whose id is not the seed's. The isolation proof was re-run on the live API: cross-tenant reads answer **404** in both directions, and the auditor role reads 200 while creating is 403. The deployed worker's reminder sweep discovered the seeded unacknowledged work orders on its own (`targets 45 → 23`) and produced the reminder notifications — nothing was emailed. Three defects were found by doing it, including an isolation test that had been passing through the superuser connection and an SLA scan that escalated a fixture a level per pass. Gates: **1 474 tests / 182 files**.
+>
+> **2026-12-10 (§60):** (**P13-T19 — the demo is deployed and proved live**, §60). Neon PostgreSQL 18, Render (API + worker), Vercel, Cloudflare R2, and a Render Key Value in place of Redis. Two defects existed only on the provider and are fixed with regression tests: `ALTER ROLE … NOSUPERUSER` is refused to a non-superuser (so the first `preDeployCommand` failed), and `CREATE OR REPLACE FUNCTION uuidv7()` cannot replace the PostgreSQL 18 built-in. The `0.3.1` image's own pre-deploy migrated the hosted database, so the fix is proved where it mattered. Live now: `/health/ready` and `/health/queues` **200**, a login through the Vercel origin sets an `HttpOnly; Secure` session, an Arabic PDF exports, an attachment survives presign → upload → attach → signed download byte for byte in R2, and `admin@garden.demo` reads tenant 1's request as **404**. **Still open:** a verified Resend sending domain (`MAIL_DRIVER=none` until then), Neon PITR confirmation, the paid-model DAST re-run, and one owner decision on source maps (§60.7).
 >
 > **2026-12-09 (§59):** (**P13-T18 — the final audit's four launch conditions are closed, and the restore drill found a real schema defect**, §59). Releases no longer publish source maps; the web origin declares CSP/HSTS/XFO/Referrer-Policy with `script-src 'self'`; CI fails on new high production advisories, with Dependabot and SHA-pinned actions; and the backup runbook now has an executed drill behind it — 389 792 B restored in 2.70 s with identical counts, and a `public.unaccent()` defect the first run exposed. The worker refuses to boot on a discovery connection that cannot see tenants. Gates: **1461 tests / 179 files**, typecheck ×7, lint ×7, build ×7, `knip`, `format:check`, `duplicates`, `audit:gate`. **Still open (account/edge):** Neon PITR confirmation, deployed role attributes, live-edge headers, paid DAST, and the deployed demo URL.
 >
@@ -5079,6 +5081,113 @@ which is E-83 behaving in the deployed build rather than in a test.
 
 The lesson for the exit gate: "the live URL returns 200" is not the gate. The gate is
 a person, in a browser, on the deployed origin.
+
+---
+
+## 61. P14 — the production demo dataset, and the four entities the brief asked for that do not exist (2026-12-10)
+
+The request was written in the language of a project tracker: organizations with
+departments, projects containing tasks, an "in review" column, PDF briefs and CSV
+reports as attachments, email notifications. FixFlow is a maintenance platform, and
+the brief's own first rule is not to invent tables. So the intent was mapped onto the
+domain that exists and the mapping was written down (dataset.ts, `docs/demo.md` §5.3)
+instead of being implied by the code:
+
+| Asked for | Built instead | Why |
+| --- | --- | --- |
+| Project with status, priority, progress, dates | `properties` + `buildings` + `units` | The container work is filed against. It has no status or progress column, so progress is **derived** from the work inside it — which is what the dashboard shows. |
+| Task | `maintenance_requests` (80) | title, description, requester, priority, status, timestamps |
+| Sub-task | `work_orders` (58) + `work_order_tasks` (122) | where "in progress / blocked / done" really lives |
+| `backlog`/`todo`/`in progress`/`blocked`/`completed` | `pending`/`in_progress`/`waiting_parts`/`closed` | the product's eight statuses |
+| `in review` | — | not modelled. A finished job moves the request to `resolved`, which someone then confirms to `closed`; that two-step is the real equivalent and is seeded |
+| Department | — | no table exists |
+| PDF briefs, CSV reports | PNG images only | `ALLOWED_UPLOAD_TYPES` plus magic-byte validation; anything else would be a row the API refuses to serve |
+| "You were invited" notification | — | not one of the eight notification types |
+| Read-only user | tenant-created `Auditor (read-only)` role | system roles have no read-only one; a **custom** role with `request.view_all` + `report.view` is the supported way, and it is proved (reads 200, creating a request 403) |
+
+### 61.1 What was written
+
+`pnpm demo:seed` (`packages/db/src/demo/`) writes two tenants and nothing else:
+
+| | Acme Technology Solutions | Horizon Creative Agency |
+| --- | --- | --- |
+| Slug | `acme-technology-solutions` | `horizon-creative-agency` |
+| Members / roles | 9 / 7 | 9 / 7 |
+| Sites | 4 (HQ, R&D Lab, Data Center, Cairo Branch) | 4 (HQ Studio, Client Studio, Print Unit, Editing Suite) |
+| Requests | 40 | 40 |
+| Work orders / checklist items | 29 / 70 | 29 / 52 |
+| Comments | 18 | 11 |
+| Attachments (real PNGs) | 9 | 7 |
+| Notifications | 106 | 99 |
+| SLA clocks | 40 | 40 |
+
+Every request carries a requester from the tenant's own membership, a category, a
+unit where one exists, an activity timeline, and — where a job exists — a work order
+with a lead, sometimes a helper, a checklist, and a work log. Attachments are written
+**bytes first, row second** through the configured storage driver, so a crash leaves
+an unreferenced object rather than a row that promises an image.
+
+### 61.2 The three defects the first drafts had, and how each showed up
+
+1. **A dashboard entirely on fire.** The first SLA targets (4 h / 2 days) made 23 of
+   26 open requests overdue — a backlog no reviewer can read. Raised to 3 days / 5
+   days; the queue now reads 26 open, 13 overdue, 5 critical.
+2. **The worker escalating a fixture forever.** Seeded rows arrived with
+   `next_check_at` in the past, so the SLA scan did exactly what it is built to do:
+   a level per pass, 69 escalation notifications for 13 requests in ten minutes.
+   Overdue rows are now seeded **already breached at level 1** with `next_check_at`
+   a month ahead. The reminder sweep still finds real work — that is the part worth
+   demonstrating.
+3. **RLS that passed for the wrong reason.** The first isolation test read through
+   the container's owner connection, which is a superuser and bypasses every policy.
+   It now uses `fixflow_app`, and additionally asserts that a connection with **no**
+   tenant context sees zero rows rather than everything.
+
+### 61.3 Evidence
+
+**Automated** — `packages/db/src/demo/demo.integration.test.ts`, 6 cases on a real
+PostgreSQL: the graph is complete (every printed account exists, 40+ requests, 25+
+work orders, 5+ comments, 15+ attachments per tenant); a second run changes no count
+(`productionDemoSummary` before === after); each tenant's request ids are disjoint and
+one tenant's id returns nothing inside the other's context; every attachment row's
+bytes exist in storage, match `byte_size`, and start with the PNG magic; the reminder
+sweep finds targets in both tenants; the purge deletes exactly two slugs, cascades
+their children, removes their users, and **refuses** a slug whose id is not the
+seed's.
+
+**Live, against the hosted demo** (session-authenticated, not SQL):
+
+```text
+owner@acme.example.com      /auth/me 200  activeTenant 019f0001-…-0001
+                            /organizations/<acme>/maintenance-requests 200  25 rows
+owner@horizon.example.com   /organizations/<horizon>/… 200  25 rows
+ACME → HORIZON request      404        HORIZON → ACME request      404
+ACME → HORIZON comments     404
+/organizations/<acme>/dashboard 200  open 26 · overdue 13 · critical 5 · workload 10/8
+/organizations/<acme>/me/notifications 200  status_changed, sla_breached, comment
+<horizon lead inbox>        200  work_order_assigned, work_order_reminder
+auditor read 200 / create 403
+attachment url → signed R2 GET 200 image/png
+worker log                  reminder sweep found work · targets 45 → 23
+```
+
+The `work_order_reminder` rows were **not seeded**: the deployed worker's sweep
+discovered the unacknowledged work orders, queued them, and its processor created the
+notifications — with `MAIL_DRIVER=none`, so nothing was emailed.
+
+### 61.4 Gates
+
+`pnpm -r typecheck` ✓ ×7, `pnpm -r lint` ✓ ×7, `pnpm format:check` ✓, `pnpm knip` ✓,
+`pnpm test` exit 0 over **182 files / 1 474 tests** — shared 197/20 · contracts 6/1 ·
+db **229/26** (+6, +1: the demo suite) · api 611/67 · web 332/50 · worker 99/18.
+
+### 61.5 What is deliberately not there
+
+Departments, projects and an "in review" state do not exist and were not invented.
+PDF and CSV attachments cannot exist while uploads are images-only. There is no
+"invitation" notification type. The read-only user is a **custom** role, not a
+system one, so it is an example a tenant could delete. Departments would need a
+schema change and a product decision, not a seed.
 
 ### 60.7 Sentry provisioned — three projects, one real event, and one decision
 

@@ -145,3 +145,99 @@ A sandbox login can be checked by hand against a running API:
 DEMO_MODE=true pnpm -C apps/api dev
 curl -sS -X POST http://127.0.0.1:4000/api/v1/demo/sandbox -d '{}' -H 'content-type: application/json'
 ```
+
+---
+
+## 5. The production demo dataset — two tenants, 80 requests
+
+The demo tenant above is a _tour_: five requests, enough to click through once. This
+section describes the **production demo dataset**, a much larger fixture for showing
+the product to a customer, an investor or a technical reviewer, seeded by a separate
+command so the tour's expectations never move:
+
+```sh
+pnpm demo:seed      # create or repair both tenants
+pnpm demo:summary   # what is actually stored, per tenant
+pnpm demo:purge     # delete exactly these two tenants (needs --confirm)
+```
+
+### 5.1 The two tenants
+
+| Tenant                    | Slug                        | What it is                           |
+| ------------------------- | --------------------------- | ------------------------------------ |
+| Acme Technology Solutions | `acme-technology-solutions` | an in-house facilities team, 4 sites |
+| Horizon Creative Agency   | `horizon-creative-agency`   | a studio/agency, 4 sites             |
+
+Each has **9 members**, **7 roles** (the six system roles plus a tenant-created
+`Auditor (read-only)` role with `request.view_all` and `report.view`), 5 categories,
+4 properties with buildings and units, **40 requests** across all eight statuses,
+**29 work orders** with checklists and work logs, comments, real image attachments,
+notifications and a full set of SLA clocks.
+
+### 5.2 Accounts
+
+One password for every account: **`FixFlow!Demo2026`** — the same demo-only value the
+tenant above uses, hashed with argon2 by the product's own code. Neither seed will
+create these under `NODE_ENV=production` unless you also set
+`DEMO_SEED_ALLOW_PRODUCTION=true`, which is the point: a published password must be
+impossible to seed by accident.
+
+Acme Technology Solutions (`@acme.example.com`):
+
+| Address                                                     | Role                  | What to look at                                                    |
+| ----------------------------------------------------------- | --------------------- | ------------------------------------------------------------------ |
+| `owner@acme.example.com`                                    | `org_admin`           | everything, including members, roles and settings                  |
+| `pm@acme.example.com`                                       | `manager`             | the queue, assignment, SLA, vendors, reports                       |
+| `lead.facilities@acme.example.com`                          | `technician`          | «مهامي»: 10 open work orders and their checklists                  |
+| `lead.infrastructure@acme.example.com`                      | `technician`          | the second lead, for load and assignment                           |
+| `employee1@acme.example.com` … `employee4@acme.example.com` | `employee`            | the people who raise requests                                      |
+| `auditor@acme.example.com`                                  | `Auditor (read-only)` | reads every request and the reports, and cannot change any of them |
+
+Horizon Creative Agency (`@horizon.example.com`) is the same shape:
+`owner@`, `pm@`, `lead.studio@`, `lead.production@`, `employee1@`…`employee4@`,
+`auditor@`.
+
+**Every address uses `.example.com`,** the reserved domain. Mail to it can never
+reach a real person, which is the other half of why the demo runs `MAIL_DRIVER=none`.
+
+### 5.3 The brief's vocabulary, mapped onto what exists
+
+The dataset was specified in the language of a project tracker — projects, tasks,
+departments, an "in review" column. FixFlow has none of those entities, and adding
+them would have been inventing a product rather than seeding one. What exists is
+used instead, and the mapping is stated rather than implied:
+
+| Brief            | FixFlow                                  | Note                                                                                                                    |
+| ---------------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Organization     | `organizations`                          | direct                                                                                                                  |
+| Department       | —                                        | no table; not modelled, so not seeded                                                                                   |
+| Project          | `properties` (+ buildings, units)        | has a name, code and address, but **no status, priority or progress column**; those are derived from the work inside it |
+| Task             | `maintenance_requests`                   | the unit of work: title, description, requester, priority, status, timestamps                                           |
+| Sub-task         | `work_orders` + `work_order_tasks`       | a request fans out into jobs, each with a checklist                                                                     |
+| `backlog`/`todo` | request `pending`                        | filed, not yet dispatched                                                                                               |
+| `in progress`    | request `in_progress`                    | direct                                                                                                                  |
+| `in review`      | —                                        | not modelled; a finished job moves the request to `resolved`, which a manager or requester then confirms (`closed`)     |
+| `blocked`        | request `waiting_parts`                  | the product's only "waiting on something external" state                                                                |
+| `completed`      | request `closed`, work order `completed` | direct                                                                                                                  |
+| Overdue          | SLA instance past its target             | computed by the SLA engine, not a status                                                                                |
+
+Attachments are **images only** — `ALLOWED_UPLOAD_TYPES` is PNG/JPEG/WebP and the
+server checks magic bytes, so a seeded "PDF brief" or "CSV report" would be a row the
+API refuses to serve. The seed writes real PNGs through the configured storage driver
+and only inserts the row after the object is written.
+
+### 5.4 Determinism, idempotency and reset
+
+- Every row has a **fixed id** derived from its tenant, kind and index, and every
+  insert is `on conflict do nothing`. A second run adds nothing; a run that died
+  halfway is repaired by the next one.
+- Dates are measured from one anchor (now, or `DEMO_SEED_AT` for a reproducible
+  graph), so the dataset looks current without changing shape between runs.
+- `pnpm demo:purge` deletes only those two slugs, and **refuses** when a slug exists
+  with any id other than the one the seed would have written.
+- Reset is purge → seed. Nothing else in the database is read or written.
+
+Verified by `packages/db/src/demo/demo.integration.test.ts` (6 cases): the graph is
+complete, a second run changes no count, each tenant's rows are invisible inside the
+other's RLS context, every attachment row has matching bytes in storage, the reminder
+sweep finds work in both tenants, and the purge refuses a mismatched id.
