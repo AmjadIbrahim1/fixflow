@@ -68,3 +68,7 @@ Thumbs.db
 
 # playwright session cookies (local demo tenant only)
 e2e/.auth/
+
+# Python build artefacts from the document generator
+__pycache__/
+*.pyc

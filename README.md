@@ -6,24 +6,70 @@ A multi-tenant maintenance and service-management platform for property managers
 compounds, and office buildings: a resident reports an issue, the operations team triages it, a
 technician does the work against an SLA, and the manager watches the numbers.
 
+<p align="center">
+  <img src="docs/assets/readme/banner.svg" alt="FixFlow — maintenance operations, under control" width="100%">
+</p>
+
+<p align="center">
+  <a href="https://fixflow-amjadibrahim218-3119s-projects.vercel.app"><img alt="Live demo" src="https://img.shields.io/badge/Live%20demo-open-0f766e?style=flat-square"></a>
+  <img alt="Typecheck" src="https://img.shields.io/badge/typecheck-7%20packages-0f766e?style=flat-square">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-1%20479%20%C2%B7%20183%20files-0f766e?style=flat-square">
+  <img alt="Lint" src="https://img.shields.io/badge/lint-zero%20warnings-0f766e?style=flat-square">
+  <img alt="Isolation" src="https://img.shields.io/badge/isolation-row--level%20security%20%2B%20composite%20FKs-0b3f3c?style=flat-square">
+  <img alt="Locales" src="https://img.shields.io/badge/locales-ar%20%2B%20en%20(RTL)-0b3f3c?style=flat-square">
+</p>
+
 This is a portfolio build written to production standards. Where something is not finished, this
 README says so instead of showing a screenshot of it.
 
 ---
 
+## Live deployment
+
+|                   |                                                                                  |
+| ----------------- | -------------------------------------------------------------------------------- |
+| **Web app**       | <https://fixflow-amjadibrahim218-3119s-projects.vercel.app>                      |
+| **API**           | <https://fixflow-api-0l3s.onrender.com> — `/health/ready`, `/health/queues`      |
+| **Sign in**       | `owner@acme.example.com` · `FixFlow!Demo2026`                                    |
+| **Second tenant** | `owner@horizon.example.com` — same password, and it can see nothing of the first |
+
+The demo runs in **demo mode**: email delivery is wired but switched off, so accounts are activated
+immediately and a banner on every page says why. Both tenants are seeded
+(`pnpm demo:seed`) with 9 people each, 4 sites, 40 requests in every supported state, 29 work orders,
+comments, real image attachments and a live notification mix.
+
+---
+
 ## Screenshots
 
-|                                                                  |                                                                   |
-| ---------------------------------------------------------------- | ----------------------------------------------------------------- |
-| ![The landing page](docs/images/landing-ar.png)                  | ![The operations dashboard](docs/images/dashboard-ar.png)         |
-| The landing page (Arabic, light)                                 | The dashboard: open requests, overdue SLA, workload               |
-| ![The request queue](docs/images/requests-ar.png)                | ![A request with its timeline](docs/images/request-detail-ar.png) |
-| The request queue with SLA badges                                | One request: status, evidence, and the activity timeline          |
-| ![The dashboard in dark mode](docs/images/dashboard-ar-dark.png) | ![The dashboard in English](docs/images/dashboard-en.png)         |
-| The same dashboard, dark                                         | The same product, English and LTR                                 |
+|                                                                  |                                                                              |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| ![The landing page](docs/images/landing-ar.png)                  | ![The operations dashboard](docs/images/dashboard-ar.png)                    |
+| The landing page (Arabic, light)                                 | The dashboard: open requests, overdue SLA, workload                          |
+| ![The request queue](docs/images/requests-ar.png)                | ![A request with its timeline](docs/images/request-detail-ar.png)            |
+| The request queue with SLA badges                                | One request: status, evidence, and the activity timeline                     |
+| ![The dashboard in dark mode](docs/images/dashboard-ar-dark.png) | ![The dashboard in English](docs/images/dashboard-en.png)                    |
+| The same dashboard, dark                                         | The same product, English and LTR                                            |
+| ![The overdue queue](docs/images/sla-overdue.png)                | ![Registration on the demo deployment](docs/images/register-demo-banner.png) |
+| The overdue queue: what the SLA engine has flagged               | Registration in demo mode, with the notice that explains the email state     |
 
 Captured from the seeded demo tenant with Playwright; the script is deliberately not in the
 repository because it is a documentation tool, not a gate.
+
+---
+
+## Architecture
+
+<p align="center">
+  <img src="docs/deliverables/assets/architecture.png" alt="FixFlow architecture: browser, edge, API, worker, database, Redis, object storage" width="100%">
+</p>
+
+Two processes, one database. The browser holds no authority: every permission decision and every
+tenant boundary is enforced on the server, and the database enforces the tenant boundary again
+underneath it with row-level security. Everything slow — notification batching, the SLA scan, the
+reminder sweep, PDF and CSV exports — is a queue job in the worker, so a request never waits for it.
+The reasoning behind each line is in [`docs/architecture/`](docs/architecture) and
+[`docs/decisions/`](docs/decisions).
 
 ---
 
@@ -51,13 +97,10 @@ repository because it is a documentation tool, not a gate.
 | **Billing**             | Invoices from a work order, EGP-only `numeric(12,2)` money, a state machine with reasoned voids, payments that cannot overpay, and an immutable PDF snapshot verified by hash                                                                                                          |
 | **API**                 | REST under `/api/v1`, Zod-validated, OpenAPI 3.1 + Swagger UI generated from the same contracts, `x-request-id` on every response ([conventions](docs/api/conventions.md), [ERD](docs/database/erd.md))                                                                                |
 | **Operations**          | Docker images, a production compose profile, Render/Vercel blueprints, Sentry with release tags and a PII scrub, a queue-backlog probe, and an expiring public sandbox ([demo](docs/demo.md), [observability](docs/observability.md))                                                  |
-| **Quality**             | 1461 tests across 179 files, 80% coverage floors on the domain packages, 9 Playwright journeys, and five required CI checks ([docs/ci.md](docs/ci.md))                                                                                                                                 |
+| **Quality**             | 1 479 tests across 183 files, 80% coverage floors on the domain packages, 9 Playwright journeys, and five required CI checks ([docs/ci.md](docs/ci.md))                                                                                                                                |
 
 Not built, and not pretended otherwise:
 
-- **A public demo URL.** The deployment configuration exists and is validated
-  ([the runbook](docs/deployment/production-demo.md)), but no provider account is attached to this
-  repository, so no URL is claimed here.
 - **A payment gateway.** Billing is internal and EGP-only; the gateway is a documented stub.
 - **An audit log**, except the minimal impersonation record; **a calendar view**; **a custom domain**
   (the `/api` proxy keeps the session cookie first-party without one).
@@ -75,9 +118,9 @@ The plan and the full history are in [`docs/planning/Plan.md`](docs/planning/Pla
 **Frontend** React 19 · Vite · TypeScript · React Router · Tailwind v4 · Radix + shadcn-style
 primitives · TanStack Query · TanStack Table · Zustand · React Hook Form + Zod · i18next
 
-**Backend** Node 22 (ESM) · Express 5 · TypeScript · Zod · Drizzle ORM + `pg` · PostgreSQL 17 ·
-Redis (sessions, rate limits, queues) · BullMQ · Socket.IO · nodemailer/Resend · Argon2 · Pino ·
-zod-to-openapi + Swagger UI
+**Backend** Node 22 (ESM) · Express 5 · TypeScript · Zod · Drizzle ORM + `pg` · PostgreSQL
+(17 in the compose profile, 18 in the hosted demo) · Redis (sessions, rate limits, queues) · BullMQ ·
+Socket.IO · nodemailer/Resend · Argon2 · Pino · zod-to-openapi + Swagger UI
 
 **Quality** Vitest · Supertest · Testcontainers · Testing Library · Playwright · ESLint · Prettier ·
 husky + lint-staged + commitlint · GitHub Actions
@@ -114,6 +157,7 @@ docker compose -f infrastructure/compose/docker-compose.yml up -d   # Postgres 5
 cp .env.example .env && openssl rand -base64 32                     # put the output in SESSION_SECRET
 pnpm install
 pnpm db:migrate && pnpm db:seed                                     # schema, roles, grants, demo data
+pnpm demo:seed                                                      # the two large demo tenants (optional)
 pnpm dev                                                            # API :4000, worker, web :5173
 ```
 
@@ -282,6 +326,28 @@ The six architectural decisions are recorded as ADRs:
 | [0004](docs/decisions/0004-rls-as-enforcement.md)    | Row-level security as the enforcement point |
 | [0005](docs/decisions/0005-sessions-over-jwt.md)     | Server sessions in Redis, not JWT           |
 | [0006](docs/decisions/0006-rest-and-openapi.md)      | REST + OpenAPI, not tRPC                    |
+
+---
+
+## Documentation
+
+The full specification set lives in [`docs/deliverables/`](docs/deliverables) — **29 documents** in
+Word and PDF, generated from one styled builder (`python tools/docs/build_srs.py`) so the cover,
+typography and table treatment are identical in all of them:
+
+| Group                  | Documents                                                                                                                                                                                                                           |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Product definition** | Purpose · Intended Audience · Product Perspective · Product Functions · User Classes and Characteristics · Glossary                                                                                                                 |
+| **Requirements**       | Non Functional Requirements · Software Quality Attributes · Business Rules · Design and Implementation Constraints · Assumptions and Dependencies                                                                                   |
+| **Design**             | Architecture · [ERD](docs/deliverables/ERD.docx) · [Use Case Diagram](docs/deliverables/Use%20Case%20Diagram.docx) · Front-end Timeline · Hardware/Software/Communication Interfaces · [backend.pdf](docs/deliverables/backend.pdf) |
+| **Delivery**           | Implementation Plan · Deployment Plan · Testing Document · Project Documentation · Risk Register · Release Notes                                                                                                                    |
+| **For people**         | Proposal · User Documentation · User Manual                                                                                                                                                                                         |
+| **Reference**          | Reference · Document Conventions                                                                                                                                                                                                    |
+
+The engineering notes stay in [`docs/`](docs): [`architecture/`](docs/architecture),
+[`database/`](docs/database), [`deployment/`](docs/deployment), [`security-audit/`](docs/security-audit),
+[`demo.md`](docs/demo.md), [`observability.md`](docs/observability.md) and the
+[delivery log](docs/planning/project.md) with every defect and reversal.
 
 ---
 

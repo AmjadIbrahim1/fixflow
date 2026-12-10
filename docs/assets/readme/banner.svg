@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 240" width="1200" height="240" role="img" aria-label="FixFlow — maintenance operations, under control">
+  <title>FixFlow — maintenance operations, under control</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#07242b"/>
+      <stop offset="55%" stop-color="#0b3f3c"/>
+      <stop offset="100%" stop-color="#0f766e"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="45%" stop-color="#8ff0e2" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="ink" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#c7f3ec"/>
+    </linearGradient>
+    <pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse">
+      <circle cx="1.4" cy="1.4" r="1.4" fill="#7fe6d8" opacity="0.16"/>
+    </pattern>
+  </defs>
+
+  <style>
+    .sheen { animation: sweep 7s ease-in-out infinite; }
+    .rise { opacity: 0; animation: rise .9s ease-out forwards; }
+    .d1 { animation-delay: .15s; }
+    .d2 { animation-delay: .45s; }
+    .d3 { animation-delay: .75s; }
+    .d4 { animation-delay: 1.05s; }
+    .pulse { animation: pulse 2.6s ease-in-out infinite; transform-origin: center; }
+    .p2 { animation-delay: .5s; }
+    .p3 { animation-delay: 1s; }
+    .rule { stroke-dasharray: 6 10; animation: march 3.4s linear infinite; }
+
+    @keyframes sweep {
+      0%   { transform: translateX(-620px); }
+      55%  { transform: translateX(620px); }
+      100% { transform: translateX(620px); }
+    }
+    @keyframes rise {
+      from { opacity: 0; transform: translateY(14px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: .35; transform: scale(.85); }
+      50%      { opacity: 1;   transform: scale(1.15); }
+    }
+    @keyframes march { to { stroke-dashoffset: -32; } }
+
+    @media (prefers-reduced-motion: reduce) {
+      .sheen, .rise, .pulse, .rule { animation: none; }
+      .rise { opacity: 1; }
+    }
+  </style>
+
+  <rect width="1200" height="240" fill="url(#bg)"/>
+  <rect width="1200" height="240" fill="url(#grid)"/>
+  <g class="sheen">
+    <rect x="-160" y="-40" width="320" height="320" fill="url(#sheen)" transform="rotate(12 0 0)"/>
+  </g>
+
+  <!-- Logo mark: a rounded square with a wrench-and-check abstraction -->
+  <g transform="translate(72,72)">
+    <rect width="96" height="96" rx="24" fill="#0f766e" stroke="#8ff0e2" stroke-opacity="0.5"/>
+    <path d="M30 62 L44 76 L68 40" fill="none" stroke="#e8fffb" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="72" cy="26" r="7" fill="#8ff0e2" class="pulse"/>
+  </g>
+
+  <text x="208" y="112" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="62" font-weight="700" fill="url(#ink)" class="rise">FixFlow</text>
+  <text x="210" y="152" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="21" fill="#9fe4da" class="rise d1">Maintenance operations, under control</text>
+
+  <g class="rise d2" transform="translate(210,178)">
+    <rect width="252" height="30" rx="15" fill="#ffffff" fill-opacity="0.08" stroke="#8ff0e2" stroke-opacity="0.35"/>
+    <circle cx="17" cy="15" r="5" fill="#34d399" class="pulse"/>
+    <text x="32" y="20" font-family="Segoe UI, Inter, sans-serif" font-size="13" fill="#d8fff7">Multi-tenant · SLA · Arabic RTL</text>
+  </g>
+
+  <g class="rise d3" transform="translate(474,178)">
+    <rect width="196" height="30" rx="15" fill="#ffffff" fill-opacity="0.08" stroke="#8ff0e2" stroke-opacity="0.35"/>
+    <circle cx="17" cy="15" r="5" fill="#fbbf24" class="pulse p2"/>
+    <text x="32" y="20" font-family="Segoe UI, Inter, sans-serif" font-size="13" fill="#d8fff7">1 479 tests · 183 files</text>
+  </g>
+
+  <g class="rise d4" transform="translate(682,178)">
+    <rect width="176" height="30" rx="15" fill="#ffffff" fill-opacity="0.08" stroke="#8ff0e2" stroke-opacity="0.35"/>
+    <circle cx="17" cy="15" r="5" fill="#38bdf8" class="pulse p3"/>
+    <text x="32" y="20" font-family="Segoe UI, Inter, sans-serif" font-size="13" fill="#d8fff7">Row-level security</text>
+  </g>
+
+  <!-- Right side: a small operational motif -->
+  <g transform="translate(860,54)" class="rise d2">
+    <rect width="272" height="132" rx="16" fill="#ffffff" fill-opacity="0.06" stroke="#8ff0e2" stroke-opacity="0.22"/>
+    <text x="20" y="30" font-family="Segoe UI, Inter, sans-serif" font-size="12" fill="#9fe4da" letter-spacing="1.4">OPEN WORK</text>
+    <text x="20" y="72" font-family="Segoe UI, Inter, sans-serif" font-size="34" font-weight="700" fill="#ffffff">26</text>
+    <text x="92" y="72" font-family="Segoe UI, Inter, sans-serif" font-size="13" fill="#9fe4da">in flight</text>
+    <line x1="20" y1="88" x2="252" y2="88" stroke="#8ff0e2" stroke-opacity="0.3" class="rule"/>
+    <text x="20" y="112" font-family="Segoe UI, Inter, sans-serif" font-size="12" fill="#9fe4da">overdue 13 · critical 5</text>
+    <g transform="translate(196,96)">
+      <rect x="0" y="0" width="8" height="22" rx="3" fill="#34d399" opacity="0.85"/>
+      <rect x="13" y="-8" width="8" height="30" rx="3" fill="#34d399" opacity="0.6"/>
+      <rect x="26" y="4" width="8" height="18" rx="3" fill="#fbbf24" opacity="0.85"/>
+      <rect x="39" y="-3" width="8" height="25" rx="3" fill="#34d399" opacity="0.7"/>
+    </g>
+  </g>
+</svg>
