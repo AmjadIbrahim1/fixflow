@@ -2,7 +2,7 @@
 
 > **Living document.** Every completed task gets a status row ticked and a log line appended. Read this first when resuming a session; read `Plan.md` for the full task detail.
 >
-> **Last updated:** 2026-12-10 (**P13-T19 — the demo is deployed and proved live**, §60). Neon PostgreSQL 18, Render (API + worker), Vercel, Cloudflare R2, and a Render Key Value in place of Redis. Two defects existed only on the provider and are fixed with regression tests: `ALTER ROLE … NOSUPERUSER` is refused to a non-superuser (so the first `preDeployCommand` failed), and `CREATE OR REPLACE FUNCTION uuidv7()` cannot replace the PostgreSQL 18 built-in. The `0.3.1` image's own pre-deploy migrated the hosted database, so the fix is proved where it mattered. Live now: `/health/ready` and `/health/queues` **200**, a login through the Vercel origin sets an `HttpOnly; Secure` session, an Arabic PDF exports, an attachment survives presign → upload → attach → signed download byte for byte in R2, and `admin@garden.demo` reads tenant 1's request as **404**. **Still open:** a verified Resend sending domain (`MAIL_DRIVER=none` until then), a Sentry DSN, Neon PITR confirmation, and the paid-model DAST re-run.
+> **Last updated:** 2026-12-10 (**P13-T19 — the demo is deployed and proved live**, §60). Neon PostgreSQL 18, Render (API + worker), Vercel, Cloudflare R2, and a Render Key Value in place of Redis. Two defects existed only on the provider and are fixed with regression tests: `ALTER ROLE … NOSUPERUSER` is refused to a non-superuser (so the first `preDeployCommand` failed), and `CREATE OR REPLACE FUNCTION uuidv7()` cannot replace the PostgreSQL 18 built-in. The `0.3.1` image's own pre-deploy migrated the hosted database, so the fix is proved where it mattered. Live now: `/health/ready` and `/health/queues` **200**, a login through the Vercel origin sets an `HttpOnly; Secure` session, an Arabic PDF exports, an attachment survives presign → upload → attach → signed download byte for byte in R2, and `admin@garden.demo` reads tenant 1's request as **404**. **Still open:** a verified Resend sending domain (`MAIL_DRIVER=none` until then), Neon PITR confirmation, the paid-model DAST re-run, and one owner decision on source maps (§60.7).
 >
 > **2026-12-09 (§59):** (**P13-T18 — the final audit's four launch conditions are closed, and the restore drill found a real schema defect**, §59). Releases no longer publish source maps; the web origin declares CSP/HSTS/XFO/Referrer-Policy with `script-src 'self'`; CI fails on new high production advisories, with Dependabot and SHA-pinned actions; and the backup runbook now has an executed drill behind it — 389 792 B restored in 2.70 s with identical counts, and a `public.unaccent()` defect the first run exposed. The worker refuses to boot on a discovery connection that cannot see tenants. Gates: **1461 tests / 179 files**, typecheck ×7, lint ×7, build ×7, `knip`, `format:check`, `duplicates`, `audit:gate`. **Still open (account/edge):** Neon PITR confirmation, deployed role attributes, live-edge headers, paid DAST, and the deployed demo URL.
 >
@@ -17,7 +17,7 @@
 | Item                   | Value                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Current phase          | **P13 — DevOps & Production Demo. P13-T1 ✅ … P13-T19 ✅ — the phase exit gate is closed and the demo is live.** Neon PostgreSQL 18 with the roles and the two-organization seed, Render for the API and the worker, Vercel for the web tier, Cloudflare R2 for attachments, and a Render Key Value in place of Redis (§60). |
-| Next task              | **Three provider-side actions, then the demo can be announced** — a verified Resend sending domain (then `MAIL_DRIVER=resend` with `RESEND_API_KEY` and `MAIL_FROM`), a Sentry DSN per process plus the two alert rules, and Neon PITR confirmed in the console with the restore drill repeated against the hosted project. None of them is code; all three are listed in `docs/deployment/production-demo.md` §12.3. |
+| Next task              | **Two provider-side actions and one decision, then the demo can be announced** — a verified Resend sending domain (then `MAIL_DRIVER=resend` with `RESEND_API_KEY` and `MAIL_FROM`), and Neon PITR confirmed in the console with the restore drill repeated against the hosted project. Sentry is provisioned (§60.7) but its two alert rules are still dashboard settings. The decision: source maps stay off (a release must not publish its own source), so web stack frames are unsymbolicated — that trade-off is the owner's to confirm. All of it is listed in `docs/deployment/production-demo.md` §12.3. |
 | App root               | `fixflow/` (git repo; this task — the Sentry wiring, the shared scrubber, the queue probe, and the observability docs — is the HEAD commit on `main`; see `git log -1`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | Demoable milestone     | **the vertical slice is usable end to end through the API and the browser, with a live service level, an administrable tenant, and a bill at the end**: raise a request with photos → triage → split into work orders with checklists → assign → technician starts, pauses, completes → request status follows with the timeline; the same request carries an SLA badge in the list, on the board card, and on its detail page, appears in the dispatcher's overdue queue once late, and is escalated once per level by the worker's scan; the organization is administrable — members, invitations, roles, its own identity and policies, and a deletion whose old links and stale sessions both stop working; and a completed job becomes an invoice that is issued into a fixed PDF, paid without overpayment, and corrected only by a reasoned void |
 | Blockers               | **None.** The GitHub billing lock cleared; the hosted run is green. Every local gate and both the Docker and hosted-CI proofs are green.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
@@ -5035,8 +5035,9 @@ than the 219 in §59 because of this session's four new tests.
 - **Email is off, not broken.** `MAIL_DRIVER=none` is the documented public-demo
   state; notification jobs complete and the in-app half is durable. A verified
   Resend domain plus `RESEND_API_KEY` and `MAIL_FROM` is the switch.
-- **Sentry is wired, not provisioned.** No DSN anywhere means no telemetry, which
-  is supported; the three projects and the two alert rules are account settings.
+- **Sentry was wired, and is now provisioned** (§60.7): three projects, a DSN on
+  every process, and one real event confirmed from production. What remains there is
+  the two alert rules, which are dashboard settings, and the source-map decision.
 - **Neon PITR** retention is still confirmed in the console, not in this file, and
   the restore drill from §59.4 has not been repeated against the hosted project.
 - **Realtime on Vercel** stays on Socket.IO long-polling: Vercel rewrites do not
@@ -5078,3 +5079,67 @@ which is E-83 behaving in the deployed build rather than in a test.
 
 The lesson for the exit gate: "the live URL returns 200" is not the gate. The gate is
 a person, in a browser, on the deployed origin.
+
+### 60.7 Sentry provisioned — three projects, one real event, and one decision
+
+§60 left Sentry "wired, not provisioned" because the MCP connection had expired. The
+owner started an agent handoff from Sentry instead, which installs the Sentry CLI and
+signs it in; the CLI route is the preferred one in Sentry's own agent guide, so that
+is what was used (`sentry auth status` → connected as `amjad-ibrahim`).
+
+**Projects.** The organization had none. Three were created, one per SDK init call,
+matching the names `docs/deployment/production-demo.md` §6 already specified:
+
+| Project | Platform | DSN |
+| --- | --- | --- |
+| `fixflow-api` | `node` | set on the Render API |
+| `fixflow-worker` | `node` | set on the Render worker |
+| `fixflow-web` | `javascript-react` | set on Vercel and baked in at build time |
+
+`SENTRY_ENVIRONMENT=production` and `RELEASE_VERSION=0.3.1` were already on both
+Render services; the web app needed `VITE_SENTRY_DSN`, `VITE_SENTRY_ENVIRONMENT` and
+`VITE_RELEASE_VERSION` plus a rebuild, because a Vite build bakes them in. The built
+chunk `assets/sentry-reporter-*.js` was fetched from the live origin and does contain
+the DSN, which is the check that the variable reached the bundle rather than just the
+project settings.
+
+**One real error, from production.** The SDKs report through the app's own seams —
+the router's `RouteError` boundary and the query client's 5xx hook for the web, the
+job reporter for the worker — so an arbitrary thrown script would prove nothing. A
+genuine failure was produced instead: the API's R2 secret was set to an invalid value
+and an attachment was uploaded, which is a real S3 write and a real 500.
+
+| Evidence | Value |
+| --- | --- |
+| Issue | `FIXFLOW-API-1` — `SignatureDoesNotMatch: …` |
+| URL | https://amjad-ibrahim.sentry.io/issues/167013114/ |
+| Tag `release` | `0.3.1` |
+| Tag `environment` | `production` |
+| Tag `request id` | `19244471-c7f4-4f92-b474-2ccab0da5279` |
+| `server_name` | the Render API instance |
+
+That last row is the point: P13-T5 claimed a thrown error appears in Sentry with its
+request id; until today that was proved at a recording transport, not in production.
+The secret was then restored, an upload answered **200** again, the issue was
+resolved, and the organization now has **no unresolved issues** — which is the wording
+Phase 13's exit gate asked for.
+
+One attempt failed first and is worth keeping: the PDF renderer's
+`PDF_BROWSER_PATH` was set to a nonexistent binary to provoke the export route, and
+the export still answered **200**. That is P13-T1 working as designed — a stale
+browser path falls back to the platform search rather than taking reports down.
+
+**Still unobserved, and said plainly:** `fixflow-web` and `fixflow-worker` have valid
+DSNs but have not produced an event yet. Their reporters are narrower (an error or a
+failed job, not any thrown line), so the first real one will land on its own; forcing
+one means a temporary trigger route and a second deploy. This file does not claim a
+confirmed result for either.
+
+**The decision.** Step 8 of the guide wants readable production stack traces, which
+for JavaScript means source maps. This release deliberately publishes none: F1 of
+§59 removed them because a map ships the original TypeScript next to the bundle, and
+nginx 404s `*.map` as a second defence. Keeping that means minified frames for a
+customer's error in the browser. The two cannot both hold, and it is the owner's call:
+keep the source private (accept unreadable web frames), or publish maps to Sentry
+only, with an auth token at build time and `sourcemap upload`, which sends them to
+Sentry without serving them from the origin.
