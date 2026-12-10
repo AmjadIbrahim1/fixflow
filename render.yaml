@@ -88,8 +88,14 @@ services:
       # because Render's image services do not expose the tag they pulled.
       - key: RELEASE_VERSION
         sync: false
+      # The hosted deployment is a public demonstration, so registration must not
+      # wait for an inbox: with this on, `AuthService` creates the account already
+      # verified and never queues a verification message (P15). It also turns off
+      # the in-process email and notification queues — a demo sends nothing even
+      # if `MAIL_DRIVER` were misconfigured — and enables `/api/v1/demo/sandbox`.
+      # A real customer's workspace sets this to 'false'.
       - key: DEMO_MODE
-        value: 'false'
+        value: 'true'
 
   - type: worker
     name: fixflow-worker
@@ -160,5 +166,7 @@ services:
       # because Render's image services do not expose the tag they pulled.
       - key: RELEASE_VERSION
         sync: false
+      # Mirrors the API: the worker tags what it logs as demo, and a demo sends no
+      # mail regardless of `MAIL_DRIVER` (P15).
       - key: DEMO_MODE
-        value: 'false'
+        value: 'true'

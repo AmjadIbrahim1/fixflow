@@ -802,18 +802,42 @@
         "update_status": "Update work-order status",
         "log": "Log time and notes"
       },
-      "member": { "manage": "Manage members" },
-      "role": { "manage": "Manage roles and permissions" },
-      "organization": { "manage": "Rename and delete the organization" },
-      "preventive": { "manage": "Plan preventive maintenance" },
-      "property": { "manage": "Manage properties and units" },
-      "asset": { "manage": "Manage assets" },
-      "category": { "manage": "Manage categories" },
-      "sla": { "manage": "Manage service levels" },
-      "vendor": { "manage": "Manage vendors" },
-      "quote": { "approve": "Approve vendor quotes" },
-      "report": { "view": "View reports and the dashboard" },
-      "invoice": { "manage": "Manage invoices" }
+      "member": {
+        "manage": "Manage members"
+      },
+      "role": {
+        "manage": "Manage roles and permissions"
+      },
+      "organization": {
+        "manage": "Rename and delete the organization"
+      },
+      "preventive": {
+        "manage": "Plan preventive maintenance"
+      },
+      "property": {
+        "manage": "Manage properties and units"
+      },
+      "asset": {
+        "manage": "Manage assets"
+      },
+      "category": {
+        "manage": "Manage categories"
+      },
+      "sla": {
+        "manage": "Manage service levels"
+      },
+      "vendor": {
+        "manage": "Manage vendors"
+      },
+      "quote": {
+        "approve": "Approve vendor quotes"
+      },
+      "report": {
+        "view": "View reports and the dashboard"
+      },
+      "invoice": {
+        "manage": "Manage invoices"
+      }
     },
     "errors": {
       "permissionNotHeld": "You cannot grant or deny a permission you do not hold.",
@@ -956,6 +980,14 @@
       "amountInvalid": "Amounts must be a number with at most two decimals.",
       "taxInvalid": "The tax rate must be between 0 and 100.",
       "reasonRequired": "Say why the invoice is being voided."
+    }
+  },
+  "demo": {
+    "banner": {
+      "label": "Demo notice",
+      "title": "Live production demo",
+      "body": "Email delivery through Resend is wired into the system, but sending is switched off because this demo is not attached to a verified custom domain. Accounts are therefore activated immediately, without any email being sent.",
+      "dismiss": "Dismiss notice"
     }
   }
 }

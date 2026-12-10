@@ -67,6 +67,10 @@ const KEY_PREFIXES = [
   'preventive.',
   // P11-T2: invoices, their lines, payments, and the fixed issue document.
   'billing.',
+  // P15: the demo strip. Its own group rather than `auth.` because the banner is
+  // mounted on the landing page and inside the workspace too, so its copy is not
+  // the sign-in screen's.
+  'demo.',
 ];
 
 function lookup(locale: unknown, key: string): unknown {
