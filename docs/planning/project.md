@@ -4978,7 +4978,7 @@ migrations applied` · `roles re-applied after migrations`.
 | --- | --- | --- |
 | Database | Neon project `snowy-bar-70815131`, **PostgreSQL 18**, `us-east-2`, db `neondb` | 42 public tables, 39 policies, roles applied, seed loaded |
 | Roles | `fixflow_app` `LOGIN NOBYPASSRLS` · `fixflow_discovery` `LOGIN BYPASSRLS` · `fixflow_readonly` `NOLOGIN` | read back from `pg_roles` after the run |
-| Cache / queues | Render Key Value `fixflow-redis`, `noeviction`, persistence off | all eight queues readable |
+| Cache / queues | Upstash Redis `FixFlow` (`rediss://`), eviction disabled (§66) | all eight queues readable |
 | Object storage | Cloudflare R2 `fixflow-uploads` (EEUR), bucket-scoped token, Object Read & Write | object keys `tenants/<tenant>/<upload>` |
 | API | Render `fixflow-api-0l3s`, image `0.3.1`, `1c-2g`, virginia | live, health green |
 | Worker | Render `fixflow-worker-0l3s`, image `0.3.1` | `worker started`, sweeps find work |
@@ -5415,3 +5415,75 @@ from the new origin too. Adding a third deployment means appending an origin to 
 is no wildcard, deliberately, because an allowed origin is a CSRF decision and `*` would undo it.
 `WEB_PUBLIC_URL` still points at the original deployment; it is used for links in email, and mail is
 disabled on this demo, so it was left alone rather than silently rewritten.
+
+---
+
+## 66. Redis moved to Upstash with one variable, and no new library (2026-12-10)
+
+The demo had been running its sessions, rate-limit counters and BullMQ queues on a Render Key Value
+instance (`fixflow-redis`, free, virginia, `noeviction`, persistence off). It now runs the same three
+workloads on **Upstash Redis `FixFlow`** over TLS.
+
+**No code changed.** The product reaches Redis through ioredis and Upstash serves the same protocol, so
+`REDIS_URL` is the whole integration:
+
+```
+rediss://default:<password>@tolerant-jackal-194493.upstash.io:6379
+```
+
+The `@upstash/redis` REST client was deliberately not added. Nothing in this codebase would call it,
+and an unused module fails the `knip` gate — the same gate that caught eighteen dead exports in §61.
+Adding a second client for one store would also mean two connection paths to keep in step.
+
+Two settings made the move safe rather than hopeful, and both were already correct in the worker:
+`maxRetriesPerRequest: null` (BullMQ blocks on `BZPOPMIN`; a finite retry limit turns a normal block
+into a thrown error) and `enableReadyCheck: false`.
+
+### 66.1 Evidence
+
+Pre-flight, against the new endpoint from the worker package with a throwaway script:
+
+```
+PING 67 ms · connected in 364 ms · SET/GET/INCR ok
+BullMQ: one job added, consumed, completed → {"ok":true,"jobId":"1","returned":{"echoed":42}}
+```
+
+That last line is the one worth having: a job actually round-tripped through blocking commands before
+production depended on them.
+
+After switching both services and letting them redeploy:
+
+| Check | Result |
+| --- | --- |
+| `/health/ready` | `200 {"database":"ok","redis":"ok"}` |
+| `/health/queues` | `200`, eight queues, `totalBacklog 0`, `failed 0` |
+| `POST /auth/login` then `GET /auth/me` | `200`, `200` — the session was written to and read back from Upstash |
+| worker boot | `worker started`, `consuming [cleanup, email, notifications, reminders, exports]` |
+| worker sweep | `reminder sweep found work · targets 35, queued 35` — three seconds after boot |
+
+Three seconds is what makes that last row interesting: the sweep read PostgreSQL, enqueued
+thirty-five jobs into Upstash and the processor consumed them. The queue path is proven, not assumed.
+
+### 66.2 Consequences
+
+- **Every existing session was invalidated** by the move, because the session records lived in the old
+  store. That is correct behaviour and needs no migration; the demo accounts sign in again.
+- **Eviction must stay disabled**, and it cannot be read from the connection: Upstash answers
+  `CONFIG GET maxmemory-policy` with an empty array. That setting is verified in the console. A
+  session store that evicts logs people out; a queue that evicts loses jobs.
+- **Command billing is the number to watch.** Upstash bills per command on pay-as-you-go and BullMQ
+  polls continuously; Upstash itself recommends a Fixed plan for queue workloads.
+- **The old Key Value service is idle, not yet deleted.** It holds nothing the product reads, and
+  `render.yaml` never declared it (it is created by hand). Deleting it is a dashboard action — see
+  §66.3.
+
+### 66.3 The one step that needs a human
+
+The Render MCP surface this session has can create and read Key Value instances and suspend
+*services*, but it exposes no delete for a Key Value store, and suspension does not apply to one. So:
+
+> Render Dashboard → **Key Value** → `fixflow-redis` (`red-dcct61mq1p3s73f4ab60`) → **Settings** →
+> **Delete Key Value**. It is on the free plan and idle, so nothing breaks when it goes.
+
+Until that click happens, the resource exists and is unused — which is exactly the state the request
+wanted to end.

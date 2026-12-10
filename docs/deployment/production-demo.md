@@ -155,18 +155,24 @@ from git.
 
 ## 3. Upstash Redis
 
-1. Create a Redis database in the same region as the services, eviction
-   **disabled**. If Upstash is not reachable, a Render Key Value instance in the
-   same workspace and region works and needs no password: `REDIS_URL` becomes
-   `redis://<resource-id>:6379` (proved in §12).
-2. Copy the TLS URL; it starts with `rediss://`.
+1. Create a Redis database in the region closest to the services, eviction
+   **disabled** — a session store that evicts logs people out, and a queue that
+   evicts loses jobs.
+2. Copy the TLS URL; it starts with `rediss://`. This is the whole integration:
+   the product speaks the Redis protocol through ioredis, so `REDIS_URL` is the
+   only value that changes — no SDK, no second client.
 3. Verify:
 
-   ```sh
-   redis-cli -u "$REDIS_URL" ping
-   ```
+> **A Render Key Value instance also works** and needs no password —
+> `redis://<resource-id>:6379` — and that is what the demo ran on until it moved
+> to Upstash (§12.6). The switch was one environment variable per service; the
+> Key Value service was left idle and then removed.
 
-   **Expected:** `PONG`.
+```sh
+redis-cli -u "$REDIS_URL" ping
+```
+
+**Expected:** `PONG`.
 
 The worker uses BullMQ blocking reads, so `maxRetriesPerRequest` is already null
 on its connection; the API only needs ordinary commands.
@@ -447,7 +453,7 @@ deployment of this commit looks like".
 | -------------- | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------- |
 | Database       | Neon project `fixflow`, PostgreSQL **18**, `us-east-2`                                                 | 42 tables, roles applied, demo seed loaded          |
 | Roles          | `fixflow_app` `LOGIN NOBYPASSRLS`, `fixflow_discovery` `LOGIN BYPASSRLS`, `fixflow_readonly` `NOLOGIN` | read back after migration                           |
-| Cache / queues | Render Key Value, `noeviction`, region virginia                                                        | all eight BullMQ queues readable, `totalBacklog 0`  |
+| Cache / queues | Upstash Redis `FixFlow` (`rediss://`), eviction disabled (§12.6)                                       | all eight BullMQ queues readable, `totalBacklog 0`  |
 | Object storage | Cloudflare R2 bucket `fixflow-uploads` (EEUR), token scoped to that bucket, Object Read & Write        | object keys are `tenants/<tenant-id>/<upload-id>`   |
 | API            | Render web service, image `ghcr.io/amjadibrahim1/fixflow-api:0.3.1`                                    | `preDeployCommand` ran all four migration phases    |
 | Worker         | Render background worker, image `...-worker:0.3.1`                                                     | `worker started`, sweeps find cross-tenant work     |
@@ -548,6 +554,48 @@ The reminder rows are not seeded: the deployed worker's sweep discovered the wor
 orders that were seeded in an unacknowledged state, queued them, and its processor
 created the notifications — with `MAIL_DRIVER=none`, so nothing was emailed. That is
 the worker demonstrated on demo data rather than described.
+
+### 12.6 Moving Redis to Upstash (one variable, two services)
+
+The demo ran its sessions, rate-limit counters and BullMQ queues on a Render Key Value
+instance. Moving to Upstash required **no code change at all**: the product reaches
+Redis through ioredis, and Upstash serves the same protocol over TLS, so `REDIS_URL`
+became `rediss://default:<password>@<endpoint>:6379` on the API and on the worker.
+The REST client was deliberately _not_ added — nothing in this codebase would call
+it, and an unused module fails the `knip` gate.
+
+Two settings make that safe rather than hopeful, and both were already right:
+
+- **`maxRetriesPerRequest: null`** on the worker's connection. BullMQ blocks on
+  `BZPOPMIN`; a finite retry limit turns a normal block into a thrown error.
+- **`enableReadyCheck: false`**, so the client does not wait for a readiness gate
+  that a proxied Redis answers differently.
+
+Verified before the switch, against the new endpoint, with a throwaway script:
+
+```text
+PING 67 ms · SET/GET/INCR ok · connected in 364 ms
+BullMQ: one job added, consumed, completed → {"ok":true,"jobId":"1","echoed":42}
+```
+
+Verified after the switch, on the deployed services:
+
+```text
+/health/ready   200  {"database":"ok","redis":"ok"}
+/health/queues  200  eight queues, totalBacklog 0, failed 0
+POST /auth/login 200, then /auth/me 200   # session written to and read from Upstash
+worker 11:40:13  worker started, consuming [cleanup, email, notifications, reminders, exports]
+worker 11:40:16  reminder sweep found work · targets 35, queued 35
+```
+
+That last pair is the one that matters: three seconds after boot the sweep read
+PostgreSQL, enqueued thirty-five jobs into Upstash, and the processor consumed them —
+so the queue path is proven, not assumed.
+
+**What to watch.** Upstash bills per command on pay-as-you-go and BullMQ polls
+continuously, so the command counter is the number to check, and Upstash recommends a
+Fixed plan for queue workloads. Eviction must stay disabled: `CONFIG` is not exposed on
+Upstash, so that setting is verified in the console, not from the connection.
 
 ### 12.5 Demo mode, and the banner that explains it (P15)
 
