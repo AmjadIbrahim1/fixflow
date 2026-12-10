@@ -2,7 +2,9 @@
 
 > **Living document.** Every completed task gets a status row ticked and a log line appended. Read this first when resuming a session; read `Plan.md` for the full task detail.
 >
-> **Last updated:** 2026-12-10 (**P14 — the production demo dataset: two tenants, 80 requests, 58 work orders**, §61). `pnpm demo:seed` writes Acme Technology Solutions and Horizon Creative Agency — 18 people across the product's real roles, 8 sites, 80 requests in every supported state, 58 work orders with 122 checklist items, comments, **16 real PNG attachments** written through the configured driver, and 205 notifications. A second run adds nothing; purge removes exactly those two slugs and refuses one whose id is not the seed's. The isolation proof was re-run on the live API: cross-tenant reads answer **404** in both directions, and the auditor role reads 200 while creating is 403. The deployed worker's reminder sweep discovered the seeded unacknowledged work orders on its own (`targets 45 → 23`) and produced the reminder notifications — nothing was emailed. Three defects were found by doing it, including an isolation test that had been passing through the superuser connection and an SLA scan that escalated a fixture a level per pass. Gates: **1 474 tests / 182 files**.
+> **Last updated:** 2026-12-10 (**P15 — signing up works without an inbox, and the interface says why**, §62). The hosted demo had been running with `MAIL_DRIVER=none` and `DEMO_MODE=false`, so registration returned `requiresEmailVerification: true`, queued a message the worker correctly never sent, and left an account nobody could sign in to — with every gate green, because no gate signs up. `DEMO_MODE=true` is now set on both services and in `render.yaml`: the account is created already verified, no message is queued, and the in-process mail queues are off. A `DemoBanner` at the top of every page explains the email state; it reads `GET /demo/status` rather than a build flag, is dismissible for the session, and is bilingual (Arabic needs no second component). Proven from a browser: note on `/register` → submit → `/login?created=1` → sign in → `/join`. Gates: typecheck ×7, lint ×7, `format:check`, `test` **1 479 / 182 files**; `knip` failed first on 18 unused exports from §61 and is now clean.
+>
+> **2026-12-10 (§61):** (**P14 — the production demo dataset: two tenants, 80 requests, 58 work orders**, §61). `pnpm demo:seed` writes Acme Technology Solutions and Horizon Creative Agency — 18 people across the product's real roles, 8 sites, 80 requests in every supported state, 58 work orders with 122 checklist items, comments, **16 real PNG attachments** written through the configured driver, and 205 notifications. A second run adds nothing; purge removes exactly those two slugs and refuses one whose id is not the seed's. The isolation proof was re-run on the live API: cross-tenant reads answer **404** in both directions, and the auditor role reads 200 while creating is 403. The deployed worker's reminder sweep discovered the seeded unacknowledged work orders on its own (`targets 45 → 23`) and produced the reminder notifications — nothing was emailed. Three defects were found by doing it, including an isolation test that had been passing through the superuser connection and an SLA scan that escalated a fixture a level per pass. Gates: **1 474 tests / 182 files**.
 >
 > **2026-12-10 (§60):** (**P13-T19 — the demo is deployed and proved live**, §60). Neon PostgreSQL 18, Render (API + worker), Vercel, Cloudflare R2, and a Render Key Value in place of Redis. Two defects existed only on the provider and are fixed with regression tests: `ALTER ROLE … NOSUPERUSER` is refused to a non-superuser (so the first `preDeployCommand` failed), and `CREATE OR REPLACE FUNCTION uuidv7()` cannot replace the PostgreSQL 18 built-in. The `0.3.1` image's own pre-deploy migrated the hosted database, so the fix is proved where it mattered. Live now: `/health/ready` and `/health/queues` **200**, a login through the Vercel origin sets an `HttpOnly; Secure` session, an Arabic PDF exports, an attachment survives presign → upload → attach → signed download byte for byte in R2, and `admin@garden.demo` reads tenant 1's request as **404**. **Still open:** a verified Resend sending domain (`MAIL_DRIVER=none` until then), Neon PITR confirmation, the paid-model DAST re-run, and one owner decision on source maps (§60.7).
 >
@@ -5252,3 +5254,72 @@ customer's error in the browser. The two cannot both hold, and it is the owner's
 keep the source private (accept unreadable web frames), or publish maps to Sentry
 only, with an auth token at build time and `sourcemap upload`, which sends them to
 Sentry without serving them from the origin.
+
+---
+
+## 62. P15 — signup that works without an inbox, and a banner that says so (2026-12-10)
+
+The hosted demo had been deployed for a day before anyone tried to register on it.
+When the owner did, the answer was `201 {"requiresEmailVerification": true}`: the
+account was created, a verification message was queued, and the worker — running
+`MAIL_DRIVER=none`, correctly — never sent it. The account existed and could never be
+signed in to. **Signing up was broken in the only way a visitor would notice, and
+every gate was green**, because no gate signs up.
+
+### 62.1 The flag that was doing two jobs
+
+`DEMO_MODE` was `false` on the deployment. It is not a mail setting: with it on,
+`AuthService.register` creates the account **already verified** and returns
+`requiresEmailVerification: false`, and the API disables its in-process email and
+notification queues entirely (edge Q100). The appointment of `MAIL_DRIVER=none`
+without `DEMO_MODE=true` produced a workspace that looked finished and could not
+onboard a stranger.
+
+Both services and `render.yaml` now carry `DEMO_MODE=true`. Verified on the hosted
+API: register `201` with `requiresEmailVerification: false`, then an immediate login
+`200` with no email, then `/demo/status` `200 {"demoMode": true}`.
+
+### 62.2 The notice
+
+A banner was added rather than only the note the register form already had, because
+"why did no email arrive?" is asked on the sign-in screen and from inside the
+workspace too. `DemoBanner` is mounted in `root-layout` — landing page, every auth
+screen, every workspace page — and it has three properties worth keeping:
+
+- **It reads the server.** `useDemoStatus` asks `GET /demo/status`; a banner from a
+  build-time flag would appear on a customer's workspace the moment the two drifted.
+  While the answer is in flight it renders nothing, so it cannot flash.
+- **Dismissal lasts the session.** `sessionStorage`, not a server preference: it comes
+  back in a new tab or tomorrow, which is when the question is asked again.
+- **Bilingual and mirrored.** The copy lives in `demo.banner.*` in both catalogues and
+  the layout uses logical properties (`ms-`, `border-b`, `text-start`), so Arabic
+  needs no second component. The catalogue test that forbids stray top-level groups
+  now lists `demo.` with the reason.
+
+The text is the owner's own wording: Resend is wired in, sending is off because the
+demo has no verified domain, and accounts are therefore activated immediately.
+
+### 62.3 Gates, and the one that caught the tidy-up
+
+`pnpm -r typecheck` ✓ ×7, `pnpm -r lint` ✓ ×7, `pnpm format:check` ✓, `pnpm test`
+exit 0 — worker 99, shared 197, contracts 6, db 229, api 611, **web 337** (+5: the
+banner). `pnpm knip` failed on the first pass with **18 unused exports**: the demo
+module published `demoAccounts`, the two tenant tables, `demoId`, `demoPng` and
+eleven spec interfaces that nothing outside it imports. That is P14's debt surfacing
+one task later — an export is a promise, and the demo module had been making
+eighteen nobody had asked it to keep. The unused helper is gone (the CLI prints its
+summary instead) and the spec types are now local to `dataset.ts`.
+
+## 63. What a green pipeline did not catch
+
+Worth stating plainly, because the same gap will produce the next one:
+
+1. **Every gate ran against a local database and a built bundle.** Registration is
+   `DEMO_MODE` × `MAIL_DRIVER` × the worker's transport — three settings that only
+   exist together in the deployed environment. The unit tests for each pass.
+2. **The demo banner is the first thing on the site that reads a *deployment*
+   property.** It exists because the alternative is a support inbox.
+3. The fix was one environment variable and one component. The expensive part was
+   discovering it, which is what the browser walkthrough is for — §60 said the exit
+   gate is a person on the deployed origin, and this is the second defect that rule
+   has caught.

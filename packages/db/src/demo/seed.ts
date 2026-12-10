@@ -957,14 +957,6 @@ export async function purgeProductionDemo(db: Database): Promise<{ purged: strin
   return { purged };
 }
 
-/** Every demo account, for the credentials document and the CLI's output. */
-export function demoAccounts(): { org: string; email: string; name: string; role: string }[] {
-  return DEMO_ORG_ORDER.flatMap((org) =>
-    DEMO_ORGANIZATIONS[org].members.map((member) => ({
-      org: DEMO_ORGANIZATIONS[org].name,
-      email: member.email,
-      name: member.name,
-      role: member.role,
-    })),
-  );
-}
+// `demoAccounts` used to live here. It is gone rather than kept "for the
+// credentials document": the CLI already prints the accounts from the summary it
+// returns, so a second list was a second thing to keep true (knip was right).

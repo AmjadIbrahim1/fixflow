@@ -548,3 +548,42 @@ The reminder rows are not seeded: the deployed worker's sweep discovered the wor
 orders that were seeded in an unacknowledged state, queued them, and its processor
 created the notifications — with `MAIL_DRIVER=none`, so nothing was emailed. That is
 the worker demonstrated on demo data rather than described.
+
+### 12.5 Demo mode, and the banner that explains it (P15)
+
+`DEMO_MODE=true` is **on** for both services, and it is what makes the public demo
+usable rather than merely deployed. With it off — which is how the deployment first
+ran — registration answered `201 {"requiresEmailVerification": true}`, queued a
+verification message, and the worker dropped it because `MAIL_DRIVER=none`. The
+account existed and could never be signed in to: the exact "signup is broken" a
+visitor would report.
+
+What the flag changes:
+
+| Effect                                                                            | Why it matters on a demo                                      |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| The account is created **already verified** and no verification message is queued | a stranger with no mailbox can finish                         |
+| The in-process email and notification queues are disabled                         | a demo sends nothing even if `MAIL_DRIVER` were misconfigured |
+| `/api/v1/demo/sandbox` and the OpenAPI docs become available                      | the sandbox tenant per visitor, and a readable API surface    |
+
+Verified against the hosted API after the change:
+
+```text
+POST /api/v1/auth/register   201  {"requiresEmailVerification": false}
+POST /api/v1/auth/login      200  (immediately, with no email)
+GET  /api/v1/demo/status     200  {"demoMode": true}
+```
+
+A real signup was then driven from a browser: `/register` showed the demo note, the
+form submitted, the app went to `/login?created=1` — never to the "check your inbox"
+screen — and signing in landed on `/join`, where a new account creates its own
+workspace. The probe account was deleted afterwards, so the demo still holds exactly
+its two seeded tenants plus the original pair.
+
+**The banner.** `DemoBanner` is mounted in `root-layout`, so it appears on the landing
+page, every authentication screen and inside the workspace. It renders only when
+`GET /demo/status` answers `demoMode: true` — never from a build-time flag, which
+would announce a limitation on a customer's workspace the moment the two drifted. It
+is dismissed for the session (`sessionStorage`), mirrored by logical CSS properties
+so Arabic needs no second component, and its copy lives in `demo.banner.*` in both
+locales.

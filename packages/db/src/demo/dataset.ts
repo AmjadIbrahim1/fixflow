@@ -37,7 +37,7 @@ import type { DemoOrg } from './support.js';
  * pins the anchor for tests.
  */
 
-export type RequestStatus =
+type RequestStatus =
   | 'pending'
   | 'assigned'
   | 'in_progress'
@@ -47,13 +47,12 @@ export type RequestStatus =
   | 'rejected'
   | 'cancelled';
 
-export type RequestPriority = 'low' | 'medium' | 'high' | 'critical';
+type RequestPriority = 'low' | 'medium' | 'high' | 'critical';
 
-export type WorkOrderStatus =
-  'assigned' | 'in_progress' | 'waiting_parts' | 'completed' | 'cancelled';
+type WorkOrderStatus = 'assigned' | 'in_progress' | 'waiting_parts' | 'completed' | 'cancelled';
 
 /** A person in the tenant. `role` is a system role key, or `auditor` for the custom role. */
-export interface DemoMemberSpec {
+interface DemoMemberSpec {
   key: string;
   email: string;
   name: string;
@@ -61,7 +60,7 @@ export interface DemoMemberSpec {
   role: 'org_admin' | 'manager' | 'technician' | 'employee' | 'resident' | 'auditor';
 }
 
-export interface DemoCommentSpec {
+interface DemoCommentSpec {
   /** Member key of the author. */
   author: string;
   body: string;
@@ -71,12 +70,12 @@ export interface DemoCommentSpec {
   afterHours: number;
 }
 
-export interface DemoChecklistItem {
+interface DemoChecklistItem {
   label: string;
   done: boolean;
 }
 
-export interface DemoWorkOrderSpec {
+interface DemoWorkOrderSpec {
   title: string;
   status: WorkOrderStatus;
   /** Member key of the lead. */
@@ -91,14 +90,14 @@ export interface DemoWorkOrderSpec {
   log?: { author: string; minutes: number; note: string };
 }
 
-export interface DemoAttachmentSpec {
+interface DemoAttachmentSpec {
   /** Real file name, extension included. Images only. */
   fileName: string;
   /** Drawn into the PNG so two images are not identical bytes. */
   label: string;
 }
 
-export interface DemoRequestSpec {
+interface DemoRequestSpec {
   title: string;
   description: string;
   category: string;
@@ -118,7 +117,7 @@ export interface DemoRequestSpec {
   closedDaysAgo?: number;
 }
 
-export interface DemoPropertySpec {
+interface DemoPropertySpec {
   name: string;
   code: string;
   address: string;
@@ -128,7 +127,7 @@ export interface DemoPropertySpec {
   requests: DemoRequestSpec[];
 }
 
-export interface DemoCategorySpec {
+interface DemoCategorySpec {
   key: string;
   nameAr: string;
   nameEn: string;
