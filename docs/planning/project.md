@@ -5323,3 +5323,50 @@ Worth stating plainly, because the same gap will produce the next one:
    discovering it, which is what the browser walkthrough is for — §60 said the exit
    gate is a person on the deployed origin, and this is the second defect that rule
    has caught.
+
+---
+
+## 63. P16 — the specification set, and the README a reviewer actually opens (2026-12-10)
+
+A product with 15 phases of engineering behind it had no specification set: the reasoning lived in
+`project.md`, `Plan.md` and `docs/`, which is exactly where a reviewer, an investor or a procurement
+officer will not look. P16 produced the documentation a stranger can read.
+
+**Twenty-nine documents**, generated rather than hand-assembled. `tools/docs/build_srs.py` owns the
+cover, palette, table treatment and footer; the content lives beside it in `content_part1/2/3.py`.
+Editing a document means editing a block and re-running one command, which is the only way a set of
+twenty-nine stays consistent after the first edit.
+
+| Group | Documents |
+| --- | --- |
+| Product definition | Purpose · Intended Audience · Product Perspective · Product Functions · User Classes · Glossary |
+| Requirements | Non-Functional · Quality Attributes · Business Rules · Constraints · Assumptions & Dependencies |
+| Design | Architecture · ERD · Use Case · Front-end Timeline · Interfaces · backend.pdf |
+| Delivery | Implementation Plan · Deployment Plan · Testing · Project Documentation · Risk · Release Notes |
+| For people | Proposal · User Documentation · User Manual |
+| Reference | Reference · Document Conventions |
+
+**Figures are generated too.** ERD, use-case, front-end timeline and architecture are Mermaid
+definitions rendered through a local page and captured as PNG, so they cannot drift from the text
+that explains them. The first attempt produced a 4 555 × 1 558 ERD whose labels would print at about
+3 pt, and a use-case figure 5 149 px tall: the fix was a domain map plus a table of the 41 tables,
+and a two-column use-case layout. The lesson is that a diagram's *aspect ratio* decides whether it
+is readable, not its resolution.
+
+**The README was corrected, not decorated.** Adding the animated banner and the screenshots exposed
+three stale claims in it: a "no public demo URL" bullet (the demo has been live since §60), a test
+count from before P14 and P15 (`1461 / 179` → `1 479 / 183`), and `PostgreSQL 17` as if it were the
+only version (17 in the compose profile, 18 in the hosted demo). A README that overstates is read as
+marketing; one that is wrong about its own numbers is not read at all.
+
+## 64. What this set does not claim
+
+- **No visual review of the rendered Word files.** This session's model cannot view images, so the
+  documents were validated structurally (paragraph and table counts, embedded-image count, 3-page PDF
+  conversion of `backend.pdf`) rather than by looking at them. A human pass over the pages is the
+  next honest step.
+- **The wide figures print small.** The ERD and use-case diagrams are 1.5:1 and 3.5:1; embedded at
+  page width their labels are fine print, which is why each is paired with a table carrying the same
+  information, and why the PNGs ship beside the documents at full resolution.
+- **Depth over breadth was chosen.** The set is ~14 000 words across 29 documents, a median of ~480
+  per file. Each is a section of one specification rather than a padded volume.
