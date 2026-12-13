@@ -93,7 +93,10 @@ what was created, in what order, and the two defects only a managed PostgreSQL e
 
 Two caveats on reading the images. The counters are point-in-time and free-tier, so they show that
 the deployment exists and is idle rather than how it scales; and a dashboard is not a test. What is
-tested is the code — `pnpm test:coverage`, the E2E journeys and the CI checks under [Checks](#checks).
+tested is the code — `pnpm test:coverage`, the E2E journeys and the CI checks under
+[Checks](#checks). If you would rather ask the deployment than look at it, both probes answer without
+authentication: when this was written `/health/ready` returned `{"database":"ok","redis":"ok"}` and
+`/health/queues` the eight queues with `"totalBacklog":0`.
 
 ---
 
