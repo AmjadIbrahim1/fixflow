@@ -58,6 +58,45 @@ repository because it is a documentation tool, not a gate.
 
 ---
 
+## The services behind the demo
+
+The screenshots above are the product; these four are what it runs on. Each is a provider console of
+the live deployment, captured on **2026-12-10** with the demo serving traffic, so the deployment this
+README claims can be checked against the dashboards instead of taken on trust. The narrative runbook —
+what was created, in what order, and the two defects only a managed PostgreSQL exposed — is
+[`docs/deployment/production-demo.md`](docs/deployment/production-demo.md), §12.
+
+|                                                                                          |                                                                                                      |
+| ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| ![The Render dashboard listing three services](docs/images/ops-render-services.png)      | ![The Neon branch overview for the fixflow project](docs/images/ops-neon-branch.png)                 |
+| **Render** — three services, all _Available_, in Virginia                                | **Neon** — project `fixflow`, branch `main` (default), one database and one compute                  |
+| ![The Upstash console for the FixFlow Redis database](docs/images/ops-upstash-redis.png) | ![The Sentry All Projects page with the three FixFlow projects](docs/images/ops-sentry-projects.png) |
+| **Upstash** — the `FixFlow` Redis database, global on `eu-central-1`, free tier          | **Sentry** — one project per process: `fixflow-api`, `fixflow-worker`, `fixflow-web`                 |
+
+- **Render** runs the two processes: `fixflow-api-0l3s` (the web service behind the API link above,
+  whose `/health/ready` and `/health/queues` probes are the ones listed under [Live deployment](#live-deployment))
+  and `fixflow-worker-0l3s` (the BullMQ worker and the SLA scan), both from pinned image tags.
+  `fixflow-redis` is the key-value instance the demo ran on before the move to Upstash
+  ([§12.6](docs/deployment/production-demo.md)); it is still listed, and idle.
+- **Neon** is the database: PostgreSQL **18** in `us-east-2`, on the `main` branch — the same engine
+  and version as the demo, and the reason the runbook's first `preDeployCommand` had to be fixed for
+  a non-superuser owner.
+- **Upstash** holds the sessions, the rate-limit counters and the eight BullMQ queues over
+  `rediss://` with eviction disabled. At capture: **17K of 500K** monthly commands, **111 KB of
+  250 MB** storage, **1 MB of 10 GB** bandwidth, `$0.00` — the command counter is the one to watch,
+  because BullMQ polls continuously.
+- **Sentry** has one project per process, with the SDKs, release tags and PII scrub wired, but **no
+  DSN on the hosted demo** — which is why the projects read _No activity yet._ and zero
+  transactions. That is the documented state in §12, not an unfinished integration: the switches are
+  `SENTRY_DSN` on both Render services and `VITE_SENTRY_DSN` at build time on Vercel, and the same
+  code reports to the three projects as-is once they are set.
+
+Two caveats on reading the images. The counters are point-in-time and free-tier, so they show that
+the deployment exists and is idle rather than how it scales; and a dashboard is not a test. What is
+tested is the code — `pnpm test:coverage`, the E2E journeys and the CI checks under [Checks](#checks).
+
+---
+
 ## Architecture
 
 <p align="center">
