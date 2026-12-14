@@ -246,6 +246,15 @@
     "haveAccount": "Already have an account?",
     "signUp": "Create account",
     "accountCreated": "Your account is ready. Sign in now.",
+    "demo": {
+      "title": "Demo accounts",
+      "body": "Two seeded accounts, both inside the same demo organization: its creator and one of its members. Pick one to fill the form — the password is the published demo value.",
+      "ownerRole": "Owner · created Acme Technology Solutions",
+      "memberRole": "Member · property manager at Acme Technology Solutions",
+      "use": "Use",
+      "useLabel": "Use the demo account {{email}}",
+      "passwordLabel": "Password"
+    },
     "demoNoEmailNote": "You can create an account without the Resend email step because this project is a demo, so you can try the whole site. Resend is really wired in, but a test account on Resend can only mail its owner's address until a domain is verified — so this account is created already confirmed and waits for no message.",
     "signIn": "Sign in",
     "signOut": "Sign out",

@@ -7,6 +7,7 @@ import { z } from 'zod';
 
 import { AuthInput, PasswordInput, SubmitButton } from './auth-fields';
 import { AuthLayout, AuthNotice, BackToSite, FormError } from './auth-layout';
+import { DemoAccounts } from './demo-accounts';
 
 import { Field } from '@/components/ui/primitives';
 import { errorMessageKey } from '@/lib/api-errors';
@@ -45,6 +46,7 @@ export default function LoginPage() {
   const {
     register,
     handleSubmit,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<LoginValues>({
     resolver: zodResolver(schema),
@@ -77,6 +79,15 @@ export default function LoginPage() {
       subtitle={t('auth.loginSubtitle')}
       footer={<BackToSite />}
     >
+      {/* Two seeded accounts, on a demo deployment only: the visitor cannot guess
+          an address that exists, and the form is one click away from filled. */}
+      <DemoAccounts
+        onUse={(email, password) => {
+          setValue('email', email, { shouldValidate: true });
+          setValue('password', password, { shouldValidate: true });
+        }}
+      />
+
       <form
         className="flex flex-col gap-5"
         onSubmit={(event) => {

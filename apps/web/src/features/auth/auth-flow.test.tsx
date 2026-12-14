@@ -95,6 +95,35 @@ beforeEach(() => {
 });
 
 describe('sign in', () => {
+  it('offers the seeded demo accounts and fills the form with one of them', async () => {
+    // A demo deployment answers `/demo/status` before anybody types.
+    mockFetch({ '/demo/status': { status: 200, body: { demoMode: true } } });
+
+    renderAt(<LoginPage />, '/login');
+
+    expect(await screen.findByTestId('demo-accounts')).toBeInTheDocument();
+    expect(screen.getByText('owner@acme.example.com')).toBeInTheDocument();
+    expect(screen.getByText('pm@acme.example.com')).toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Use the demo account owner@acme.example.com' }),
+    );
+
+    expect(screen.getByLabelText(/email/i)).toHaveValue('owner@acme.example.com');
+    expect(screen.getByLabelText(/password/i)).toHaveValue('FixFlow!Demo2026');
+  });
+
+  it('keeps the demo accounts off a deployment that is not a demo', async () => {
+    // The default stub is the production answer: 404, so no block, no password.
+    mockFetch({});
+
+    renderAt(<LoginPage />, '/login');
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('demo-accounts')).not.toBeInTheDocument();
+    });
+  });
+
   it('shows the translated reason a password was refused', async () => {
     mockFetch({
       '/auth/login': {
